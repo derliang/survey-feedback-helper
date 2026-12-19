@@ -39,7 +39,10 @@ TypeScript + Vite + Preact + Vitest + Playwright；ExcelJS、docx、fflate；PDF
 | 發布 dry-run（先跑 `npm run ci`，再印出將發布到 `gh-pages` 的內容，不動遠端） | `npm run release` |
 | 正式發布（只有使用者說「發布」後才加 `--yes`；要求工作樹乾淨且 HEAD = `origin/main`） | `npm run release -- --yes` |
 
-本機 pre-push（`.githooks/pre-push`）：push 前自動跑 `npm run typecheck` 與 `npm test`（約 25 秒），沒過就擋下；不含 lint、建置與 e2e（那些仍由 `npm run ci` 負責）。`npm ci`／`npm install` 的 `prepare` 會自動設定 `core.hooksPath`；也可手動 `git config core.hooksPath .githooks`。
+本機 CI（範圍化 pre-push）：`.githooks/pre-push` 只轉呼叫 `.ci/ci-runner.py`，依這次 push 的變更檔決定範圍（設定在 `.ci/scopes.json`）。全套快速檢查＝`npm run typecheck` 加 `npm test`（約 25 秒）；不含 lint、建置與 e2e。範圍：只改文件（`*.md`、`docs/*`）、靜態資源不跑測試；改 `docs/design/tokens.css`／`public/privacy.html`、`public/sw.js`、`scripts/release.mjs` 只跑讀它們的測試；改 `src/` 單一模組只跑型別檢查加「匯入到它」的測試檔；改 hook 或 `.ci/` 只做 runner 自我檢查；改 `package.json`、設定檔或對應不到的檔案跑全套。同內容測過全綠會命中快取；同一 repo 同時只跑一組測試（機器鎖）。`npm ci`／`npm install` 的 `prepare` 會自動設定 `core.hooksPath`；也可手動 `git config core.hooksPath .githooks`。
+  - 不提供跳過旗標，不要用 `--no-verify`。強制全套：`PRE_PUSH_FULL=1`；看會跑什麼：`PRE_PUSH_DRYRUN=1 PRE_PUSH_FILES=檔名 python .ci/ci-runner.py plan`。
+  - **合併前關卡（整合者併 PR 前必跑）**：`python .ci/ci-runner.py gate`（等同 `npm run ci`：型別、lint、單元、隱私、授權、Google 權限、建置、效能預算、e2e）。範圍化全綠不等於全套全綠。新增測試或讓測試讀新檔案時，同步檢查 `.ci/scopes.json`。
+  - 規則與工具來源：claude-skills 的 `共同記憶/WORKFLOW.md`〈本機 CI：範圍化測試〉。
 
 沒有 GitHub Actions：PR 關卡就是在本機跑 `npm run ci`，結果貼在 PR 的測試證據；發布用 `scripts/release.mjs`。細節見[決定記錄〈PR 與發布關卡〉](docs/decisions/2026-10-30-技術選型與發布規則.md)與[Pages 改本機發布](docs/decisions/2026-11-01-Pages改本機發布.md)。引入新套件須先登錄 `docs/third-party.md`，`check:licenses` 會擋未登錄的直接相依。
 

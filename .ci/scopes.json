@@ -1,0 +1,75 @@
+{
+  "shell": "sh",
+  "full": [
+    "npm run typecheck",
+    "npm test"
+  ],
+  "gate": [
+    "npm run ci"
+  ],
+  "tiers": [
+    {
+      "name": "隱私頁與設計 tokens（privacy-page 測試讀 public/privacy.html 與 docs/design/tokens.css）",
+      "match": [
+        "public/privacy.html",
+        "docs/design/tokens.css"
+      ],
+      "run": [
+        "npx vitest run scripts/privacy-page.test.mjs"
+      ]
+    },
+    {
+      "name": "Service Worker（update 測試讀 public/sw.js）",
+      "match": [
+        "public/sw.js"
+      ],
+      "run": [
+        "node --check public/sw.js",
+        "npx vitest run src/app/update.test.ts"
+      ]
+    },
+    {
+      "name": "發布腳本（release-meta 測試讀 scripts/release.mjs）",
+      "match": [
+        "scripts/release.mjs"
+      ],
+      "run": [
+        "node --check scripts/release.mjs",
+        "npx vitest run scripts/release-meta.test.mjs scripts/release-env.test.mjs"
+      ]
+    },
+    {
+      "name": "純文件（沒有測試讀取其餘 md／docs）",
+      "match": [
+        "*.md",
+        "docs/*",
+        "LICENSE",
+        ".github/*.md"
+      ],
+      "run": []
+    },
+    {
+      "name": "靜態資源（沒有測試讀取；建置、預算與 e2e 在 gate 跑）",
+      "match": [
+        "public/fonts/*",
+        "public/icons/*",
+        "public/manifest.webmanifest"
+      ],
+      "run": []
+    },
+    {
+      "name": "端對端規格（不在 push 跑；只做型別檢查，e2e 在 gate 跑）",
+      "match": [
+        "tests/e2e/*"
+      ],
+      "run": [
+        "npm run typecheck"
+      ]
+    }
+  ],
+  "auto": {
+    "mode": "imports",
+    "test_glob": "*.test.[tm]*",
+    "cmd": "npm run typecheck && npx vitest run {tests}"
+  }
+}
