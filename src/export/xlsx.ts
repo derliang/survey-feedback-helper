@@ -16,6 +16,8 @@ export interface XSheet {
   colWidths?: number[];
   /** 從上面凍結幾列（表頭）。 */
   freezeRows?: number;
+  /** 列印時每頁重複的列（1 起算，含頭尾），例如 [3, 3]（#306）。 */
+  printTitleRows?: [number, number];
 }
 
 // styles.xml 的 cellXfs 順序 = 這個陣列順序（0 = 預設）
@@ -113,6 +115,14 @@ function sheetXml(sh: XSheet): string {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${freeze}${cols}<sheetData>${rows}</sheetData><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 }
 
+/** 列印標題列（每頁重複的表頭）：workbook.xml 的 _xlnm.Print_Titles 定義名稱；工作表名稱中的單引號要變兩個。 */
+function printTitles(sheets: XSheet[], names: string[]): string {
+  const defs = sheets
+    .map((s, i) => (s.printTitleRows ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${esc(`'${names[i]!.replace(/'/g, "''")}'!$${s.printTitleRows[0]}:$${s.printTitleRows[1]}`)}</definedName>` : ''))
+    .join('');
+  return defs ? `<definedNames>${defs}</definedNames>` : '';
+}
+
 /** 組出 xlsx 檔（Uint8Array）。 */
 export function buildXlsx(sheets: XSheet[]): Uint8Array {
   if (sheets.length === 0) throw new Error('至少要有一個工作表');
@@ -133,7 +143,7 @@ export function buildXlsx(sheets: XSheet[]): Uint8Array {
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names
         .map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
-        .join('')}</sheets></workbook>`,
+        .join('')}</sheets>${printTitles(sheets, names)}</workbook>`,
     ),
     'xl/_rels/workbook.xml.rels': strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -163,5 +173,5 @@ export function classSummaryXlsx(inp: ClassSummaryInput): Uint8Array {
     [{ v: '', s: 'emphText' as const }, { v: '班級平均', s: 'emphText' as const }, ...inp.classMeans.map(en), en(inp.classOverall)],
     ...(lowAny ? [[], ['＊評分人數很少，名次與平均僅供參考。']] : []),
   ];
-  return buildXlsx([{ name: '班級總表', rows, colWidths: [8, 14, ...inp.items.map(() => 14), 10, ...(withN ? [10] : [])], freezeRows: 3 }]);
+  return buildXlsx([{ name: '班級總表', rows, colWidths: [8, 14, ...inp.items.map(() => 14), 10, ...(withN ? [10] : [])], freezeRows: 3, printTitleRows: [3, 3] }]);
 }

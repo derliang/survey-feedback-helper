@@ -148,9 +148,9 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
 const MULTI_NOTE = '複選題：比例是「選這一項的人數 ÷ 作答人數」，一人可選多項，所以加總可能超過 100%。';
 
 export function opinionSheets(qs: Question[], review: Review, scaleMin: number): XSheet[] {
-  const summary: XSheet = { name: '統計摘要', rows: [[{ v: '題目', s: 'header' }, { v: '類型', s: 'header' }, { v: '結果', s: 'header' }]], colWidths: [40, 12, 60] };
-  const detail: XSheet = { name: '選項與分布', rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }]], colWidths: [40, 24, 10, 10] };
-  const open: XSheet = { name: '開放意見', rows: [[{ v: '題目', s: 'header' }, { v: '意見', s: 'header' }]], colWidths: [40, 80] };
+  const summary: XSheet = { name: '統計摘要', rows: [[{ v: '題目', s: 'header' }, { v: '類型', s: 'header' }, { v: '結果', s: 'header' }]], colWidths: [40, 12, 60], printTitleRows: [1, 1] };
+  const detail: XSheet = { name: '選項與分布', rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }]], colWidths: [40, 24, 10, 10], printTitleRows: [1, 1] };
+  const open: XSheet = { name: '開放意見', rows: [[{ v: '題目', s: 'header' }, { v: '意見', s: 'header' }]], colWidths: [40, 80], printTitleRows: [1, 1] };
   for (const q of qs) {
     if (q.kind === 'score') {
       const st = q.stat;
@@ -180,13 +180,13 @@ const omittedNote = (n: number): string => `其餘 ${n} 位 0 票，未列出`;
 
 export function voteSheets(v: VoteResult): XSheet[] {
   const sheets: XSheet[] = [];
-  const sum: XSheet = { name: '當選結果', rows: [[{ v: '職位', s: 'header' }, { v: '當選', s: 'header' }, { v: '抽籤', s: 'header' }]], colWidths: [24, 40, 50] };
+  const sum: XSheet = { name: '當選結果', rows: [[{ v: '職位', s: 'header' }, { v: '當選', s: 'header' }, { v: '抽籤', s: 'header' }]], colWidths: [24, 40, 50], printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const draw = p.election.draw ? `同票抽籤，抽籤編號「${displaySeed(p.election.draw.seed)}」，順序：${p.election.draw.order.join('、')}` : '';
     sum.rows.push([p.col.label, p.election.elected.join('、') || '（無人）', draw]);
   }
   sheets.push(sum);
-  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8] };
+  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8], printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const { rows, omitted } = listedVoteRows(p);
     for (const r of rows) det.rows.push([p.col.label, r.rank, r.name, r.votes]);

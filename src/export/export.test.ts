@@ -120,6 +120,14 @@ describe('xlsx 輸出', () => {
     expect(sheet).toContain('<cols>');
     expect(sheet).toContain('fitToWidth="1"'); // 列印時所有欄縮到一頁寬（LibreOffice 實測原本欄會被切到第二頁）
   });
+  it('列印時表頭每頁重複：workbook.xml 有 _xlnm.Print_Titles（#306）', () => {
+    const wb = strFromU8(unzipSync(classSummaryXlsx(fakeClassSummary(3)))['xl/workbook.xml']!);
+    expect(wb).toContain(`<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'班級總表'!$3:$3</definedName></definedNames>`);
+    const two = strFromU8(unzipSync(buildXlsx([{ name: 'a', rows: [['x']] }, { name: "O'Neil", rows: [['h'], ['x']], printTitleRows: [1, 1] }]))['xl/workbook.xml']!);
+    expect(two).toContain(`localSheetId="1">'O''Neil'!$1:$1</definedName>`);
+    expect(two.indexOf('<definedNames>')).toBeGreaterThan(two.indexOf('</sheets>'));
+    expect(strFromU8(unzipSync(buildXlsx([{ name: 'a', rows: [['x']] }]))['xl/workbook.xml']!)).not.toContain('definedNames');
+  });
   it('欄號與工作表名稱', () => {
     expect([colName(0), colName(25), colName(26), colName(701), colName(702)]).toEqual(['A', 'Z', 'AA', 'ZZ', 'AAA']);
     const used = new Set<string>();
