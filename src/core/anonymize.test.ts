@@ -97,3 +97,24 @@ describe('deidentifySummary 與三種版本', () => {
     expect(buildView(t, s, 'teacher').selfScores).toEqual({ q0: 9, q1: 9 });
   });
 });
+
+describe('同班同名靠座號分開時各有代號（Issue #255）', () => {
+  const twins = [
+    { class: '301', seat: 5, name: '王小明' },
+    { class: '301', seat: 12, name: '王小明' },
+  ];
+  const keyOf = (p: { class?: unknown; seat?: unknown; name?: unknown }) => `${String(p.class)}|${String(p.name)}|${String(p.seat)}`;
+  it('pseudonymize 與 codeOf 用同一個比對鍵', () => {
+    const m = pseudonymize(twins, { keyOf });
+    expect(m.table).toHaveLength(2);
+    expect(codeOf(twins[0]!, m)).not.toBe(codeOf(twins[1]!, m));
+    // 預設（班級＋姓名）仍併成一人
+    expect(pseudonymize(twins).table).toHaveLength(1);
+  });
+  it('deidentifySummary 依彙整的 key 查代號', () => {
+    const recs = twins.map((t, i) => ({ id: i, rater: { name: `評${i}` }, target: t, scores: { a: 5 } }));
+    const summary = summarizeFeedback(recs, [{ id: 'a', label: 'a' }], { keyOf });
+    const d = deidentifySummary(summary, pseudonymize(twins, { keyOf }));
+    expect(new Set(d.targets.map((t) => t.key)).size).toBe(2);
+  });
+});

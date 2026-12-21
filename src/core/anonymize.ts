@@ -9,20 +9,27 @@ export interface PseudonymMap {
   codes: Map<string, string>;
   /** 代號 → 人（對照表，只給老師，不可隨去識別化檔案一起輸出）。 */
   table: { code: string; person: PersonRef }[];
+  /** 建表時用的比對鍵；codeOf 用同一個查代號。 */
+  keyOf?: (p: PersonRef) => string | null;
 }
 
 /**
  * 姓名換代號。
- * - 以人的比對鍵（班級＋姓名）去重，同一人永遠同一代號
+ * - 以人的比對鍵去重，同一人永遠同一代號；比對鍵預設「班級＋姓名」，
+ *   同班同名要用座號分開時傳入與 summarizeFeedback 相同的 keyOf（Issue #255）
  * - 沒給 seed：依比對鍵排序編號（可重現）；給 seed：以該種子洗牌後編號，代號順序與座號、姓名無關（可重現）
  * - 代號 = prefix + 補零數字，位數隨人數自動加寬（至少 2 位）
  * - 姓名空白的人沒有比對鍵，不編號
  */
-export function pseudonymize(people: readonly PersonRef[], opts: { prefix?: string; seed?: string } = {}): PseudonymMap {
+export function pseudonymize(
+  people: readonly PersonRef[],
+  opts: { prefix?: string; seed?: string; keyOf?: (p: PersonRef) => string | null } = {},
+): PseudonymMap {
   const prefix = opts.prefix ?? 'S';
+  const keyOf = opts.keyOf ?? personKey;
   const unique = new Map<string, PersonRef>();
   for (const p of people) {
-    const k = personKey(p);
+    const k = keyOf(p);
     if (k !== null && !unique.has(k)) unique.set(k, p);
   }
   let keys = [...unique.keys()].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
@@ -34,12 +41,12 @@ export function pseudonymize(people: readonly PersonRef[], opts: { prefix?: stri
     codes.set(k, code);
     return { code, person: unique.get(k) as PersonRef };
   });
-  return { codes, table };
+  return opts.keyOf ? { codes, table, keyOf: opts.keyOf } : { codes, table };
 }
 
-/** 代號；查不到（姓名空白或不在對照表）回 null。 */
-export function codeOf(person: PersonRef, map: PseudonymMap): string | null {
-  return map.codes.get(personKey(person) ?? '') ?? null;
+/** 代號；查不到（姓名空白或不在對照表）回 null。比對鍵預設用建表時的 keyOf。 */
+export function codeOf(person: PersonRef, map: PseudonymMap, keyOf?: (p: PersonRef) => string | null): string | null {
+  return map.codes.get((keyOf ?? map.keyOf ?? personKey)(person) ?? '') ?? null;
 }
 
 /** 把文字中出現的已知姓名換成 replacement（預設各人的代號；長姓名先換）。名單外的姓名無法辨識，不處理。 */
@@ -58,7 +65,8 @@ export function deidentifySummary(summary: FeedbackSummary, map: PseudonymMap): 
   return {
     ...summary,
     targets: summary.targets.map((t) => {
-      const code = codeOf(t.person, map) ?? '（未編號）';
+      // 彙整的 key 就是建表時的比對鍵：直接查，不重算（同班同名靠座號分開時才不會共用代號，Issue #255）
+      const code = map.codes.get(t.key) ?? codeOf(t.person, map) ?? '（未編號）';
       return { ...t, key: code, person: { name: code }, comments: t.comments.map((c) => ({ ...c, text: scrubNames(c.text, map) })) };
     }),
   };
