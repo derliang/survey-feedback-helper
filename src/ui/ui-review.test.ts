@@ -400,3 +400,22 @@ describe('#328 統計圖只有一個 Tab 停駐點，讀屏讀得到長條', () 
     expect(src(join(UI, 'views/StatsView.tsx'))).toMatch(/onKeyDown=\{onChartKeys\}/);
   });
 });
+
+describe('#329 單選群組支援方向鍵且只停一次 Tab；名單頁不用 tablist；頂列可見字與無障礙名稱一致', () => {
+  it('Tab 停駐點：選中的那項；都沒選時第一項', async () => {
+    const { radioTabIndex } = await import('./keys');
+    expect([0, 1, 2].map((i) => radioTabIndex(i === 1, i, true))).toEqual([-1, 0, -1]);
+    expect([0, 1, 2].map((i) => radioTabIndex(false, i, false))).toEqual([0, -1, -1]);
+  });
+  it('OptionGroup 與名單頁、工作表選擇、整包還原模式都掛了方向鍵', () => {
+    expect(src(join(UI, 'parts/parts.tsx')).match(/role="radiogroup" aria-label=\{props\.label\} onKeyDown=\{onRadioKeys\}/g)).toHaveLength(2);
+    expect(src(join(UI, 'views/SheetPick.tsx'))).toMatch(/onKeyDown=\{onRadioKeys\}/);
+    expect(src(join(UI, 'views/SettingsExtra.tsx')).match(/onKeyDown=\{onRadioKeys\}/g)).toHaveLength(2);
+    const roster = src(join(UI, 'views/RosterView.tsx'));
+    expect(roster).not.toMatch(/role="tablist"|role="tab"/);
+    expect(roster).toMatch(/<OptionGroup/);
+  });
+  it('「重新開始」鈕的無障礙名稱就是可見字', async () => {
+    expect(src(join(UI, 'parts/Chrome.tsx'))).toMatch(/onClick=\{requestRestart\} aria-label=\{extra\(\)\.chrome\.restart\}/);
+  });
+});

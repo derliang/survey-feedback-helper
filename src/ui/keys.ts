@@ -35,3 +35,8 @@ export function rovingNext(key: string, i: number, n: number): number | null {
   if (key === 'End') return n - 1;
   return null;
 }
+
+/** 單選群組的 Tab 停駐點（#329）：選中的那一項是 0；都沒選時第一項是 0；其餘 -1。 */
+export function radioTabIndex(on: boolean, i: number, anyOn: boolean): 0 | -1 {
+  return on || (!anyOn && i === 0) ? 0 : -1;
+}

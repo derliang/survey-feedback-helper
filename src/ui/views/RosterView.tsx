@@ -5,7 +5,7 @@ import { type RosterRow, isMixedClasses, parsePastedRoster, rosterClassValue, ro
 import { decodeCsv, guessDelimiter } from '../../app/load';
 import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Notice } from '../parts/parts';
+import { ActBar, Notice, OptionGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 
 async function rowsFromFile(file: File): Promise<RosterRow[] | null> {
@@ -47,13 +47,16 @@ export function RosterView() {
       <h2>{S.roster.title}</h2>
       <p class="hint">{S.roster.lead}</p>
 
-      <div class="seg" role="tablist" aria-label={S.roster.title}>
-        {([false, true] as const).map((m) => (
-          <button key={String(m)} type="button" role="tab" aria-selected={s.rosterMixed === m} class={s.rosterMixed === m ? 'on' : ''} onClick={() => setSession({ rosterMixed: m })}>
-            {m ? S.roster.mixed : S.roster.sameClass}
-          </button>
-        ))}
-      </div>
+      {/* 同一班／混班是單選，不是分頁（#329）：用單選群組，支援方向鍵 */}
+      <OptionGroup
+        label={S.roster.title}
+        value={s.rosterMixed ? 'mixed' : 'same'}
+        options={[
+          { value: 'same', label: S.roster.sameClass },
+          { value: 'mixed', label: S.roster.mixed },
+        ]}
+        onChange={(v) => setSession({ rosterMixed: v === 'mixed' })}
+      />
 
       {!s.rosterMixed && (
         <label class="field">

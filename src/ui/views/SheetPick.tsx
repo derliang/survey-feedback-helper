@@ -3,7 +3,8 @@ import { cancelSheetPick, confirmSheet, pickSheet, useApp } from '../../app/stor
 import { recommendedSheet } from '../../app/load';
 import { strings as S } from '../strings';
 import { extra, sourceName } from '../strings-extra';
-import { ActBar, Icon, Notice } from '../parts/parts';
+import { ActBar, Icon, Notice, onRadioKeys } from '../parts/parts';
+import { radioTabIndex } from '../keys';
 
 const PREVIEW_ROWS = 6;
 const PREVIEW_COLS = 8;
@@ -34,12 +35,12 @@ export function SheetPick() {
       </div>
       <div class="sp-grid">
         <div class="sp-list">
-          <div class="rcards" role="radiogroup" aria-label={S.sheet.group}>
+          <div class="rcards" role="radiogroup" aria-label={S.sheet.group} onKeyDown={onRadioKeys}>
             {sheets.map((sh, i) => {
               const on = i === p.selected;
               const heads = sh.table.headers.slice(0, 3).filter((h) => h !== '').join(extra().mapping.sep);
               return (
-                <button key={i} type="button" role="radio" aria-checked={on} class={`rcard${on ? ' on' : ''}`} data-testid="sheet-card" onClick={() => pickSheet(i)}>
+                <button key={i} type="button" role="radio" aria-checked={on} tabIndex={radioTabIndex(on, i, p.selected >= 0 && p.selected < sheets.length)} class={`rcard${on ? ' on' : ''}`} data-testid="sheet-card" onClick={() => pickSheet(i)}>
                   <span class="radio" aria-hidden="true" />
                   <span class="rc-main">
                     <strong>

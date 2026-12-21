@@ -8,7 +8,8 @@ import { type BackupSummary, type EditorData, bundleBackup, mergeEditorData, par
 import { type Layer, type ReportSettings, resolveSettings, settingSources } from '../../editor/settings';
 import type { ReportVersion } from '../../editor/types';
 import { applyEditorData, es, layers, load, setLayerValue, useEditor } from '../editor/state';
-import { Notice, OptionGroup } from '../parts/parts';
+import { Notice, OptionGroup, onRadioKeys } from '../parts/parts';
+import { radioTabIndex } from '../keys';
 import { backupText, defaultsText } from '../strings-backup';
 
 type Kind = 'feedback' | 'opinion' | 'vote';
@@ -105,9 +106,9 @@ export function DefaultsCard() {
             <span class="label">{D.versionLabel}</span>
             <Tag k="version" />
           </div>
-          <div class="seg" role="radiogroup" aria-label={D.versionLabel}>
-            {VERSIONS.map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={value.version === v} class={value.version === v ? 'on' : ''} onClick={() => setLayerValue(layer, kind, 'version', v)}>
+          <div class="seg" role="radiogroup" aria-label={D.versionLabel} onKeyDown={onRadioKeys}>
+            {VERSIONS.map((v, i) => (
+              <button key={v} type="button" role="radio" aria-checked={value.version === v} tabIndex={radioTabIndex(value.version === v, i, VERSIONS.includes(value.version))} class={value.version === v ? 'on' : ''} onClick={() => setLayerValue(layer, kind, 'version', v)}>
                 {D.versions[v]}
               </button>
             ))}
@@ -239,9 +240,9 @@ export function BackupCard() {
           {parsed.migratedFrom !== undefined && <Notice kind="warn">{B.migrated}</Notice>}
           {parsed.skipped > 0 && <Notice kind="warn">{B.skipped(parsed.skipped)}</Notice>}
           <h3>{B.modeTitle}</h3>
-          <div role="radiogroup" aria-label={B.modeTitle} class="stack">
+          <div role="radiogroup" aria-label={B.modeTitle} class="stack" onKeyDown={onRadioKeys}>
             {(['merge', 'replace'] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={mode === m} class={`pick pick-radio${mode === m ? ' on' : ''}`} onClick={() => setMode(m)}>
+              <button key={m} type="button" role="radio" aria-checked={mode === m} tabIndex={mode === m ? 0 : -1} class={`pick pick-radio${mode === m ? ' on' : ''}`} onClick={() => setMode(m)}>
                 <span class="radio-dot" aria-hidden="true" />
                 <span class="pick-text">
                   <strong>{B[m]}</strong>

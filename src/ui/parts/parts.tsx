@@ -2,7 +2,7 @@ import { strings } from '../strings';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { focusTarget, isTopLayer, popLayer, pushLayer } from './sheet-stack';
-import { rovingNext } from '../keys';
+import { radioTabIndex, rovingNext } from '../keys';
 
 type IconName = 'restart' | 'gear' | 'check' | 'pencil' | 'back' | 'upload' | 'folder' | 'info' | 'warn' | 'alert' | 'lock' | 'list' | 'chevron' | 'layout';
 
@@ -180,6 +180,22 @@ export function useMedia(q: string): boolean {
   return on;
 }
 
+/**
+ * 單選群組（role="radiogroup"）的方向鍵（#329，WAI-ARIA 單選群組模式）：←↑→↓ 移到上／下一項並選取，
+ * Home／End 到第一／最後一項。掛在群組容器的 onKeyDown；各選項的 tabIndex 用 radioTabIndex 決定。
+ */
+export function onRadioKeys(e: KeyboardEvent): void {
+  const box = e.currentTarget as HTMLElement;
+  const radios = [...box.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true' && r.closest('[role="radiogroup"]') === box);
+  const i = radios.indexOf(document.activeElement as HTMLElement);
+  if (i < 0) return;
+  const n = rovingNext(e.key, i, radios.length);
+  if (n === null) return;
+  e.preventDefault();
+  radios[n]?.focus();
+  radios[n]?.click();
+}
+
 /** 圖表容器的方向鍵：在可聚焦的長條之間移動，只保留一個 Tab 停駐點（#328）。 */
 export function onChartKeys(e: KeyboardEvent): void {
   const box = e.currentTarget as HTMLElement;
@@ -256,11 +272,12 @@ const labelUnits = (t: string): number => [...t].reduce((n, ch) => n + (/[⺀-�
 export function OptionGroup<T extends string | number>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
   const n = props.options.length;
   const fits = n >= 2 && n <= 4 && props.options.every((o) => labelUnits(o.label) * 15 + 24 <= 300 / n);
+  const anyOn = props.options.some((o) => o.value === props.value);
   if (fits) {
     return (
-      <div class="seg" role="radiogroup" aria-label={props.label}>
-        {props.options.map((o) => (
-          <button key={String(o.value)} type="button" role="radio" aria-checked={props.value === o.value} class={props.value === o.value ? 'on' : ''} onClick={() => props.onChange(o.value)}>
+      <div class="seg" role="radiogroup" aria-label={props.label} onKeyDown={onRadioKeys}>
+        {props.options.map((o, i) => (
+          <button key={String(o.value)} type="button" role="radio" aria-checked={props.value === o.value} tabIndex={radioTabIndex(props.value === o.value, i, anyOn)} class={props.value === o.value ? 'on' : ''} onClick={() => props.onChange(o.value)}>
             {o.label}
           </button>
         ))}
@@ -268,11 +285,11 @@ export function OptionGroup<T extends string | number>(props: { label: string; v
     );
   }
   return (
-    <div class="rcards" role="radiogroup" aria-label={props.label}>
-      {props.options.map((o) => {
+    <div class="rcards" role="radiogroup" aria-label={props.label} onKeyDown={onRadioKeys}>
+      {props.options.map((o, i) => {
         const on = props.value === o.value;
         return (
-          <button key={String(o.value)} type="button" role="radio" aria-checked={on} class={`rcard${on ? ' on' : ''}`} onClick={() => props.onChange(o.value)}>
+          <button key={String(o.value)} type="button" role="radio" aria-checked={on} tabIndex={radioTabIndex(on, i, anyOn)} class={`rcard${on ? ' on' : ''}`} onClick={() => props.onChange(o.value)}>
             <span class="radio" aria-hidden="true" />
             <span class="rc-main">
               <strong>{o.label}</strong>
