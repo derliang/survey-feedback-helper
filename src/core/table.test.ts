@@ -184,6 +184,23 @@ describe('欄名列偵測（#209）', () => {
     expect(t.headers).toEqual(['班級', '報告者', '簡報內容', '台風']);
     expect(t.rows).toHaveLength(2);
   });
+  it('欄名列尾端空白（#124）不被誤當成標題文字，第一筆回覆不會變成欄名（Issue #250）', () => {
+    const t = tableFromRows([
+      ['時間戳記', '姓名', '分數', '', '', '', '', ''],
+      ['2026/3/5 10:00:00', '甲', '5', 'x', 'y', 'z', 'w', 'v'],
+      ['2026/3/5 10:01:00', '乙', '4', 'x', 'y', 'z', 'w', 'v'],
+    ]);
+    expect(t.headers.slice(0, 3)).toEqual(['時間戳記', '姓名', '分數']);
+    expect(t.headers[3]).toBe('未命名欄 D');
+    expect(t.rows).toHaveLength(2);
+    // 只有兩欄有名字、回覆列有八欄時也一樣
+    const two = tableFromRows([
+      ['姓名', '分數', '', '', '', ''],
+      ['甲', 5, 'a', 'b', 'c', 'd'],
+    ]);
+    expect(two.headers.slice(0, 2)).toEqual(['姓名', '分數']);
+    expect(two.rows).toHaveLength(1);
+  });
   it('一般檔案（第一列就是欄名）不受影響', () => {
     const t = tableFromRows([['a', 'b', 'c'], [1, 2, 3], [4, 5, 6]]);
     expect(t.headers).toEqual(['a', 'b', 'c']);

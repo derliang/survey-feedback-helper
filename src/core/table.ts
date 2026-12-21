@@ -1,4 +1,4 @@
-import { type Cell, cellText, isBlankCell } from './text';
+import { type Cell, cellText, isBlankCell, parseNumber, parseTimestamp } from './text';
 
 /** 資料表：第一列標題，其餘為資料列。csv、xlsx、Google 試算表都先轉成這個形狀。 */
 export interface Table {
@@ -82,16 +82,28 @@ function filledCount(r: readonly Cell[]): number {
   return r.filter((c) => !isBlankCell(c)).length;
 }
 
+/** 像回覆內容的格子（數字、日期或時間）：真正的欄名列不會有這種格子。 */
+function looksLikeValue(c: Cell | undefined): boolean {
+  if (typeof c === 'number' || c instanceof Date) return true;
+  return parseNumber(c) !== null || parseTimestamp(c) !== null;
+}
+
 /**
- * 欄名列偵測（Issue #209）：老師常在表格上方加標題文字（只有一兩格有字）。
- * 第一個非空白列的有字格數不到前 10 列最大值的一半時，改取之後第一個達到六成的列當欄名；否則維持原樣。
+ * 欄名列偵測（Issue #209）：老師常在表格上方加標題文字（只有一兩格有字，而且在最左邊）。
+ * 第一個非空白列只有最左兩格內有字、又不到前 10 列最大值的一半時，改取之後第一個達到六成的列當欄名；
+ * 但那一列若含數字或時間（多半是第一筆回覆），就維持原樣——那是「欄名列尾端空白」（#124），不是標題文字（Issue #250）。
  */
 function detectHeaderRow(raw: readonly (readonly Cell[])[], first: number): number {
   const window = raw.slice(first, first + 10);
   const max = Math.max(...window.map(filledCount));
-  if (filledCount(raw[first] as readonly Cell[]) * 2 >= max) return first;
+  const top = raw[first] as readonly Cell[];
+  const filled = filledCount(top);
+  const onlyLeft = top.every((c, i) => i < 2 || isBlankCell(c));
+  if (filled > 2 || !onlyLeft || filled * 2 >= max) return first;
   const idx = window.findIndex((r) => filledCount(r) >= max * 0.6);
-  return idx < 0 ? first : first + idx;
+  if (idx < 0) return first;
+  const cand = window[idx] as readonly Cell[];
+  return cand.some(looksLikeValue) ? first : first + idx;
 }
 
 const SUMMARY_LABEL = /^(平均|合計|總計|小計|總平均)$/;
