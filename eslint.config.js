@@ -16,4 +16,12 @@ export default tseslint.config(
       'no-restricted-globals': ['error', 'window', 'document', 'localStorage', 'sessionStorage', 'navigator'],
     },
   },
+  {
+    // 插入 HTML 字串只能透過 SafeSvg（#347）
+    files: ['src/**/*.tsx'],
+    ignores: ['src/ui/parts/SafeSvg.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: '請改用 <SafeSvg>（src/ui/parts/SafeSvg.tsx），不要直接用 dangerouslySetInnerHTML。' }],
+    },
+  },
 );

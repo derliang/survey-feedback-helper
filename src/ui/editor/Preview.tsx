@@ -8,6 +8,7 @@ import type { Palette } from '../chart-svg';
 import { buildChart, type ChartInput } from '../chart-types';
 import { chartPalette, chartText } from '../chart-text';
 import { STAT_KEYS, PAGE_SIZES, type DataEB, type EBlock, type EditorTemplate } from '../../editor/types';
+import { SafeSvg } from '../parts/SafeSvg';
 
 export const SAMPLE_VARS: Record<string, string> = {
   姓名: '林小宇',
@@ -67,7 +68,7 @@ function Placeholder({ b, s }: { b: DataEB; s: number }) {
   if (b.dataKind === 'chart') {
     // 用輸出同一套畫法，畫一張示範資料的圖：類型、參考線、顏色改了立刻看得到
     const r = buildChart(b.chartType, b.compareLine === true, SAMPLE_CHART, chartText(), { w: 440, palette: chartPalette(b.colors, PAPER) });
-    return <div class="ph-svg" role="img" aria-label={ed().pvChartAlt} dangerouslySetInnerHTML={{ __html: r.svg }} />;
+    return <SafeSvg class="ph-svg" role="img" aria-label={ed().pvChartAlt} svg={r.svg} />;
   }
   return (
     <div class="ph ph-lines" role="img" aria-label={ed().pvLinesAlt}>

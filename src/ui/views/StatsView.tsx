@@ -33,6 +33,7 @@ import { VoteGuard } from './VoteGuard';
 import { TallyProjector } from './TallyProjector';
 import { CommentsView, CrossView, type OpinionView, ViewTabs } from './OpinionTabs';
 import { SCALE_PRESETS, type ScaleLabel, scoreText, validateLabels } from '../../core';
+import { SafeSvg } from '../parts/SafeSvg';
 
 const ui = () => extra().statsUi;
 
@@ -54,7 +55,7 @@ function Chart({ svg }: { svg: string }) {
   };
   return (
     <figure class="chart-fig">
-      <div class="chart" dangerouslySetInnerHTML={{ __html: svg }} />
+      <SafeSvg class="chart" svg={svg} />
       <figcaption class="chart-tools">
         <button class="btn ghost small" type="button" onClick={() => void save()}>
           {S.stats.saveImage}

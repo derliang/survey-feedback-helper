@@ -3,6 +3,7 @@ import preact from '@preact/preset-vite';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { APP_CSP, injectCsp } from './src/security/csp';
 
 // 只在輸出時才用到的大型函式庫（PDF、Word、字型解壓與子集化）。這些區塊不預先快取，第一次用到時才由
 // Service Worker 存進快取（#341 方案 a）：手機第一次造訪不必在背景多下載約 1.7 MB，又換不到離線輸出能力
@@ -83,6 +84,15 @@ function precachePlugin(): Plugin {
   };
 }
 
+// 內容安全政策（#347）：只在正式建置插入（開發伺服器的熱更新需要額外的連線與內嵌腳本）
+function cspPlugin(): Plugin {
+  return {
+    name: 'sfh-csp',
+    apply: 'build',
+    transformIndexHtml: { order: 'post', handler: (html) => injectCsp(html, APP_CSP) },
+  };
+}
+
 // 部署在 https://derliang.github.io/survey-feedback-helper/，所以正式建置要用子路徑
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 
@@ -91,7 +101,7 @@ export default defineConfig(({ command }) => ({
   // 字型版本：載入字型時加在網址後（?v=），也當解壓後 TTF 快取的鍵（#341）
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __FONT_VERSION__: JSON.stringify(FONT_VERSION) },
   base: command === 'build' ? '/survey-feedback-helper/' : '/',
-  plugins: [preact(), precachePlugin()],
+  plugins: [preact(), cspPlugin(), precachePlugin()],
   build: { target: 'es2022', sourcemap: false },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],

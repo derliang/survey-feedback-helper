@@ -7,6 +7,7 @@ import { type ExtraWave, consecutiveDrops, summaryFromTable, trendOf } from '../
 import { strings as S } from '../strings';
 import { linesSvg } from '../chart-svg';
 import { Notice } from '../parts/parts';
+import { SafeSvg } from '../parts/SafeSvg';
 
 const f2 = (n: number | null): string => (n === null ? '—' : (Math.round(n * 100) / 100).toFixed(2));
 const DIR = { up: S.trend.up, down: S.trend.down, flat: S.trend.flat, unknown: S.trend.unknown } as const;
@@ -71,7 +72,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
       {enough && (
         <>
           <figure class="chart-fig">
-            <div class="chart" dangerouslySetInnerHTML={{ __html: svg }} />
+            <SafeSvg class="chart" svg={svg} />
           </figure>
           <div class="table-wrap">
             <table class="roster-table" data-testid="trend-table">
