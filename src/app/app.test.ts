@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeColumns, applySavedMapping, detectScale, inferKind, mappingProblems, toSavedMapping } from './columns';
 import { LoadError, decodeCsv, guessDelimiter, surveyNameFromFile, tableFromFile } from './load';
-import { parsePastedRoster, rosterFromRows, rosterRowsFromTable } from './roster-input';
+import { isMixedClasses, parsePastedRoster, rosterFromRows, rosterRowsFromTable } from './roster-input';
 import { tableFromCsv } from '../core';
 import { emptyFolderData, mergeFolderData, parseFolderData, recentSurveys, serializeFolderData, upsertSurvey } from '../storage';
 import type { SavedSurvey } from '../storage';
@@ -163,5 +163,20 @@ describe('混班貼上：格式不完整的行不自動補值（#225）', () => 
     const { students, problems } = rosterFromRows(rows);
     expect(students).toHaveLength(1);
     expect(problems.map((p) => p.kind).sort()).toEqual(['badSeat', 'blankName']);
+  });
+});
+
+describe('混班判斷的班級寫法（Issue #366）', () => {
+  it('「301」「301班」混寫不算多班；301 與 302 才算', () => {
+    const one = rosterFromRows([
+      { class: '301', seat: '1', name: '甲' },
+      { class: '301班', seat: '2', name: '乙' },
+    ]);
+    expect(isMixedClasses(one.students)).toBe(false);
+    const two = rosterFromRows([
+      { class: '301', seat: '1', name: '甲' },
+      { class: '302班', seat: '2', name: '乙' },
+    ]);
+    expect(isMixedClasses(two.students)).toBe(true);
   });
 });

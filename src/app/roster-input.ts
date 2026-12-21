@@ -1,4 +1,4 @@
-import { type Cell, type PersonRef, type Student, buildRoster, normalizeHeader, tableFromRows } from '../core';
+import { type Cell, type PersonRef, type Student, buildRoster, classKey, normalizeHeader, tableFromRows } from '../core';
 
 /** 名單編輯中的一列（文字，讓老師可以直接改）。 */
 export interface RosterRow {
@@ -75,7 +75,7 @@ export function rosterFromRows(rows: readonly RosterRow[]): { students: Student[
   return buildRoster(refs);
 }
 
-/** 名單是否含超過一個班級。 */
+/** 名單是否含超過一個班級（「301」「301班」算同一班，Issue #366）。 */
 export function isMixedClasses(students: readonly Student[]): boolean {
-  return new Set(students.map((s) => s.class)).size > 1;
+  return new Set(students.map((s) => classKey(s.class))).size > 1;
 }

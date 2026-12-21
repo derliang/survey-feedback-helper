@@ -1,6 +1,6 @@
 // 個別學生版本的鍵（#268）：範本編輯器（以名單列為準）與輸出（以統計的被評者為準）共用同一個組法。
 // 純函式，不碰瀏覽器 API。
-import { type Cell, normalizeClass, normalizeName, normalizeSeat } from '../core/text';
+import { type Cell, classKey, normalizeClass, normalizeName, normalizeSeat } from '../core/text';
 
 export interface KeyPerson {
   class?: Cell | undefined;
@@ -23,15 +23,16 @@ export function studentKey(p: KeyPerson): string {
  * 所以先以「班級＋座號」找，再以姓名（有班級就同班）找；找不到或分不出來就回傳 null。
  */
 export function matchRoster<T extends KeyPerson>(p: KeyPerson, roster: readonly T[]): T | null {
-  const cls = normalizeClass(p.class);
+  // 比對時班級寫法統一（301、301班是同一班，Issue #366）；個別版本的鍵（studentKey）照舊，以免已存的修改對不上
+  const cls = classKey(p.class);
   const seat = normalizeSeat(p.seat);
   const name = normalizeName(p.name);
   if (cls !== '' && seat !== null) {
-    const hit = roster.filter((r) => normalizeClass(r.class) === cls && normalizeSeat(r.seat) === seat);
+    const hit = roster.filter((r) => classKey(r.class) === cls && normalizeSeat(r.seat) === seat);
     if (hit.length === 1) return hit[0]!;
   }
   if (name === '') return null;
-  let hit = roster.filter((r) => normalizeName(r.name) === name && (cls === '' || normalizeClass(r.class) === cls));
+  let hit = roster.filter((r) => normalizeName(r.name) === name && (cls === '' || classKey(r.class) === cls));
   if (hit.length > 1 && seat !== null) hit = hit.filter((r) => normalizeSeat(r.seat) === seat);
   return hit.length === 1 ? hit[0]! : null;
 }

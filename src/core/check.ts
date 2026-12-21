@@ -1,4 +1,4 @@
-import { type Cell, bigramsOf, cellText, diceOfBigrams, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
+import { type Cell, bigramsOf, cellText, classKey, diceOfBigrams, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
 import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
 import { pushTo } from './util';
@@ -21,11 +21,11 @@ export interface ScoreScale {
   max: number;
 }
 
-/** 人的比對鍵：班級＋姓名（座號可能填錯，不納入）。姓名空白回傳 null。 */
+/** 人的比對鍵：班級＋姓名（座號可能填錯，不納入）。班級寫法統一（301、301班、三年一班是同一班，Issue #366）。姓名空白回傳 null。 */
 export function personKey(p: PersonRef | undefined): string | null {
   const name = normalizeName(p?.name);
   if (name === '') return null;
-  return `${normalizeClass(p?.class)}|${name}`;
+  return `${classKey(p?.class)}|${name}`;
 }
 
 /** 同一位填寫者的比對鍵：有電子郵件就用信箱（大小寫不分），否則用班級＋姓名（Issue #257）。 */

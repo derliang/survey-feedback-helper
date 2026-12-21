@@ -44,6 +44,33 @@ export function normalizeClass(v: Cell | undefined): string {
   return cellText(v).normalize('NFKC').replace(/\s/g, '');
 }
 
+const CN_DIGIT: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+/** 國字或阿拉伯數字（到九十九）轉數字；看不懂回傳 null。 */
+function smallNumber(t: string): number | null {
+  if (/^[0-9]+$/.test(t)) return Number(t);
+  const m = /^([一二三四五六七八九])?(十)?([一二三四五六七八九])?$/.exec(t);
+  if (!m || t === '') return null;
+  const [, tens, ten, ones] = m;
+  if (ten === undefined) return tens !== undefined && ones === undefined ? (CN_DIGIT[tens] as number) : null;
+  return (tens === undefined ? 1 : (CN_DIGIT[tens] as number)) * 10 + (ones === undefined ? 0 : (CN_DIGIT[ones] as number));
+}
+
+/**
+ * 班級的比對鍵：全半形統一、去空白、去掉結尾的「班」，「三年一班」「3年1班」改成「301」（Issue #244）。
+ * 名單比對、被評者比對鍵（personKey）、混班判斷都用它，「301」「301班」「３０１」是同一班（Issue #366）。
+ */
+export function classKey(v: Cell | undefined): string {
+  const c = normalizeClass(v);
+  const m = /^(?:高|國)?([一二三四五六七八九0-9])年(?:級)?([一二三四五六七八九十0-9]{1,3})班?$/.exec(c);
+  if (m) {
+    const y = smallNumber(m[1] as string);
+    const k = smallNumber(m[2] as string);
+    if (y !== null && k !== null) return `${y}${String(k).padStart(2, '0')}`;
+  }
+  return c.replace(/班$/, '');
+}
+
 /** 書名比對用：全半形統一、小寫，移除空白、標點與書名號。 */
 export function normalizeTitle(v: Cell | undefined): string {
   return cellText(v)

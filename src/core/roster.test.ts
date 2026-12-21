@@ -165,3 +165,28 @@ describe('班級寫法不同與名單沒填班級（Issue #244）', () => {
     expect(matchPerson(two, { class: '301', name: '張三' }).status).toBe('unknownName');
   });
 });
+
+describe('班級寫法正規化（Issue #366）', () => {
+  it('名單混寫「301」「301班」：當成同一班，顯示用最常見的寫法', () => {
+    const { students, problems } = buildRoster([
+      { class: '301', seat: 1, name: '甲' },
+      { class: '301', seat: 2, name: '乙' },
+      { class: '301班', seat: 3, name: '丙' },
+      { class: '301班', seat: 1, name: '丁' },
+    ]);
+    expect(students.map((s) => s.class)).toEqual(['301', '301', '301', '301']);
+    expect(problems.some((p) => p.kind === 'duplicateSeat')).toBe(true);
+  });
+  it('被評者鍵：301、301班、三年一班、全形數字是同一人', async () => {
+    const { personKey } = await import('./check');
+    const keys = ['301', '301班', '３０１', '三年一班'].map((c) => personKey({ class: c, name: '王小明' }));
+    expect(new Set(keys).size).toBe(1);
+  });
+  it('互評被評者班級寫法不一，同一人只算一位', async () => {
+    const { summarizeFeedback } = await import('./feedback');
+    const rec = (id: number, rater: string, cls: string, s: number) => ({ id, rater: { name: rater }, target: { class: cls, name: '王小明' }, scores: { a: s } });
+    const r = summarizeFeedback([rec(0, '甲', '301', 4), rec(1, '乙', '301班', 2)], [{ id: 'a', label: 'A' }], { scale: { min: 1, max: 5 } });
+    expect(r.targets).toHaveLength(1);
+    expect(r.targets[0]?.items[0]?.mean).toBe(3);
+  });
+});
