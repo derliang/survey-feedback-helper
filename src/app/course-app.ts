@@ -5,8 +5,11 @@ import {
   type Assignment,
   type Course,
   allocate,
+  type Cell,
+  type Table,
   cellText,
   matchCourseNames,
+  normalizeTitle,
   moveApplicant,
   readPrefs,
   readPrefSlots,
@@ -239,6 +242,71 @@ export function parseCount(text: string | undefined): number | null {
   const t = (text ?? '').trim();
   if (t === '' || !/^\d+$/.test(t)) return null;
   return Number(t);
+}
+
+export interface CapacityImport {
+  /** 對到的課程 → 名額文字（只含讀得成整數的）。 */
+  capacity: Record<string, string>;
+  /** 對到的課程 → 最少開班人數文字（有填才有）。 */
+  minSize: Record<string, string>;
+  /** 寫法不完全一樣、靠相似度對上的（請老師確認）。 */
+  fuzzy: { from: string; to: string }[];
+  /** 名額檔裡對不上任何課程的名稱。 */
+  unmatched: string[];
+  /** 對到課程、但名額不是整數的列。 */
+  bad: string[];
+  /** 表單裡有、名額檔沒有（或名額讀不出來）的課程。 */
+  missing: string[];
+}
+
+const CAP_COURSE = /課程|課名|科目|選修|名稱|course|subject|name/i;
+const CAP_MIN = /最少|最低|下限|門檻|開班|min/i;
+const CAP_MAX = /名額|上限|容量|人數|capacity|quota|max|seats/i;
+
+/**
+ * 名額檔（xlsx／csv 讀成的表）→ 各課名額與最少開班人數（Issue #368）。
+ * 欄：課程、名額，可選最少開班人數；欄名猜不到時，第一欄當課程、之後的欄依序當名額與最少人數。
+ * 課程名稱用表單選項比對（正規化後相同，或相似度夠高且唯一）；對不上、名額不是整數的都列出來。找不到課程或名額欄回 null。
+ */
+export function capacityFromTable(table: Table, names: readonly string[]): CapacityImport | null {
+  const h = table.headers;
+  const find = (re: RegExp, skip: number[]) => h.findIndex((x, i) => !skip.includes(i) && re.test(x.normalize('NFKC')));
+  let course = find(CAP_COURSE, []);
+  let min = find(CAP_MIN, [course]);
+  let cap = find(CAP_MAX, [course, min]);
+  let body: readonly (readonly Cell[])[] = table.rows;
+  if (course < 0 && cap < 0 && h.length >= 2) {
+    // 沒有欄名（第一列就是資料，如「文學與電影,18,8」）：第一欄課程、第二欄名額、第三欄最少人數；第二欄要多半是整數
+    const all = [h, ...table.rows];
+    if (all.filter((r) => parseCount(cellText(r[1]).normalize('NFKC')) !== null).length * 2 < all.length) return null;
+    [course, cap, min] = [0, 1, h.length >= 3 ? 2 : -1];
+    body = parseCount(cellText(h[1]).normalize('NFKC')) !== null ? all : table.rows;
+  }
+  if (course < 0 || cap < 0) return null;
+  const rows = body.map((r) => ({ name: cellText(r[course]), cap: cellText(r[cap]).normalize('NFKC'), min: min >= 0 ? cellText(r[min]).normalize('NFKC') : '' })).filter((r) => r.name !== '');
+  const courses: Course[] = names.map((name) => ({ name, capacity: 0 }));
+  const out: CapacityImport = { capacity: {}, minSize: {}, fuzzy: [], unmatched: [], bad: [], missing: [] };
+  const taken = new Set<string>();
+  matchCourseNames(
+    rows.map((r) => r.name),
+    courses,
+  ).forEach((m, i) => {
+    const row = rows[i]!;
+    if (m.course === null || taken.has(m.course)) {
+      out.unmatched.push(row.name);
+      return;
+    }
+    taken.add(m.course);
+    if (m.fuzzy && normalizeTitle(m.option) !== normalizeTitle(m.course)) out.fuzzy.push({ from: row.name, to: m.course });
+    if (parseCount(row.cap) === null) {
+      out.bad.push(m.course);
+      return;
+    }
+    out.capacity[m.course] = String(parseCount(row.cap));
+    if (parseCount(row.min) !== null) out.minSize[m.course] = String(parseCount(row.min));
+  });
+  out.missing = names.filter((n) => out.capacity[n] === undefined);
+  return out;
 }
 
 export function courseList(s: Session, c: CourseState): Course[] {

@@ -18,7 +18,10 @@ import {
   resultStale,
   runAllocation,
   stampTaipei,
+  capacityFromTable,
+  type CapacityImport as CapacityImportResult,
 } from '../../app/course-app';
+import { sheetsFromFile } from '../../app/load';
 import { go, loadCourse, updateCourse, useApp } from '../../app/store';
 import { downloadBytes } from '../../storage';
 import { loadXlsx } from '../../export';
@@ -175,6 +178,8 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
         </Notice>
       )}
 
+      <CapacityImport names={courses.map((co) => co.name)} onImport={(r) => set({ capacity: { ...c.capacity, ...r.capacity }, minSize: { ...c.minSize, ...r.minSize } })} />
+
       {wide ? (
         <div class="table-wrap">
           <table class="roster-table course-table">
@@ -280,6 +285,62 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
 
       {prioOpen && <PrioritySheet onClose={() => setPrioOpen(false)} />}
       {seedOpen && <SeedSheet onClose={() => setSeedOpen(false)} />}
+    </div>
+  );
+}
+
+/** 匯入名額檔（Issue #368）：xlsx／csv 兩欄或三欄，課程名稱比對表單選項，對不上的列出來。 */
+function CapacityImport(props: { names: string[]; onImport: (r: CapacityImportResult) => void }) {
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'warn' | 'bad'; lines: string[] } | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const { sheets } = await sheetsFromFile(file);
+      const r = sheets.map((sh) => capacityFromTable(sh.table, props.names)).find((x) => x !== null) ?? null;
+      if (!r) {
+        setMsg({ kind: 'bad', lines: [C().importNone] });
+        return;
+      }
+      props.onImport(r);
+      const n = Object.keys(r.capacity).length;
+      const lines = [
+        C().importDone(n),
+        ...(r.fuzzy.length ? [C().importFuzzy(r.fuzzy.map((f) => C().importPair(f.from, f.to)).join(S.listSep))] : []),
+        ...(r.unmatched.length ? [C().importUnmatched(r.unmatched.join(S.listSep))] : []),
+        ...(r.bad.length ? [C().importBad(r.bad.join(S.listSep))] : []),
+        ...(r.missing.length ? [C().importMissing(r.missing.join(S.listSep))] : []),
+      ];
+      setMsg({ kind: lines.length > 1 ? 'warn' : 'ok', lines });
+    } catch {
+      setMsg({ kind: 'bad', lines: [S.load.unreadable] });
+    }
+  };
+  return (
+    <div class="field" data-testid="cap-import">
+      <label class="btn secondary small">
+        {C().importCap}
+        <input
+          type="file"
+          accept=".xlsx,.csv,.tsv"
+          class="sr"
+          data-testid="cap-import-input"
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            void pick(f);
+          }}
+        />
+      </label>
+      <p class="hint">{C().importCapHint}</p>
+      {msg && (
+        <Notice kind={msg.kind}>
+          <span class="merge-list">
+            {msg.lines.map((l) => (
+              <span key={l}>{l}</span>
+            ))}
+          </span>
+        </Notice>
+      )}
     </div>
   );
 }
