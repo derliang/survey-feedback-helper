@@ -9,6 +9,7 @@ import { ensureEditable, exportTemplate, importTemplate, resetToBuiltin, Templat
 import { blankBlock, dropBlock, duplicateBlock, findBlock, insertBlock, moveBlock, removeBlock, setColumnCount, setPage, updateBlock } from '../../editor/ops';
 import { type BlockOverride, type OverrideMap, setBlockOverride, setVarOverride } from '../../editor/overrides';
 import { pickTemplates, type TemplatePick } from '../../app/render';
+import { migrateStudentKeys } from '../../app/student-key';
 import { EDITOR_FILE, type EditorData, emptyEditorData, parseEditorData, serializeEditorData } from '../../editor/project';
 import type { EBlock, EBlockKind, EditorTemplate, PageSpec } from '../../editor/types';
 import { type Layer, type ReportSettings, emptyLayers } from '../../editor/settings';
@@ -290,7 +291,8 @@ export async function addImage(file: File): Promise<string | null> {
 // ---- 個別學生版本 ----
 
 export const overrideKey = (): string => appState().session?.surveyId ?? '_sample';
-export const currentOverrides = (): OverrideMap => st.data.overrides[overrideKey()] ?? {};
+/** 這份問卷的個別學生版本；舊版以名單原文組的鍵（座號沒正規化）在這裡換成新鍵（#268），下次存檔時一併寫回。 */
+export const currentOverrides = (): OverrideMap => migrateStudentKeys(st.data.overrides[overrideKey()] ?? {}, appState().session?.rosterRows ?? []);
 function saveOverrides(m: OverrideMap): void {
   const overrides = { ...st.data.overrides };
   if (Object.keys(m).length) overrides[overrideKey()] = m;

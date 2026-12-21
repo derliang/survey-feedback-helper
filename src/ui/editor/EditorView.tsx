@@ -19,6 +19,7 @@ import {
   openEditor, patchBlock, removeTemplate, renameTemplate, resetTemplate, select, setConfirm, setEditMode, setMenuFor, setPanel, setView, setZoom, useEditor, useTemplate,
 } from './state';
 import { canRedo, canUndo } from '../../editor/history';
+import { studentKey } from '../../app/student-key';
 
 const SAMPLE_STUDENTS = [
   { key: '範例-6', name: '林小宇（6 號）' },
@@ -28,7 +29,8 @@ const SAMPLE_STUDENTS = [
 
 function students(): { key: string; name: string }[] {
   const rows = getState().session?.rosterRows;
-  if (rows?.length) return rows.map((r) => ({ key: `${r.class}-${r.seat}`, name: `${r.name}（${r.seat} 號）` }));
+  // 鍵與輸出頁同一個組法（#268），座號正規化、沒有班級時用姓名
+  if (rows?.length) return rows.map((r) => ({ key: studentKey(r), name: `${r.name}（${r.seat} 號）` }));
   return SAMPLE_STUDENTS;
 }
 

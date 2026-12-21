@@ -18,6 +18,7 @@ import { type Question, type VoteResult } from './analysis';
 import { finalText, type Review } from './review';
 import type { Session } from './store';
 import { fillName } from './phrases';
+import { overrideKeyFor } from './student-key';
 
 export type Audience = ViewKind;
 
@@ -78,6 +79,8 @@ export interface PersonalOutput {
   comments: string[];
   /** 與 comments 一一對應的審稿鍵（預覽內「留著／隱藏／改寫」用）。 */
   commentKeys: string[];
+  /** 範本編輯器「個別學生版本」的鍵（與編輯器同一個組法，對得到名單時以名單為準，#268）。 */
+  overrideKey: string;
 }
 
 /** 每位被評對象一份個人回饋單的輸入。 */
@@ -120,7 +123,8 @@ export function personalInputs(
     };
     const prefix = seat === '' ? '' : `${seat.padStart(2, '0')} `;
     const commentKeys = reviewed.comments.slice(0, comments.length).map((c) => feedbackKey(c.recordId));
-    return { key: t.key, chart: chartData(summary, t, s.scale), fileName: `${prefix}${nameText(t.person)}`, input, comments, commentKeys };
+    const overrideKey = overrideKeyFor(t.person, s.rosterRows ?? []);
+    return { key: t.key, chart: chartData(summary, t, s.scale), fileName: `${prefix}${nameText(t.person)}`, input, comments, commentKeys, overrideKey };
   });
 }
 

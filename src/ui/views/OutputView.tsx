@@ -4,6 +4,7 @@ import { feedbackRecords, multiElected, opinionQuestions, runFeedback, runVote, 
 import {
   AUDIENCE_NAMES,
   type Audience,
+  type PersonalOutput,
   classSummaryInput,
   opinionReport,
   opinionSheets,
@@ -43,13 +44,13 @@ async function docTools() {
   const overrides = ed.currentOverrides();
   return {
     /** plain：不套這位學生的個別版本（預覽用來找出個別版本多出的文字）。 */
-    personal: (inp: PersonalFeedbackInput, audience: Audience, plain = false): DocModel => {
-      const ov = plain ? undefined : overrides[`${inp.className}-${inp.student.seat}`];
-      return r.personalDocFromTemplate(picks.personal, inp, { version: audience, school, images: data.images, ...(ov ? { override: ov } : {}) });
+    personal: (p: PersonalOutput, audience: Audience, plain = false): DocModel => {
+      const ov = plain ? undefined : overrides[p.overrideKey];
+      return r.personalDocFromTemplate(picks.personal, p.input, { version: audience, school, images: data.images, ...(ov ? { override: ov } : {}) });
     },
     /** 這位學生的範本裡有哪些圖表區塊（已套用個別版本），每種設定畫一張。 */
-    chartSpecs: (inp: PersonalFeedbackInput): DataEB[] => {
-      const t = applyOverrides(picks.personal, overrides[`${inp.className}-${inp.student.seat}`]);
+    chartSpecs: (p: PersonalOutput): DataEB[] => {
+      const t = applyOverrides(picks.personal, overrides[p.overrideKey]);
       const out: DataEB[] = [];
       walk(t.blocks, (b) => {
         if (b.kind === 'data' && b.dataKind === 'chart') out.push(b);
@@ -237,8 +238,8 @@ export function OutputView() {
         if (!alive) return;
         const docs: Record<string, { sig: string; extra: string[] }> = {};
         for (const p of personal) {
-          const doc = tools.personal(p.input, audience);
-          docs[p.key] = { sig: docSignature(doc), extra: overrideTexts(doc, tools.personal(p.input, audience, true)) };
+          const doc = tools.personal(p, audience);
+          docs[p.key] = { sig: docSignature(doc), extra: overrideTexts(doc, tools.personal(p, audience, true)) };
         }
         setPrep({ fast: sig, docs });
       })
@@ -322,7 +323,7 @@ export function OutputView() {
     const text = chartText();
     for (const p of list) {
       const out: NonNullable<PersonalFeedbackInput['charts']> = {};
-      for (const spec of tools.chartSpecs(p.input)) {
+      for (const spec of tools.chartSpecs(p)) {
         const key = chartKey(spec);
         if (out[key]) continue;
         try {
@@ -355,7 +356,7 @@ export function OutputView() {
     run(`one-${fmt}`, async () => {
       const list = await withCharts();
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
-      const doc = (await docTools()).personal(pick.input, audience);
+      const doc = (await docTools()).personal(pick, audience);
       guard(pick.key, doc);
       const name = `${pick.fileName} ${AUDIENCE_NAMES[audience]}.${fmt}`;
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
@@ -372,7 +373,7 @@ export function OutputView() {
     try {
       const list = await withCharts();
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
-      const doc = (await docTools()).personal(pick.input, audience);
+      const doc = (await docTools()).personal(pick, audience);
       guard(pick.key, doc);
       await (await loadPrint()).printDoc(doc);
     } catch (e) {
@@ -390,7 +391,7 @@ export function OutputView() {
       const { renderBatchZip, loadFonts } = await loadPdf();
       setStage('fonts');
       const items = list.map((p) => {
-        const doc = tools.personal(p.input, audience);
+        const doc = tools.personal(p, audience);
         guard(p.key, doc);
         return { name: `${p.fileName} ${AUDIENCE_NAMES[audience]}`, doc };
       });
