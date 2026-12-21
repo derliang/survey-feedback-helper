@@ -17,7 +17,7 @@ import { detectScale, scaleSuspect, scoreSignature, suspectScoreColumns, withRol
 import { feedbackKey, openKey } from '../../app/output';
 import { reviewCounts, setTeacher } from '../../app/review';
 import { blankColumns } from '../../app/analysis';
-import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useApp } from '../../app/store';
+import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useApp, useAppSelector } from '../../app/store';
 import { isTouchDevice } from '../../storage';
 import { barsSvg, pairedBarsSvg, svgSize, svgTitle, toPrintSvg } from '../chart-svg';
 import { svgToJpg } from '../chart-png';
@@ -33,6 +33,8 @@ import { VoteGuard } from './VoteGuard';
 import { TallyProjector } from './TallyProjector';
 import { CommentsView, CrossView, type OpinionView, ViewTabs } from './OpinionTabs';
 import { SCALE_PRESETS, type ScaleLabel, scoreText, validateLabels } from '../../core';
+import { memoLast } from '../memo';
+import type { Session } from '../../app/store';
 
 const ui = () => extra().statsUi;
 
@@ -235,7 +237,7 @@ function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: s
       </>
     );
   }
-  const gap = selfVsOthers(summary).find((g) => g.key === t.key);
+  const gap = selfVsOthersMemo(summary).find((g) => g.key === t.key);
   return (
     <>
       <div class="tiles">
@@ -783,14 +785,15 @@ export function StatsView() {
     commentItems = qs.flatMap((q) => (q.kind === 'comment' ? q.stat.answers.map((a) => ({ key: openKey(q.col.index, a.row), text: a.text })) : []));
   } else if (vote) {
     listTitle = S.stats.listTitle.vote;
-    entries = vote.positions.map((p) => ({ key: String(p.col.index), name: p.col.label, note: voteGuardPending(vote, st.stats).length > 0 ? '' : p.election.elected.join('、') }));
+    const guardPending = voteGuardPending(vote, st.stats).length > 0;
+    entries = vote.positions.map((p) => ({ key: String(p.col.index), name: p.col.label, note: guardPending ? '' : p.election.elected.join('、') }));
     if (!entries.some((e) => e.key === sel)) sel = entries[0]?.key ?? '';
   }
   const counts = st.review ? reviewCounts(st.review, commentItems) : null;
   const total = { total: counts?.total ?? 0, pending: counts?.pending ?? 0 };
   const selQ = qs?.find((q) => String(q.col.index) === sel);
   const selT = fb?.targets.find((t) => t.key === sel);
-  const blanks = qs ? blankColumns(s) : [];
+  const blanks = qs ? blankColumnsMemo(s) : [];
   const hasComments = commentItems.length > 0;
   const showBanner = !bannerOff && st.review !== null && hasComments;
 
@@ -879,13 +882,18 @@ export function StatsView() {
   );
 }
 
+/** 衍生資料的單格記憶（#322）：統計頁每次重繪（打評語、toast）都會跑到這裡，資料沒變就沿用上次結果。 */
+const selfVsOthersMemo = memoLast((summary: FeedbackSummary) => selfVsOthers(summary), (summary) => [summary]);
+const blankColumnsMemo = memoLast((s: Session) => blankColumns(s), (s) => [s.table, s.cols, s.excluded]);
+
 /** 報告回饋統計頁的資料提示：疑似評分欄被當成選擇題、量表疑似不符（Issue #145）。 */
 function ScoreHints() {
-  const s = useApp().session;
+  // 只訂閱 session：打老師評語、提示訊息出現消失都不重繪；兩個整表掃描只在表格、欄位或量表改變時重算（#322）
+  const s = useAppSelector((st) => st.session);
+  const suspects = useMemo(() => (s && s.kind === 'feedback' ? suspectScoreColumns(s.table, s.cols) : []), [s?.kind, s?.table, s?.cols]);
+  const sus = useMemo(() => (s && (s.kind === 'feedback' || s.kind === 'opinion') ? scaleSuspect(s.table, s.cols, s.scale, s.scaleConfirmed) : null), [s?.kind, s?.table, s?.cols, s?.scale, s?.scaleConfirmed]);
   if (!s || (s.kind !== 'feedback' && s.kind !== 'opinion')) return null;
   // 疑似評分欄的提示只在報告回饋；量表疑似不符兩種都提醒（Issue #210）
-  const suspects = s.kind === 'feedback' ? suspectScoreColumns(s.table, s.cols) : [];
-  const sus = scaleSuspect(s.table, s.cols, s.scale, s.scaleConfirmed);
   if (suspects.length === 0 && !sus) return null;
   const toScore = (index: number) =>
     setSession((cur) => {

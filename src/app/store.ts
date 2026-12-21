@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "preact/hooks";
+import { useEffect, useReducer, useRef } from "preact/hooks";
 import { type ScaleLabel, type Table, type Theme, recognizeConfig } from "../core";
 import {
   type FolderData,
@@ -235,6 +235,27 @@ export function setSession(
         }
       : {},
   );
+}
+
+/**
+ * 只訂閱狀態的一部分（#322）：選出的值沒變（預設 Object.is）就不重繪。
+ * 例如統計頁的資料提示只看 session；打老師評語、toast 出現消失都不必讓它重繪。
+ */
+export function useAppSelector<T>(sel: (s: AppState) => T, eq: (a: T, b: T) => boolean = Object.is): T {
+  const [, force] = useReducer((n: number) => n + 1, 0);
+  const cur = sel(state);
+  const last = useRef(cur);
+  last.current = cur;
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  useEffect(() => {
+    const on = () => {
+      if (!eq(last.current, selRef.current(state))) force(undefined as never);
+    };
+    listeners.add(on);
+    return () => void listeners.delete(on);
+  }, []);
+  return cur;
 }
 
 export function useApp(): AppState {

@@ -229,7 +229,9 @@ export function OutputView() {
     return () => clearTimeout(t);
   }, [msg]);
 
-  const review = st.review ?? emptyReview(s?.surveyId ?? '');
+  // 沒有審稿資料時也要給同一個空物件，否則每次重繪都是新物件，下面的 personal 記憶就失效（#322）
+  const reviewId = s?.surveyId ?? '';
+  const review = useMemo(() => st.review ?? emptyReview(reviewId), [st.review, reviewId]);
   const summary = useMemo(() => (ok && s.kind === 'feedback' ? runFeedback(s, st.stats) : null), [ok, s, st.stats]);
   const raters = useMemo(() => (ok && s.kind === 'feedback' ? feedbackRecords(s).map((r) => r.rater) : []), [ok, s]);
   const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters) : []), [ok, s, summary, review, audience, raters]);
@@ -237,7 +239,11 @@ export function OutputView() {
   const vote = useMemo(() => (ok && s.kind === 'vote' ? runVote(s, st.stats) : null), [ok, s, st.stats]);
   const people = useMemo(() => (ok && summary ? allPeople(s, summary, raters) : []), [ok, s, summary, raters]);
   const needPreview = audience !== 'teacher' && summary !== null;
-  const sig = JSON.stringify([audience, personal.map((p) => [p.key, p.comments, p.input.teacherComment ?? ''])]);
+  const sig = useMemo(() => JSON.stringify([audience, personal.map((p) => [p.key, p.comments, p.input.teacherComment ?? ''])]), [audience, personal]);
+  const nameFlags = useMemo(
+    () => (audience !== 'teacher' ? personal.reduce((n, p) => n + p.comments.filter((c) => findPossibleNames(c, { includeLow: false }).length > 0).length, 0) : 0),
+    [audience, personal],
+  );
 
   // 預覽打開時，用和下載同一條路徑編出每位學生的文件：找出個別版本多出的文字，並記下全部文字當簽章
   useEffect(() => {
@@ -275,7 +281,6 @@ export function OutputView() {
     );
   }
 
-  const nameFlags = audience !== 'teacher' ? personal.reduce((n, p) => n + p.comments.filter((c) => findPossibleNames(c, { includeLow: false }).length > 0).length, 0) : 0;
   const previewed = !needPreview || seen?.fast === sig;
   const ready = prep !== null && prep !== 'fail' && prep.fast === sig ? prep : null;
   /** 產生學生版、家長版檔案前：這份文件的全部文字必須和確認過的預覽一模一樣，否則要求重新預覽。 */

@@ -279,3 +279,27 @@ describe('#327 觸控拖曳把手不會累積事件監聽', () => {
     el.fire('pointerup');
   });
 });
+
+describe('#322 統計頁、輸出頁重繪時不重掃整份資料', () => {
+  it('memoLast：相依值沒變就沿用上次結果', async () => {
+    const { memoLast } = await import('./memo');
+    let runs = 0;
+    const table = { rows: [] };
+    const cols = [1];
+    const f = memoLast((t: object, c: object) => (runs++, [t, c]), (t, c) => [t, c]);
+    const a = f(table, cols);
+    for (let i = 0; i < 10; i++) expect(f(table, cols)).toBe(a); // 打 10 個字
+    expect(runs).toBe(1);
+    f(table, [2]);
+    expect(runs).toBe(2);
+  });
+  it('ScoreHints 只訂閱 session 並記住整表掃描；輸出頁的空審稿、簽章、可能姓名都有記憶', () => {
+    const st = src(join(UI, 'views/StatsView.tsx'));
+    expect(st).toMatch(/useAppSelector\(\(st\) => st\.session\)/);
+    expect(st).toMatch(/useMemo\(\(\) => \(s && s\.kind === 'feedback' \? suspectScoreColumns/);
+    const out = src(join(UI, 'views/OutputView.tsx'));
+    expect(out).toMatch(/const review = useMemo\(/);
+    expect(out).toMatch(/const sig = useMemo\(/);
+    expect(out).toMatch(/const nameFlags = useMemo\(/);
+  });
+});
