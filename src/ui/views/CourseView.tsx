@@ -26,7 +26,7 @@ import { courseXlsxName, oneCourseSheets } from '../../app/course-out';
 import { strings as S } from '../strings';
 import { ActBar, Notice, Sheet, useWide } from '../parts/parts';
 
-const C = S.course;
+const C = () => S.course;
 const PENDING = '__pending__';
 
 /** 桌機（寬 ≥ 1024 且有滑鼠）才開放拖曳；其餘一律用「移到…」。 */
@@ -101,30 +101,30 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
 
   return (
     <div class="course-body course-rules">
-      <h2>{C.title}</h2>
-      <p class="hint">{C.lead}</p>
+      <h2>{C().title}</h2>
+      <p class="hint">{C().lead}</p>
 
       {issues.noPrefCols && (
         <Notice
           kind="bad"
-          title={C.noPrefTitle}
+          title={C().noPrefTitle}
           actions={
             <button class="btn secondary small" type="button" onClick={() => go('prepare', 'mapping')}>
-              {C.goMapping}
+              {C().goMapping}
             </button>
           }
         >
-          {C.noPrefBody}
+          {C().noPrefBody}
         </Notice>
       )}
-      {!issues.noPrefCols && issues.shortfall > 0 && issues.missing.length === 0 && <Notice kind="warn">{C.shortfall(issues.totalCap, issues.total, issues.shortfall)}</Notice>}
+      {!issues.noPrefCols && issues.shortfall > 0 && issues.missing.length === 0 && <Notice kind="warn">{C().shortfall(issues.totalCap, issues.total, issues.shortfall)}</Notice>}
       {unknown > 0 && (
         <Notice
           kind="info"
           actions={
             <>
               <button class="btn secondary small" type="button" onClick={() => go('prepare', 'compare')}>
-                {C.seeWho}
+                {C().seeWho}
               </button>
               <button
                 class="btn ghost small"
@@ -132,12 +132,12 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
                 data-testid="include-outside"
                 onClick={() => set({ included: [...new Set([...c.included, ...outside])], result: null })}
               >
-                {C.include}
+                {C().include}
               </button>
             </>
           }
         >
-          {C.outsideRoster(unknown)}
+          {C().outsideRoster(unknown)}
         </Notice>
       )}
       {inclN > 0 && (
@@ -145,25 +145,25 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
           kind="info"
           actions={
             <button class="btn ghost small" type="button" data-testid="undo-include" onClick={() => set({ included: [], result: null })}>
-              {C.undoInclude}
+              {C().undoInclude}
             </button>
           }
         >
-          {C.included(inclN)}
+          {C().included(inclN)}
         </Notice>
       )}
       {merges.length > 0 && (
-        <Notice kind="warn" title={C.mergeTitle(merges.length)}>
+        <Notice kind="warn" title={C().mergeTitle(merges.length)}>
           <span class="merge-list">
             {merges.map((m) => (
               <span key={m.option} class="merge-row" data-testid="merge-row">
-                <span>{C.mergeAsk(m.option, m.into)}</span>
+                <span>{C().mergeAsk(m.option, m.into)}</span>
                 <span class="merge-btns">
                   <button class="btn secondary small" type="button" onClick={() => set({ merges: { ...c.merges, [m.option]: m.into }, result: null })}>
-                    {C.merge}
+                    {C().merge}
                   </button>
                   <button class="btn ghost small" type="button" onClick={() => set({ declined: [...c.declined, m.option] })}>
-                    {C.noMerge}
+                    {C().noMerge}
                   </button>
                 </span>
               </span>
@@ -177,24 +177,24 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
           <table class="roster-table course-table">
             <thead>
               <tr>
-                <th>{C.colCourse}</th>
-                <th>{C.colFirst}</th>
-                <th>{C.capacity}</th>
-                <th>{C.minSizeShort}</th>
+                <th>{C().colCourse}</th>
+                <th>{C().colFirst}</th>
+                <th>{C().capacity}</th>
+                <th>{C().minSizeShort}</th>
               </tr>
             </thead>
             <tbody>
               {courses.map((co, i) => (
                 <tr key={co.name} class={minBad(co.name) ? 'flag' : ''}>
                   <td>{co.name}</td>
-                  <td>{C.people(firstOf(co.name))}</td>
+                  <td>{C().people(firstOf(co.name))}</td>
                   <td>
-                    <NumInput value={c.capacity[co.name] ?? ''} label={`${co.name} ${C.capacity}`} testid={`cap-${i}`} onChange={(v) => setCap(co.name, v)} />
+                    <NumInput value={c.capacity[co.name] ?? ''} label={`${co.name} ${C().capacity}`} testid={`cap-${i}`} onChange={(v) => setCap(co.name, v)} />
                   </td>
                   <td>
                     <NumInput
                       value={c.minSize[co.name] ?? ''}
-                      label={`${co.name} ${C.minSize}`}
+                      label={`${co.name} ${C().minSize}`}
                       bad={minBad(co.name)}
                       testid={`min-${i}`}
                       describedBy={minBad(co.name) ? `minerr-${i}` : undefined}
@@ -202,7 +202,7 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
                     />
                     {minBad(co.name) && (
                       <span id={`minerr-${i}`} class="field-err">
-                        {C.minOver(parseCount(c.capacity[co.name]) ?? 0)}
+                        {C().minOver(parseCount(c.capacity[co.name]) ?? 0)}
                       </span>
                     )}
                   </td>
@@ -217,17 +217,17 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
             <li key={co.name} class="card rule-card">
               <div class="rule-head">
                 <strong>{co.name}</strong>
-                <span class="hint">{C.firstCount(firstOf(co.name))}</span>
+                <span class="hint">{C().firstCount(firstOf(co.name))}</span>
               </div>
               <label class="field">
-                <span class="label">{C.capacity}</span>
-                <NumInput value={c.capacity[co.name] ?? ''} label={`${co.name} ${C.capacity}`} testid={`cap-${i}`} onChange={(v) => setCap(co.name, v)} />
+                <span class="label">{C().capacity}</span>
+                <NumInput value={c.capacity[co.name] ?? ''} label={`${co.name} ${C().capacity}`} testid={`cap-${i}`} onChange={(v) => setCap(co.name, v)} />
               </label>
               <label class="field">
-                <span class="label">{C.minSize}</span>
+                <span class="label">{C().minSize}</span>
                 <NumInput
                   value={c.minSize[co.name] ?? ''}
-                  label={`${co.name} ${C.minSize}`}
+                  label={`${co.name} ${C().minSize}`}
                   bad={minBad(co.name)}
                   testid={`min-${i}`}
                   describedBy={minBad(co.name) ? `minerr-${i}` : undefined}
@@ -235,7 +235,7 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
                 />
                 {minBad(co.name) && (
                   <span id={`minerr-${i}`} class="field-err">
-                    {C.minOver(parseCount(c.capacity[co.name]) ?? 0)}
+                    {C().minOver(parseCount(c.capacity[co.name]) ?? 0)}
                   </span>
                 )}
               </label>
@@ -246,31 +246,31 @@ function Rules(props: { onRun: () => void; onBack: () => void; hasResult: boolea
 
       <button type="button" class="rowbtn" onClick={() => setPrioOpen(true)} data-testid="prio-open">
         <span class="rb-main">
-          <strong>{C.priority}</strong>
-          <span class="rb-note">{C.priorityHint}</span>
+          <strong>{C().priority}</strong>
+          <span class="rb-note">{C().priorityHint}</span>
         </span>
-        <span class="tag">{C.people(c.priority.length)}</span>
+        <span class="tag">{C().people(c.priority.length)}</span>
       </button>
       <button type="button" class="rowbtn" onClick={() => setSeedOpen(true)}>
         <span class="rb-main">
-          <strong>{C.seed}</strong>
-          <span class="rb-note">{C.seedHint}</span>
+          <strong>{C().seed}</strong>
+          <span class="rb-note">{C().seedHint}</span>
         </span>
         <span class="tag">{c.seed}</span>
       </button>
-      <p class="hint">{C.minNote}</p>
+      <p class="hint">{C().minNote}</p>
 
       <ActBar fixed>
         <button class="btn secondary" type="button" onClick={props.onBack}>
           {S.back}
         </button>
         <button class="btn primary grow" type="button" disabled={why !== null} onClick={props.onRun} data-testid="course-start">
-          {props.hasResult ? C.rerun : C.start}
+          {props.hasResult ? C().rerun : C().start}
         </button>
       </ActBar>
       {why && (
         <p class="hint" data-testid="course-why">
-          {C.whyDisabled}
+          {C().whyDisabled}
           {why}
         </p>
       )}
@@ -291,19 +291,19 @@ function PrioritySheet({ onClose }: { onClose: () => void }) {
     updateCourse((cur) => ({ ...cur, priority: cur.priority.includes(id) ? cur.priority.filter((x) => x !== id) : [...cur.priority, id] }));
   return (
     <Sheet
-      title={C.prioTitle(c.priority.length)}
+      title={C().prioTitle(c.priority.length)}
       onClose={onClose}
       footer={
         <button class="btn primary grow" type="button" onClick={onClose}>
-          {C.done}
+          {C().done}
         </button>
       }
     >
-      <p class="hint">{C.prioNote}</p>
-      <input class="input" type="search" aria-label={C.search} placeholder={C.search} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+      <p class="hint">{C().prioNote}</p>
+      <input class="input" type="search" aria-label={C().search} placeholder={C().search} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       {c.priority.length > 0 && (
         <p class="chosen" data-testid="prio-chosen">
-          {C.chosen}
+          {C().chosen}
           {c.priority.map((id) => personLabel(people.get(id))).filter(Boolean).join('、')}
         </p>
       )}
@@ -326,21 +326,21 @@ function SeedSheet({ onClose }: { onClose: () => void }) {
   const c = s.course;
   return (
     <Sheet
-      title={C.seed}
+      title={C().seed}
       onClose={onClose}
       footer={
         <button class="btn primary grow" type="button" onClick={onClose}>
-          {C.done}
+          {C().done}
         </button>
       }
     >
-      <p class="hint">{C.seedHint}</p>
+      <p class="hint">{C().seedHint}</p>
       <label class="field">
-        <span class="label">{C.seed}</span>
+        <span class="label">{C().seed}</span>
         <input class="input" type="text" value={c.seed} onInput={(e) => updateCourse((cur) => ({ ...cur, seed: e.currentTarget.value }))} />
       </label>
       <button class="btn secondary" type="button" onClick={() => updateCourse((cur) => ({ ...cur, seed: newSeed() }))}>
-        {C.newSeed}
+        {C().newSeed}
       </button>
     </Sheet>
   );
@@ -391,29 +391,29 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
     if (name === null) return [];
     const x = cs(name);
     const r = prefs.indexOf(name);
-    if (name === current) return [{ text: C.hereTag }];
-    return [...(x.filled >= x.capacity ? [{ text: C.fullTag, kind: 'warn' }] : []), ...(r >= 0 ? [{ text: C.rankTag(r + 1) }] : [])];
+    if (name === current) return [{ text: C().hereTag }];
+    return [...(x.filled >= x.capacity ? [{ text: C().fullTag, kind: 'warn' }] : []), ...(r >= 0 ? [{ text: C().rankTag(r + 1) }] : [])];
   };
   const target = pick !== undefined && pick !== null ? cs(pick) : null;
   const overBy = target && pick !== current ? target.filled + 1 - target.capacity : 0;
 
   return (
     <Sheet
-      title={current === null ? C.putIn(label) : C.moveTitle(label)}
+      title={current === null ? C().putIn(label) : C().moveTitle(label)}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn secondary" type="button" onClick={props.onClose}>
-            {C.cancel}
+            {C().cancel}
           </button>
           <button class="btn primary grow" type="button" disabled={pick === undefined} onClick={() => pick !== undefined && props.onMove(pick)} data-testid="move-confirm">
-            {pick === undefined ? C.pickFirst : pick === null ? C.moveToPending : C.moveTo(pick)}
+            {pick === undefined ? C().pickFirst : pick === null ? C().moveToPending : C().moveTo(pick)}
           </button>
         </>
       }
     >
-      <p class="hint">{current === null ? C.nowPending : C.nowIn(current, me?.rank ?? null)}</p>
-      <div role="radiogroup" aria-label={C.moveTitle(label)} class="opt-list">
+      <p class="hint">{current === null ? C().nowPending : C().nowIn(current, me?.rank ?? null)}</p>
+      <div role="radiogroup" aria-label={C().moveTitle(label)} class="opt-list">
         {options.map((name) => {
           const on = pick === name;
           const here = name === current;
@@ -431,7 +431,7 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
             >
               <span class="radio" aria-hidden="true" />
               <span class="mo-main">
-                <strong>{name ?? C.pending}</strong>
+                <strong>{name ?? C().pending}</strong>
                 {name !== null && <span class="rb-note">{`${cs(name).filled}／${cs(name).capacity}`}</span>}
                 {tags(name).map((t) => (
                   <span key={t.text} class={`tag${t.kind ? ` ${t.kind}` : ''}`}>
@@ -443,7 +443,7 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
           );
         })}
       </div>
-      {overBy > 0 && target && pick !== null && pick !== undefined && <Notice kind="warn">{C.overNote(pick, target.filled + 1, target.capacity, overBy)}</Notice>}
+      {overBy > 0 && target && pick !== null && pick !== undefined && <Notice kind="warn">{C().overNote(pick, target.filled + 1, target.capacity, overBy)}</Notice>}
     </Sheet>
   );
 }
@@ -487,33 +487,33 @@ function Roster(props: RosterProps) {
     <div class="roster-panel" data-testid="roster-panel">
       <div class="roster-head">
         <h3>
-          {props.name ?? C.pending} <span class="hint">{props.name === null ? C.people(all.length) : `${all.length}／${info?.capacity ?? 0}`}</span>
+          {props.name ?? C().pending} <span class="hint">{props.name === null ? C().people(all.length) : `${all.length}／${info?.capacity ?? 0}`}</span>
         </h3>
         {props.name !== null && info && (info.full || info.over > 0) && (
-          <span class="tag warn">{info.over > 0 ? C.overTag(info.over) : C.fullTag}</span>
+          <span class="tag warn">{info.over > 0 ? C().overTag(info.over) : C().fullTag}</span>
         )}
         {props.exportable && props.name !== null && (
           <button class="btn secondary small" type="button" disabled={busy || all.length === 0} onClick={() => void exportOne()}>
-            {C.exportOne}
+            {C().exportOne}
           </button>
         )}
       </div>
       {props.name === null ? (
-        <p class="hint">{C.pendingLead}</p>
+        <p class="hint">{C().pendingLead}</p>
       ) : (
-        <p class="hint">{lost > 0 && info ? C.fullLine(info.full, info.firstChoice, lost) : info ? C.firstCount(info.firstChoice) : ''}</p>
+        <p class="hint">{lost > 0 && info ? C().fullLine(info.full, info.firstChoice, lost) : info ? C().firstCount(info.firstChoice) : ''}</p>
       )}
       {all.length > 0 && (
-        <input class="input roster-search" type="search" aria-label={C.search} placeholder={C.search} value={q} onInput={(e) => setQ(e.currentTarget.value)} data-testid="roster-search" />
+        <input class="input roster-search" type="search" aria-label={C().search} placeholder={C().search} value={q} onInput={(e) => setQ(e.currentTarget.value)} data-testid="roster-search" />
       )}
       <ul class="plain-ul srows">
-        {rows.length === 0 && <li class="hint">{all.length === 0 ? C.emptyCourse : C.noMatch}</li>}
+        {rows.length === 0 && <li class="hint">{all.length === 0 ? C().emptyCourse : C().noMatch}</li>}
         {rows.map((a) => {
-          const reason = a.reason === 'noPrefs' ? C.reasonNone : C.reasonFull;
+          const reason = a.reason === 'noPrefs' ? C().reasonNone : C().reasonFull;
           return (
             <li key={a.id} class={`srow${props.dragId === a.id ? ' dragging' : ''}`} data-testid="srow" data-id={a.id}>
               {props.desktop && (
-                <span class="handle" aria-hidden="true" title={C.dragHint} onPointerDown={(e) => props.onHandle(e as unknown as PointerEvent, a.id)}>
+                <span class="handle" aria-hidden="true" title={C().dragHint} onPointerDown={(e) => props.onHandle(e as unknown as PointerEvent, a.id)}>
                   ⋮⋮
                 </span>
               )}
@@ -522,21 +522,21 @@ function Roster(props: RosterProps) {
                 {props.name === null ? (
                   <span class="tag warn">{reason}</span>
                 ) : a.rank === null ? (
-                  <span class="tag">{C.notChosen}</span>
+                  <span class="tag">{C().notChosen}</span>
                 ) : (
-                  <span class={`tag${a.rank === 1 ? ' accent' : ''}`}>{C.rankTag(a.rank)}</span>
+                  <span class={`tag${a.rank === 1 ? ' accent' : ''}`}>{C().rankTag(a.rank)}</span>
                 )}
-                {pri.has(a.id) && <span class="tag ok">{C.priorityTag}</span>}
-                {a.manual && <span class="tag warn">{C.manualTag}</span>}
+                {pri.has(a.id) && <span class="tag ok">{C().priorityTag}</span>}
+                {a.manual && <span class="tag warn">{C().manualTag}</span>}
               </span>
-              <button class="btn secondary small" type="button" onClick={() => props.onMove(a.id)} aria-label={`${props.name === null ? C.putInBtn : C.moveBtn} ${personLabel(people.get(a.id))}`}>
-                {props.name === null ? C.putInBtn : C.moveBtn}
+              <button class="btn secondary small" type="button" onClick={() => props.onMove(a.id)} aria-label={`${props.name === null ? C().putInBtn : C().moveBtn} ${personLabel(people.get(a.id))}`}>
+                {props.name === null ? C().putInBtn : C().moveBtn}
               </button>
             </li>
           );
         })}
       </ul>
-      {list.length > 0 && all.length > 30 && <p class="hint">{C.scrollAll(all.length)}</p>}
+      {list.length > 0 && all.length > 30 && <p class="hint">{C().scrollAll(all.length)}</p>}
     </div>
   );
 }
@@ -568,7 +568,7 @@ function Result(props: { onRules: () => void }) {
   const rerun = (seed?: string) => {
     const prev: Snapshot = { result: c.result, seed: c.seed };
     updateCourse((cur) => runAllocation(s, seed === undefined ? cur : { ...cur, seed }));
-    setLast({ msg: seed === undefined ? C.reran : C.redrew, prev });
+    setLast({ msg: seed === undefined ? C().reran : C().redrew, prev });
   };
 
   const doMove = (id: string, to: string | null) => {
@@ -576,7 +576,7 @@ function Result(props: { onRules: () => void }) {
     if (from === to) return;
     const prev: Snapshot = { result: c.result, seed: c.seed };
     updateCourse((cur) => moveTo(s, cur, id, to));
-    setLast({ msg: C.moved(personLabel(people.get(id)), from ?? C.pending, to ?? C.pending), prev });
+    setLast({ msg: C().moved(personLabel(people.get(id)), from ?? C().pending, to ?? C().pending), prev });
     setMoving(null);
   };
 
@@ -654,9 +654,9 @@ function Result(props: { onRules: () => void }) {
           <span class="cr-top">
             <strong>{co.name}</strong>
             <span class="cr-tags">
-              {co.over > 0 ? <span class="tag warn">{C.overTag(co.over)}</span> : co.full ? <span class="tag">{C.fullTag}</span> : null}
-              {co.suggestClose && <span class="tag warn">{C.closeTag(courses.find((k) => k.name === co.name)?.minSize ?? 0)}</span>}
-              {ds.warn && <span class="tag warn">{C.dropOver}</span>}
+              {co.over > 0 ? <span class="tag warn">{C().overTag(co.over)}</span> : co.full ? <span class="tag">{C().fullTag}</span> : null}
+              {co.suggestClose && <span class="tag warn">{C().closeTag(courses.find((k) => k.name === co.name)?.minSize ?? 0)}</span>}
+              {ds.warn && <span class="tag warn">{C().dropOver}</span>}
             </span>
             <span class="cr-n">
               {co.filled}／{co.capacity}
@@ -664,8 +664,8 @@ function Result(props: { onRules: () => void }) {
           </span>
           <Bar value={co.filled} max={co.capacity} bad={bad} />
           <span class="rb-note">
-            {C.firstCount(co.firstChoice)}
-            {(courses.find((k) => k.name === co.name)?.minSize ?? 0) > 0 && ` · ${C.minLine(courses.find((k) => k.name === co.name)?.minSize ?? 0)}`}
+            {C().firstCount(co.firstChoice)}
+            {(courses.find((k) => k.name === co.name)?.minSize ?? 0) > 0 && ` · ${C().minLine(courses.find((k) => k.name === co.name)?.minSize ?? 0)}`}
           </span>
         </button>
       </li>
@@ -686,12 +686,12 @@ function Result(props: { onRules: () => void }) {
         }}
       >
         <span class="cr-top">
-          <strong>{C.pending}</strong>
+          <strong>{C().pending}</strong>
           <span class="cr-tags">
-            <span class={`tag${pendingRows.length > 0 ? ' warn' : ''}`}>{C.people(pendingRows.length)}</span>
+            <span class={`tag${pendingRows.length > 0 ? ' warn' : ''}`}>{C().people(pendingRows.length)}</span>
           </span>
         </span>
-        <span class="rb-note">{C.pendingReasons(full, none)}</span>
+        <span class="rb-note">{C().pendingReasons(full, none)}</span>
       </button>
     </li>
   );
@@ -705,41 +705,41 @@ function Result(props: { onRules: () => void }) {
           kind="warn"
           actions={
             <button class="btn secondary small" type="button" onClick={() => rerun()}>
-              {C.rerun}
+              {C().rerun}
             </button>
           }
         >
-          {C.stale}
+          {C().stale}
         </Notice>
       )}
       <div class="tiles course-tiles">
         <div class="tile" data-testid="tile-assigned">
-          <span class="tile-l">{C.tileAssigned}</span>
+          <span class="tile-l">{C().tileAssigned}</span>
           <span class="tile-n">
             {sum.assigned}／{sum.total}
           </span>
         </div>
         <div class="tile" data-testid="tile-first">
-          <span class="tile-l">{C.tileFirst}</span>
+          <span class="tile-l">{C().tileFirst}</span>
           <span class="tile-n">{rate}%</span>
         </div>
         <div class={`tile${sum.unassigned > 0 ? ' warn' : ''}`} data-testid="tile-pending">
-          <span class="tile-l">{C.pending}</span>
+          <span class="tile-l">{C().pending}</span>
           <span class="tile-n">{sum.unassigned}</span>
         </div>
       </div>
 
       <div class="card seed-row">
         <div>
-          <strong>{C.seed}</strong> <span class="tag" data-testid="seed-value">{c.seed}</span>
-          <p class="hint">{C.seedHint}</p>
+          <strong>{C().seed}</strong> <span class="tag" data-testid="seed-value">{c.seed}</span>
+          <p class="hint">{C().seedHint}</p>
         </div>
         <div class="btn-row">
           <button class="btn secondary small" type="button" disabled={c.fixed} onClick={() => rerun(newSeed())} data-testid="redraw">
-            {C.redraw}
+            {C().redraw}
           </button>
           <button class="btn secondary small" type="button" aria-pressed={c.fixed} onClick={() => updateCourse((cur) => ({ ...cur, fixed: !cur.fixed }))}>
-            {c.fixed ? C.unfix : C.fix}
+            {c.fixed ? C().unfix : C().fix}
           </button>
         </div>
       </div>
@@ -749,7 +749,7 @@ function Result(props: { onRules: () => void }) {
           kind="ok"
           actions={
             <button class="btn secondary small" type="button" onClick={undo} data-testid="undo">
-              {C.undo}
+              {C().undo}
             </button>
           }
         >
@@ -758,7 +758,7 @@ function Result(props: { onRules: () => void }) {
       )}
 
       <div class="wb crs">
-        <nav class="wb-list" aria-label={C.listLabel}>
+        <nav class="wb-list" aria-label={C().listLabel}>
           <ul class="plain-ul">
             {sum.courses.map(crow)}
             {pendingRow}
@@ -771,20 +771,20 @@ function Result(props: { onRules: () => void }) {
         )}
         <aside class="wb-side">
           <div class="card">
-            <h3>{C.rulesTitle}</h3>
-            <p class="hint">{C.rulesSummary(sum.courses.reduce((a, x) => a + x.capacity, 0), list.length)}</p>
+            <h3>{C().rulesTitle}</h3>
+            <p class="hint">{C().rulesSummary(sum.courses.reduce((a, x) => a + x.capacity, 0), list.length)}</p>
             <div class="side-btns">
               <button class="btn secondary small" type="button" onClick={() => setPrioOpen(true)}>
-                {C.priority}（{c.priority.length}）
+                {C().priority}（{c.priority.length}）
               </button>
               <button class="btn secondary small" type="button" onClick={props.onRules}>
-                {C.editRules}
+                {C().editRules}
               </button>
             </div>
           </div>
           <div class="card" data-testid="record">
-            <h3>{C.recordTitle}</h3>
-            <p class="hint">{C.record(c.seed, sum.courses.reduce((a, x) => a + x.capacity, 0), stampTaipei(c.ranAt))}</p>
+            <h3>{C().recordTitle}</h3>
+            <p class="hint">{C().record(c.seed, sum.courses.reduce((a, x) => a + x.capacity, 0), stampTaipei(c.ranAt))}</p>
           </div>
         </aside>
       </div>
@@ -802,31 +802,31 @@ function Result(props: { onRules: () => void }) {
                 if (!wide) setPanel(x.name);
               }}
             >
-              {C.seeThese(x.filled)}
+              {C().seeThese(x.filled)}
             </button>
           }
         >
-          <span data-testid="close-note">{C.closeNote(x.name, x.filled, courses.find((k) => k.name === x.name)?.minSize ?? 0)}</span>
+          <span data-testid="close-note">{C().closeNote(x.name, x.filled, courses.find((k) => k.name === x.name)?.minSize ?? 0)}</span>
         </Notice>
       ))}
-      {st.courseUnsaved && <p class="hint">{C.unsaved}</p>}
+      {st.courseUnsaved && <p class="hint">{C().unsaved}</p>}
 
       <ActBar fixed>
         <button class="btn secondary" type="button" onClick={props.onRules}>
           {S.back}
         </button>
         <button class="btn primary grow" type="button" onClick={() => go('output')} data-testid="course-next">
-          {C.toOutput}
+          {C().toOutput}
         </button>
       </ActBar>
 
       {!wide && panel !== null && (
         <Sheet
-          title={panel === PENDING ? C.pending : panel}
+          title={panel === PENDING ? C().pending : panel}
           onClose={() => setPanel(null)}
           footer={
             <button class="btn primary grow" type="button" onClick={() => setPanel(null)}>
-              {C.done}
+              {C().done}
             </button>
           }
         >
@@ -861,7 +861,7 @@ export default function CourseView() {
   return (
     <main class="page course-page" id="main">
       <header class="prep-head">
-        <h1>{C.step}</h1>
+        <h1>{C().step}</h1>
         <p class="meta">{s.name}</p>
       </header>
       {showResult ? (
@@ -876,20 +876,20 @@ export default function CourseView() {
       {confirmRun && (
         <Sheet
           confirm
-          title={C.rerunConfirmTitle}
+          title={C().rerunConfirmTitle}
           onClose={() => setConfirmRun(false)}
           footer={
             <>
               <button class="btn secondary" type="button" onClick={() => setConfirmRun(false)}>
-                {C.cancel}
+                {C().cancel}
               </button>
               <button class="btn danger grow" type="button" onClick={run} data-testid="rerun-yes">
-                {C.rerunConfirmYes}
+                {C().rerunConfirmYes}
               </button>
             </>
           }
         >
-          <p>{C.rerunConfirmBody(manualN)}</p>
+          <p>{C().rerunConfirmBody(manualN)}</p>
         </Sheet>
       )}
     </main>

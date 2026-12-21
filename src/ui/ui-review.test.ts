@@ -52,3 +52,27 @@ describe('#312 主題列刪除中間一列後，其後各列保留自己的 key'
     expect(s).not.toMatch(/defaultValue=\{th\.keywords/);
   });
 });
+
+describe('#313 切換語言後選課頁、選課輸出頁與趨勢卡跟著換', () => {
+  it('src/ui 沒有在模組頂層把 S.xxx 存成常數', () => {
+    const bad: string[] = [];
+    for (const f of walk(UI).filter((x) => /\.tsx?$/.test(x) && !x.endsWith('.test.ts'))) {
+      for (const line of src(f).split('\n')) {
+        if (/^(export )?const \w+ = (S|strings)\.[\w.]+;/.test(line) || /^(export )?const \w+ = \{[^}]*:\s*(S|strings)\.\w+\.\w+/.test(line)) bad.push(`${f}: ${line}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it('換成英文後，S.course 是新的英文物件（呼叫端在繪製時讀取才拿得到）', async () => {
+    const { strings } = await import('./strings');
+    const { applyLang } = await import('./locale');
+    const before = strings.course;
+    await applyLang('en');
+    try {
+      expect(strings.course).not.toBe(before);
+      expect(strings.course.out).not.toBe(before.out);
+    } finally {
+      await applyLang('zh');
+    }
+  });
+});

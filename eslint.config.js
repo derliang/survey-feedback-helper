@@ -10,6 +10,27 @@ export default tseslint.config(
     languageOptions: { globals: { console: 'readonly', process: 'readonly', Buffer: 'readonly', URL: 'readonly' } },
   },
   {
+    // #313：換語言時 strings 的第一層鍵會換成新物件；模組頂層把 S.xxx 存成常數就會停在舊語言。
+    files: ['src/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: ":matches(Program, Program > ExportNamedDeclaration) > VariableDeclaration > VariableDeclarator[init.type='MemberExpression'][init.object.name=/^(S|strings)$/]",
+          message: '不要在模組頂層把 strings 的子物件存成常數（換語言後不會更新），改成 () => S.xxx。',
+        },
+        {
+          selector: ":matches(Program, Program > ExportNamedDeclaration) > VariableDeclaration > VariableDeclarator[init.type='MemberExpression'][init.object.object.name=/^(S|strings)$/]",
+          message: '不要在模組頂層把 strings 的子物件存成常數（換語言後不會更新），改成 () => S.xxx。',
+        },
+        {
+          selector: ':matches(Program, Program > ExportNamedDeclaration) > VariableDeclaration > VariableDeclarator > ObjectExpression > Property > MemberExpression.value[object.object.name=/^(S|strings)$/]',
+          message: '不要在模組頂層把 strings 的值存進物件常數（換語言後不會更新），改成函式。',
+        },
+      ],
+    },
+  },
+  {
     // 統計核心必須是不依賴瀏覽器的純函式（硬規則 7）
     files: ['src/core/**/*.ts', 'src/editor/**/*.ts'],
     rules: {

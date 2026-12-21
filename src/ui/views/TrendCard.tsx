@@ -9,7 +9,7 @@ import { linesSvg } from '../chart-svg';
 import { Notice } from '../parts/parts';
 
 const f2 = (n: number | null): string => (n === null ? '—' : (Math.round(n * 100) / 100).toFixed(2));
-const DIR = { up: S.trend.up, down: S.trend.down, flat: S.trend.flat, unknown: S.trend.unknown } as const;
+const dir = (k: 'up' | 'down' | 'flat' | 'unknown'): string => S.trend[k];
 
 /** 歷次趨勢：加入之前的問卷檔（只在記憶體），並排看各題班均的變化。 */
 export function TrendCard({ current, label, max, wide }: { current: FeedbackSummary; label: string; max: number; wide: boolean }) {
@@ -93,7 +93,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
                     ))}
                     <td>
                       {s.change === null ? '—' : `${s.change > 0 ? '+' : ''}${f2(s.change)} `}
-                      {DIR[s.direction]}
+                      {dir(s.direction)}
                     </td>
                   </tr>
                 ))}
