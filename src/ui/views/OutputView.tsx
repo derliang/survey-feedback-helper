@@ -30,6 +30,7 @@ import { strings as S } from '../strings';
 import { ActBar, Icon, Notice, OptionGroup, Sheet } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { vt } from '../strings-vote';
+import { type ProgN, failedAtText, progTracker } from '../output-progress';
 
 type Fmt = 'xlsx' | 'docx' | 'pdf';
 
@@ -194,9 +195,20 @@ export function OutputView() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; n: number } } | null>(null);
   /** 輸出進度（D27）：目前階段、第幾份／共幾份、開始時間；取消旗標。 */
   const [stage, setStage] = useState<Stage>('prepare');
-  const [progN, setProgN] = useState<{ d: number; t: number } | null>(null);
+  const [progN, setProgNState] = useState<ProgN | null>(null);
+  /** 進度也存一份在 ref：run 的 catch 是按下按鈕那次繪製的閉包，讀狀態值永遠是舊的（#315）。 */
+  const progRef = useRef<ReturnType<typeof progTracker> | null>(null);
+  if (!progRef.current) progRef.current = progTracker(setProgNState);
+  const setProgN = progRef.current.set;
   const startedAt = useRef(0);
   const cancelRef = useRef(false);
+  // 離開輸出頁就停止批次產生，也不再跳出下載（#315）
+  useEffect(
+    () => () => {
+      cancelRef.current = true;
+    },
+    [],
+  );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   /** 確認過的預覽：fast＝留言與老師的話（決定按鈕能不能按）；docs＝每位學生文件的全部文字（產生檔案前逐份比對）。 */
@@ -298,7 +310,7 @@ export function OutputView() {
       else if (e instanceof PreviewStale) staleOrFail(e, S.output.failed);
       else {
         const X = extra().output;
-        const at = progN && progN.d < progN.t ? ` ${X.failedAt(progN.d + 1, progN.t)}` : '';
+        const at = failedAtText(progRef.current?.get() ?? null, X.failedAt);
         const pz = (e as { partialZip?: Uint8Array | null; done?: number; cause?: unknown }) ?? {};
         const partial = pz.partialZip ? { name: `${base} 個人回饋單 ${AUDIENCE_NAMES[audience]}（已完成 ${pz.done} 份）.zip`, bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
         const why = partial ? failReason(pz.cause) : failReason(e);

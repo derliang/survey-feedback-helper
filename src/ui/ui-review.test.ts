@@ -87,3 +87,25 @@ describe('#314 還沒有名單時，班級欄可以先打字', () => {
     expect(parsePastedRoster('1 王小明', false, cls)[0]!.class).toBe('三年二班');
   });
 });
+
+describe('#315 批次輸出失敗時顯示「在第 N 份失敗」；離開輸出頁就停止', () => {
+  it('進度寫進 tracker 後，之後才建立的讀取者也拿得到最新值（不受閉包影響）', async () => {
+    const { failedAtText, progTracker } = await import('./output-progress');
+    const seen: unknown[] = [];
+    const tr = progTracker((v) => seen.push(v));
+    const stale = tr.get(); // 按下按鈕那次的值
+    tr.set({ d: 0, t: 10 });
+    tr.set({ d: 3, t: 10 });
+    expect(stale).toBeNull();
+    const at = (d: number, t: number) => `第 ${d}／${t} 份`;
+    expect(failedAtText(tr.get(), at)).toBe(' 第 4／10 份');
+    expect(failedAtText(null, at)).toBe('');
+    expect(failedAtText({ d: 10, t: 10 }, at)).toBe('');
+    expect(seen).toHaveLength(2);
+  });
+  it('OutputView 的 catch 讀 ref 的進度，並在卸載時設定取消旗標', () => {
+    const s = src(join(UI, 'views/OutputView.tsx'));
+    expect(s).toMatch(/failedAtText\(progRef\.current/);
+    expect(s).toMatch(/\(\) => \(\) => \{\s*cancelRef\.current = true;/);
+  });
+});
