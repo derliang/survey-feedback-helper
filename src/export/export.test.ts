@@ -395,3 +395,23 @@ describe('差距以顯示值計算（#297）', () => {
     for (const r of t.rows) expect(Number(r[3])).toBeCloseTo(Number(r[1]) - Number(r[2]), 6);
   });
 });
+
+describe('Word 表格儲存格可長高（#290）', () => {
+  it('表格列高為「最小值」、儲存格行距固定，長題目不被固定列高裁掉', async () => {
+    const inp = fakeClassSummary(3);
+    inp.items = ['報告內容的完整度與組織架構（1 分最低、10 分最高）', ...inp.items.slice(1)];
+    const xml = strFromU8(unzipSync(await renderDocx(classSummaryDoc(inp)))['word/document.xml']!);
+    const rows = xml.match(/<w:trHeight [^>]*\/>/g) ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r).toContain('w:hRule="atLeast"');
+    expect(xml).toContain('報告內容的完整度與組織架構（1 分最低、10 分最高）');
+  });
+  it('很長的提示卡允許跨頁拆開（不設「不可跨頁」），短的維持整塊', async () => {
+    const long = { type: 'callout' as const, tone: 'praise' as const, title: '留言', text: Array.from({ length: 60 }, (_, i) => `第${i + 1}則留言內容`).join('\n') };
+    const short = { type: 'callout' as const, tone: 'praise' as const, title: '留言', text: '很棒' };
+    const x1 = strFromU8(unzipSync(await renderDocx({ blocks: [long], footerText: 'x', lineH: 18 }))['word/document.xml']!);
+    const x2 = strFromU8(unzipSync(await renderDocx({ blocks: [short], footerText: 'x', lineH: 18 }))['word/document.xml']!);
+    expect(x1).not.toContain('<w:cantSplit/>');
+    expect(x2).toContain('<w:cantSplit/>');
+  });
+});
