@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
-import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, inferKind, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
+import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, inferKind, judgeScale, personRefs, scaleChoices, scaleDoubt, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -145,7 +145,7 @@ describe('答案短又重複的開放題（Issue #363）', () => {
     return analyzeColumns(table).find((c) => c.header === header);
   };
   it('欄名像開放題（其他想說的話、補充說明、想對老師說）→ 開放意見', () => {
-    const short = Array.from({ length: 20 }, (_, i) => (['沒有', '謝謝老師', '很好玩'] as const)[i % 3]);
+    const short = Array.from({ length: 20 }, (_, i) => ['沒有', '謝謝老師', '很好玩'][i % 3] as string);
     for (const h of ['其他想說的話', '補充說明', '想對老師說']) expect(guess(h, short)?.role).toBe('comment');
   });
   it('不同答案超過 15 種的短文字不當選擇題', () => {
@@ -249,5 +249,31 @@ describe('百分制容錯（Issue #364）', () => {
   it('超出 100 的不只零星（超過 5%）→ 不判 0～100', () => {
     const st = { max: 150, min: 50, total: 20, zeros: 0, counts: new Map([[80, 15], [150, 5]]), zeroByCol: [], scoreCols: 1 };
     expect(judgeScale(st).scale).not.toEqual({ min: 0, max: 100 });
+  });
+});
+
+describe('1～4、1～6 分與欄名寫明的範圍（Issue #246）', () => {
+  const tableOf = (header: string, vals: number[]) => tableFromCsv([`填寫者,${header}`, ...vals.map((v, i) => `甲${i},${v}`)].join('\n'));
+  const scaleOf = (header: string, vals: number[]) => {
+    const t = tableOf(header, vals);
+    const cols = analyzeColumns(t).map((c) => (c.header === header ? { ...c, role: 'score' as const } : c));
+    return detectScale(t, cols);
+  };
+  it('20 筆以上、最高剛好 4 或 6、沒有 0 分 → 1～4、1～6', () => {
+    expect(scaleOf('分數', Array.from({ length: 24 }, (_, i) => (i % 4) + 1))).toEqual({ min: 1, max: 4 });
+    expect(scaleOf('分數', Array.from({ length: 24 }, (_, i) => (i % 6) + 1))).toEqual({ min: 1, max: 6 });
+  });
+  it('筆數少時最高 4 仍當 1～5（可能只是沒人給 5 分）', () => {
+    expect(scaleOf('分數', [1, 2, 3, 4, 4, 3])).toEqual({ min: 1, max: 5 });
+  });
+  it('欄名寫明範圍（0~100分、1～4 分）時照欄名', () => {
+    expect(scaleOf('內容（0~100分）', [8, 9, 10, 7, 9])).toEqual({ min: 0, max: 100 });
+    expect(scaleOf('表達（1～4 分）', [1, 2, 3])).toEqual({ min: 1, max: 4 });
+  });
+  it('欄名寫明範圍時不再提示量表疑慮', () => {
+    const t = tableOf('表達（0-10分）', [0, 1, 2, 3, 4, 5, 3, 4, 5, 2, 3, 4, 5, 1, 2, 3, 4, 5, 2, 3]);
+    const cols = analyzeColumns(t).map((c) => (c.index === 1 ? { ...c, role: 'score' as const } : c));
+    expect(scaleDoubt(t, cols)).toBeNull();
+    expect(detectScale(t, cols)).toEqual({ min: 0, max: 10 });
   });
 });

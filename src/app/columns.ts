@@ -356,7 +356,28 @@ export function ignoreAllPending(cols: readonly ColumnInfo[]): ColumnInfo[] {
  * 例外：最大值 ≤5 而 0 只有零星一兩筆（不到 5%）時，視為 1～5 的輸入異常，不因此擴成 0～10；那幾筆由資料檢查標成超出範圍。
  */
 export function detectScale(table: Table, cols: readonly ColumnInfo[]): Scale {
-  return judgeScale(scoreStats(table, cols)).scale;
+  return headerScale(cols) ?? judgeScale(scoreStats(table, cols)).scale;
+}
+
+/** 欄名寫明的分數範圍：「（0~100分）」「1～4 分」「0-10分」。 */
+const HEADER_RANGE = /(\d{1,3})\s*分?\s*[~～〜\-－–至到]\s*(\d{1,3})\s*分/;
+
+/**
+ * 評分欄的欄名寫明範圍（「內容（0~100分）」）而且寫的都一樣時，照欄名判量表，不看分數分布（Issue #246）。
+ * 有的欄寫、有的沒寫也照寫的；寫的範圍互相矛盾時回 null（改看分數）。
+ */
+export function headerScale(cols: readonly ColumnInfo[]): Scale | null {
+  let found: Scale | null = null;
+  for (const c of cols) {
+    if (c.role !== 'score') continue;
+    const m = HEADER_RANGE.exec(c.header.normalize('NFKC'));
+    if (!m) continue;
+    const r = { min: Number(m[1]), max: Number(m[2]) };
+    if (r.min >= r.max) return null;
+    if (found && (found.min !== r.min || found.max !== r.max)) return null;
+    found = r;
+  }
+  return found;
 }
 
 export interface ScoreStats {
@@ -396,11 +417,14 @@ export function scoreStats(table: Table, cols: readonly ColumnInfo[]): ScoreStat
 /**
  * 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。
  * 過半分數超過 10、九成五以上在 0～100（百分制，如 85、90，容許零星誤填的 105）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
- * 這兩種都會在量表選項上顯示，老師可以改。
+ * 1～4、1～6 分（最高剛好 4 或 6、沒有 0 分、至少 20 筆；6、7 分要至少佔 5%）判 1～4、1～6。
+ * 這些都會在量表選項上顯示，老師可以改。
  */
 export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 'many' | null } {
   const { max, min, total, zeros } = st;
   if (max === 0 && min === Infinity) return { scale: { min: 1, max: 5 }, doubt: null };
+  // 1～4 分：至少 20 筆、最高剛好 4 都沒人給 5 分，才當四點量表（筆數少時可能只是沒人給 5 分，Issue #246）
+  if (max === 4 && min >= 1 && total >= 20) return { scale: { min: 1, max: 4 }, doubt: null };
   if (max <= 5 && min >= 1) return { scale: { min: 1, max: 5 }, doubt: null };
   if (max <= 5 && min === 0) {
     if (zeros <= 2 && zeros / total < 0.05) return { scale: { min: 1, max: 5 }, doubt: 'sporadic' };
@@ -415,7 +439,10 @@ export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 
     if (score >= 0 && score <= 100) inHundred += n;
   }
   if (inHundred / total >= 0.95 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
-  if (max === 7 && min >= 1 && total >= 10) return { scale: { min: 1, max: 7 }, doubt: null };
+  // 最高分要不是零星一兩筆（至少 5%）：1～5 分裡打錯的一個 6、7 仍當 0～10，交給「量表疑似不符」提示
+  const topShare = (st.counts.get(max) ?? 0) / total;
+  if (max === 7 && min >= 1 && total >= 10 && topShare >= 0.05) return { scale: { min: 1, max: 7 }, doubt: null };
+  if (max === 6 && min >= 1 && total >= 20 && topShare >= 0.05) return { scale: { min: 1, max: 6 }, doubt: null };
   return { scale: { min: 0, max: 10 }, doubt: null };
 }
 
@@ -450,6 +477,7 @@ export function detectScaleLabels(table: Table, cols: readonly ColumnInfo[]): Sc
 
 /** 量表有沒有需要老師確認的疑慮；沒有就回 null（維持現狀的分段選擇）。 */
 export function scaleDoubt(table: Table, cols: readonly ColumnInfo[]): ScaleDoubt | null {
+  if (headerScale(cols)) return null;
   const st = scoreStats(table, cols);
   const j = judgeScale(st);
   if (!j.doubt) return null;
