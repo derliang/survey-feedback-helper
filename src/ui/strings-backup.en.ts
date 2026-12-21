@@ -56,5 +56,6 @@ export const backupStringsEn: Widen<typeof backupStrings> = {
   cancel: 'Cancel',
   done: 'Restored.',
   doneReplace: 'Restored, and a backup of the previous data was downloaded first.',
+  loading: 'Reading templates; backup and restore are available once done…',
   bad: 'The backup file cannot be read. Check that it was made by this app, or download the backup again.',
 };

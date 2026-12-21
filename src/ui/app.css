@@ -351,7 +351,8 @@ label.btn:has(> input[type='file']:focus-visible) {
   border-color: var(--bad);
   color: var(--bad);
 }
-.btn:disabled {
+.btn:disabled,
+label.btn:has(> input[type='file']:disabled) {
   background: var(--sunk);
   color: var(--ink3);
   border-color: transparent;
