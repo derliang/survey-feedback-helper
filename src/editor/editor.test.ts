@@ -18,7 +18,7 @@ const ids = (t: EditorTemplate) => t.blocks.map((b) => b.id);
 
 const ctx = (extra: Partial<CompileContext> = {}): CompileContext => ({
   version: 'teacher',
-  vars: { 姓名: '王小明', 事項: '分組報告', 班級: '301', 座號: 5, 平均分: '4.2', 班級平均: '3.9', 滿分: 5, 學校: '', },
+  vars: { 姓名: '王小明', 事項: '分組報告', 班級: '301', 座號: 5, 平均分: '4.2', 班級平均: '3.9', 滿分: 5, 學校: '', 有各題: '1' },
   slot: () => [],
   ...extra,
 });

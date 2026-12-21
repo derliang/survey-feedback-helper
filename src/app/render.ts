@@ -85,13 +85,15 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
     中位數: inp.stats?.median != null ? fmt1(inp.stats.median) : '',
     標準差: inp.stats?.sd != null ? inp.stats.sd.toFixed(2) : '',
     有優點: inp.praise.length ? '1' : '',
+    有各題: inp.items.length ? '1' : '',
     有建議: inp.advice.length ? '1' : '',
   };
   const slot = (name: string, b: SlotBlock): Block[] => {
     const size = 'size' in b && typeof b.size === 'number' ? b.size : 11;
     switch (name) {
       case SLOTS.scoreTable:
-        return [scoreTable(inp, width)];
+        // 沒有各題（家長版）時不輸出只剩平均列的空殼表格（#293）
+        return inp.items.length ? [scoreTable(inp, width)] : [];
       case SLOTS.chart: {
         const pick = inp.charts?.[chartKey(b as { chartType?: string; compareLine?: boolean; colors?: string[] })];
         const png = pick?.png ?? inp.chartPng;
@@ -104,7 +106,7 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
       case SLOTS.advice:
         return inp.advice.length ? [{ type: 'bullets', items: inp.advice, size }] : [];
       case 'compare':
-        return inp.selfCompare?.length ? [advanced.compareTable(inp.selfCompare, { width })] : [];
+        return ctx.version !== 'parent' && inp.selfCompare?.length ? [advanced.compareTable(inp.selfCompare, { width })] : [];
       case SLOTS.teacherComment:
         return inp.teacherComment ? [{ type: 'text', text: inp.teacherComment, size }] : [];
       default:

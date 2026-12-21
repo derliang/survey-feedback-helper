@@ -14,6 +14,10 @@ export const SLOTS = {
   classTable: 'classTable',
 } as const;
 
+/** 有各題資料時才顯示（家長版沒有各題，#293）。 */
+const HAS_ITEMS = { kind: 'var', name: '有各題', op: 'nonEmpty' } as const;
+const NO_ITEMS = { kind: 'var', name: '有各題', op: 'empty' } as const;
+
 const h = (id: string, text: string, size: number, extra: Partial<EBlock> = {}): EBlock => ({ id, kind: 'heading', text, size, color: NAVY, ...extra }) as EBlock;
 
 export function builtinTemplates(): EditorTemplate[] {
@@ -27,8 +31,10 @@ export function builtinTemplates(): EditorTemplate[] {
     blocks: [
       h('p-title', '{姓名} 的{事項}回饋單', 22, { after: 4, label: '標題' }),
       { id: 'p-sub', kind: 'text', text: '{班級} {座號} 號｜{事項}', size: 11, color: '#5b6b7b', after: 12, label: '副標' },
-      { id: 'p-intro', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。以下是各向度的表現與同學們的留言。', size: 11, color: '#222222', after: 10, label: '開場白' },
-      h('p-h1', '各向度評分', 14, { before: 6, after: 6 }),
+      { id: 'p-intro', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。以下是各向度的表現與同學們的留言。', size: 11, color: '#222222', after: 10, label: '開場白', when: HAS_ITEMS },
+      // 家長版不含各題（#293）：開場白不提各向度、不出「各向度評分」標題
+      { id: 'p-intro-brief', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。', size: 11, color: '#222222', after: 10, label: '精簡開場（不含各題）', when: NO_ITEMS },
+      h('p-h1', '各向度評分', 14, { before: 6, after: 6, when: HAS_ITEMS }),
       { id: 'p-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' },
       { id: 'p-chart', kind: 'data', slot: SLOTS.chart, dataKind: 'chart', chartType: 'compare', compareLine: true, after: 12, label: '對照圖' },
       h('p-h2', '同學的留言', 14, { before: 6, after: 6, when: { kind: 'var', name: '有優點', op: 'nonEmpty' } }),
@@ -58,7 +64,7 @@ export function builtinTemplates(): EditorTemplate[] {
     blocks: [
       { id: 'a-hero', kind: 'hero', title: '{姓名} 的{事項}回饋單', subtitle: '{班級} {座號} 號', after: 10, label: '標題區' },
       { id: 'a-stats', kind: 'stats', items: ['mine', 'classMean', 'rank', 'count'], perRow: 4, after: 10, label: '摘要數字列' },
-      h('a-h1', '各向度評分', 14, { before: 6, after: 6 }),
+      h('a-h1', '各向度評分', 14, { before: 6, after: 6, when: HAS_ITEMS }),
       { id: 'a-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' },
       { id: 'a-chart', kind: 'data', slot: SLOTS.chart, dataKind: 'chart', chartType: 'compare', compareLine: true, after: 12, label: '對照圖' },
       { id: 'a-compare', kind: 'compare', after: 12, label: '自評對照表' },

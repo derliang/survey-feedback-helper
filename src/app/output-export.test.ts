@@ -4,7 +4,7 @@ import { tableFromCsv } from '../core';
 import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
 import { analyzeColumns, detectScale } from './columns';
 import { classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from './output';
-import { classDocFromTemplate } from './render';
+import { classDocFromTemplate, personalDocFromTemplate } from './render';
 import { builtinTemplates } from '../editor/builtin';
 import { emptyReview } from './review';
 import type { Session } from './store';
@@ -162,5 +162,29 @@ describe('班級總表：評分人數欄、混班（#294）與表格只有一份
     expect(list.map((p) => p.fileName)).toEqual(['甲班-05 王小明', '甲班-06 陳大同', '乙班-05 王小明']);
     const one = session(FB, FB_ROLES, 'feedback');
     expect(personalInputs(one, runFeedback(one, defaultStatsOpts()), emptyReview('s1'), 'teacher', []).every((p) => !p.fileName.includes('-'))).toBe(true);
+  });
+});
+
+describe('家長版回饋單不含各題（#293）', () => {
+  it('家長版不帶自評對照；內建範本與進階版都沒有「各向度評分」標題、評分表與「各向度」字樣', () => {
+    const s = session(FB, FB_ROLES, 'feedback');
+    const sum = runFeedback(s, defaultStatsOpts());
+    const raters = sum.targets.map((t) => t.person);
+    const parent = personalInputs(s, sum, emptyReview('s1'), 'parent', raters).find((p) => p.input.student.name === '林雅婷')!;
+    expect(parent.input.items).toEqual([]);
+    expect(parent.input.selfCompare).toEqual([]);
+    const [personal, , adv] = builtinTemplates();
+    for (const t of [personal!, adv!]) {
+      // 模擬舊行為：就算有自評對照資料，家長版的評分表也只剩空殼時不輸出
+      const d = personalDocFromTemplate(t, { ...parent.input, selfCompare: [{ item: '內容', others: 6, self: 9 }] }, { version: 'parent' });
+      const all = JSON.stringify(d.blocks);
+      expect(all).not.toContain('各向度');
+      expect(d.blocks.some((b) => b.type === 'table' && (b.header[0] === '向度' || b.header[0] === '項目'))).toBe(false);
+      expect(all).toContain('平均');
+    }
+    // 學生版維持原樣
+    const student = personalInputs(s, sum, emptyReview('s1'), 'student', raters).find((p) => p.input.student.name === '林雅婷')!;
+    const d = personalDocFromTemplate(personal!, student.input, { version: 'student' });
+    expect(JSON.stringify(d.blocks)).toContain('各向度評分');
   });
 });

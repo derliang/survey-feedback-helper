@@ -151,7 +151,8 @@ export function personalInputs(
       advice: [],
       teacherComment: review.teacher[t.key] ? fillName(review.teacher[t.key]!, nameText(t.person)) : undefined,
       stats: { rank: t.rank, count: t.raters, median: classMedian, sd: classSd },
-      selfCompare: (gaps.get(t.key)?.items ?? [])
+      // 家長版精簡：不含各題（core/anonymize 的定義），自評對照也不帶（#293）
+      selfCompare: (audience === 'parent' ? [] : (gaps.get(t.key)?.items ?? []))
         .filter((g) => g.self !== null && g.others !== null)
         .map((g) => ({ item: summary.items.find((i) => i.id === g.itemId)?.label ?? g.itemId, others: g.others as number, self: g.self as number })),
     };
