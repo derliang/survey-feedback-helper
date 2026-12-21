@@ -7,7 +7,7 @@ import { wordFontFor } from '../fonts/word-fonts';
 import { BatchPartialError, renderBatchZip, safeFileName, uniqueNames } from './batch';
 import { renderDocx } from './docx';
 import { wrap } from './layout';
-import { collectChars, fillVars, parseDoc, serializeDoc } from './model';
+import { collectChars, diffText, fillVars, normalizeText, parseDoc, serializeDoc } from './model';
 import { dropBlankBullets, renderPdf } from './pdf';
 import { classSummaryDoc, personalFeedbackDoc } from './templates';
 import { fakeClassSummary, fakeFeedback, nodeFontSource, RARE_BMP, RARE_OUTSIDE_FONT, stressFeedback } from './test-support';
@@ -64,6 +64,25 @@ describe('中文換行', () => {
   it('換行符號強制換行', () => {
     expect(wrap('甲\n乙', m, 500)).toEqual(['甲', '乙']);
   });
+  it('行尾禁則：「（」「「」等開頭符號不留在行尾（#301）', () => {
+    const a = wrap('一二三四（五六七八九十', m, 50);
+    expect(a[0]).toBe('一二三四');
+    expect(a.join('')).toBe('一二三四（五六七八九十');
+    const b = wrap('一二三四「五六七八', m, 50);
+    expect(b.every((l) => !'（「『《〈【'.includes([...l].at(-1)!))).toBe(true);
+  });
+  it('行首禁則：「……」「—」等不出現在行首（#301）', () => {
+    const lines = wrap('一二三四五……六七八', m, 50);
+    expect(lines.every((l) => !'…‥—～〕］｝．・'.includes(l[0]!))).toBe(true);
+    expect(lines.join('')).toBe('一二三四五……六七八');
+  });
+  it('英文換行後行首、行尾不帶空白（#301）', () => {
+    const src = 'The presentation was very clear and well organized overall';
+    const lines = wrap(src, m, 200);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(l).toBe(l.trim());
+    expect(lines.join(' ')).toBe(src);
+  });
 });
 
 describe('xlsx 輸出', () => {
@@ -101,12 +120,35 @@ describe('xlsx 輸出', () => {
     expect(sheet).toContain('<cols>');
     expect(sheet).toContain('fitToWidth="1"'); // 列印時所有欄縮到一頁寬（LibreOffice 實測原本欄會被切到第二頁）
   });
+  it('列印時表頭每頁重複：workbook.xml 有 _xlnm.Print_Titles（#306）', () => {
+    const wb = strFromU8(unzipSync(classSummaryXlsx(fakeClassSummary(3)))['xl/workbook.xml']!);
+    expect(wb).toContain(`<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'班級總表'!$3:$3</definedName></definedNames>`);
+    const two = strFromU8(unzipSync(buildXlsx([{ name: 'a', rows: [['x']] }, { name: "O'Neil", rows: [['h'], ['x']], printTitleRows: [1, 1] }]))['xl/workbook.xml']!);
+    expect(two).toContain(`localSheetId="1">'O''Neil'!$1:$1</definedName>`);
+    expect(two.indexOf('<definedNames>')).toBeGreaterThan(two.indexOf('</sheets>'));
+    expect(strFromU8(unzipSync(buildXlsx([{ name: 'a', rows: [['x']] }]))['xl/workbook.xml']!)).not.toContain('definedNames');
+  });
   it('欄號與工作表名稱', () => {
     expect([colName(0), colName(25), colName(26), colName(701), colName(702)]).toEqual(['A', 'Z', 'AA', 'ZZ', 'AAA']);
     const used = new Set<string>();
     expect(safeSheetName('同名', used)).toBe('同名');
     expect(safeSheetName('同名', used)).toBe('同名 (2)');
     expect(safeSheetName('x'.repeat(40), new Set())).toHaveLength(31);
+  });
+  it('工作表名稱：不切斷表情符號、去掉頭尾單引號、避開保留字 History（#303）', () => {
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const emoji = safeSheetName('😀'.repeat(20), new Set());
+    expect(emoji).not.toMatch(lone);
+    expect(emoji.length).toBeLessThanOrEqual(31);
+    const used = new Set<string>();
+    safeSheetName('😀'.repeat(20), used);
+    const second = safeSheetName('😀'.repeat(20), used);
+    expect(second).not.toMatch(lone);
+    expect(second.endsWith(' (2)')).toBe(true);
+    expect(safeSheetName("'引號'", new Set())).toBe('引號');
+    expect(safeSheetName("''", new Set())).toBe('工作表');
+    expect(safeSheetName('History', new Set()).toLowerCase()).not.toBe('history');
+    expect(safeSheetName('history', new Set()).toLowerCase()).not.toBe('history');
   });
 });
 
@@ -294,5 +336,82 @@ describe('PDF 缺字的留言（#214）', () => {
     const r = await renderPdf(personalFeedbackDoc(inp), fonts);
     expect(r.missingChars).toContain('😀');
     expect(strFromU8(r.bytes.subarray(0, 5))).toBe('%PDF-');
+  });
+});
+
+describe('Word 細節（#292、#307）', () => {
+  it('文件預設語言為 zh-TW（拼字與校對不把中文標紅線）', async () => {
+    const files = unzipSync(await renderDocx({ blocks: [{ type: 'text', text: '你好', size: 11 }], footerText: 'x', lineH: 18 }));
+    expect(strFromU8(files['word/styles.xml']!)).toMatch(/<w:lang w:val="zh-TW" w:eastAsia="zh-TW"\/>/);
+  });
+  it('文字、項目、提示卡與表格內的換行輸出成 <w:br/>，不變成空白', async () => {
+    const doc = {
+      blocks: [
+        { type: 'text' as const, text: '老師第一段\n老師第二段', size: 11 },
+        { type: 'bullets' as const, items: ['第一行\r\n第二行'], size: 11 },
+        { type: 'callout' as const, tone: 'praise' as const, title: '留言', text: '甲\n乙\n丙' },
+      ],
+      footerText: 'x',
+      lineH: 18,
+    };
+    const xml = strFromU8(unzipSync(await renderDocx(doc))['word/document.xml']!);
+    expect(xml.match(/<w:br\/>/g)?.length).toBe(4);
+    expect(xml).not.toMatch(/<w:t[^>]*>[^<]*\n/);
+    expect(xml).toContain('老師第二段');
+  });
+});
+
+describe('文字正規化（#302）', () => {
+  it('normalizeText：Windows 換行轉 \\n、去掉控制字元與孤立代理字元，保留表情符號與一般換行', () => {
+    expect(normalizeText('第一行\r\n第二行\r第三行')).toBe('第一行\n第二行\n第三行');
+    expect(normalizeText('a\u0001b\u000Bc\u007Fd\uFFFEe\uFFFF')).toBe('abcde');
+    expect(normalizeText('甲\uD83D乙\uDE00丙😀')).toBe('甲乙丙😀');
+    expect(normalizeText('欄\t位')).toBe('欄 位');
+  });
+  it('PDF：控制字元與孤立代理字元不會出現在缺字清單', async () => {
+    const fonts = await loadFonts(nodeFontSource);
+    const doc = { blocks: [{ type: 'bullets' as const, items: ['好\u0001棒\u000B！\uD83D', '第一行\r\n第二行'], size: 11 }], footerText: 'x', lineH: 18 };
+    const r = await renderPdf(doc, fonts);
+    expect(r.missingChars).toEqual([]);
+  }, 60_000);
+  it('xlsx：\\uFFFE、\\uFFFF 與孤立代理字元也被去掉', async () => {
+    const rows = (await xlsxSource(buildXlsx([{ name: 'a', rows: [['x\uFFFEy\uFFFF\uD83Dz']] }])).sheets())[0]!.rows;
+    expect(rows[0]![0]).toBe('xyz');
+  });
+});
+
+describe('差距以顯示值計算（#297）', () => {
+  it('diffText：先四捨五入到顯示位數再相減，表上數字相減對得起來', () => {
+    expect(diffText(6.66, 7.94)).toBe('-1.2');
+    expect(diffText(7.94, 6.66)).toBe('+1.2');
+    expect(diffText(5, 5.04)).toBe('+0.0');
+    expect(diffText(9.5, 8)).toBe('+1.5');
+    expect(diffText(1.234, 1.0, 2)).toBe('+0.23');
+  });
+  it('個人回饋單每列：差距 = 你的平均 − 班級平均（以顯示值計）', () => {
+    const inp = { ...fakeFeedback(), items: [{ label: '表達', mine: 6.66, classMean: 7.94 }], average: { mine: 6.66, classMean: 7.94 } };
+    const t = personalFeedbackDoc(inp).blocks.find((b) => b.type === 'table');
+    if (t?.type !== 'table') throw new Error('應有表格');
+    for (const r of t.rows) expect(Number(r[3])).toBeCloseTo(Number(r[1]) - Number(r[2]), 6);
+  });
+});
+
+describe('Word 表格儲存格可長高（#290）', () => {
+  it('表格列高為「最小值」、儲存格行距固定，長題目不被固定列高裁掉', async () => {
+    const inp = fakeClassSummary(3);
+    inp.items = ['報告內容的完整度與組織架構（1 分最低、10 分最高）', ...inp.items.slice(1)];
+    const xml = strFromU8(unzipSync(await renderDocx(classSummaryDoc(inp)))['word/document.xml']!);
+    const rows = xml.match(/<w:trHeight [^>]*\/>/g) ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r).toContain('w:hRule="atLeast"');
+    expect(xml).toContain('報告內容的完整度與組織架構（1 分最低、10 分最高）');
+  });
+  it('很長的提示卡允許跨頁拆開（不設「不可跨頁」），短的維持整塊', async () => {
+    const long = { type: 'callout' as const, tone: 'praise' as const, title: '留言', text: Array.from({ length: 60 }, (_, i) => `第${i + 1}則留言內容`).join('\n') };
+    const short = { type: 'callout' as const, tone: 'praise' as const, title: '留言', text: '很棒' };
+    const x1 = strFromU8(unzipSync(await renderDocx({ blocks: [long], footerText: 'x', lineH: 18 }))['word/document.xml']!);
+    const x2 = strFromU8(unzipSync(await renderDocx({ blocks: [short], footerText: 'x', lineH: 18 }))['word/document.xml']!);
+    expect(x1).not.toContain('<w:cantSplit/>');
+    expect(x2).toContain('<w:cantSplit/>');
   });
 });

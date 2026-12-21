@@ -1,7 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
-import { contentWidth, GEO, HERO_FILL, pageOf, TONES, type Block, type DocModel } from './model';
+import { contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -64,7 +64,8 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
 }
 
 /** DocModel → 完整的列印用 HTML（含 @page 尺寸與邊界、頁面背景、頁框、頁首文字、Logo、頁尾文字）。 */
-export function docToHtml(doc: DocModel): string {
+export function docToHtml(rawDoc: DocModel): string {
+  const doc = normalizeDoc(rawDoc);
   const P = pageOf(doc);
   const d = doc.deco;
   const inner = doc.blocks.map((b) => blockHtml(b, doc, contentWidth(P))).join('\n');
@@ -72,7 +73,7 @@ export function docToHtml(doc: DocModel): string {
   const head = d?.headerText || logo ? `<div class="hd"><span>${esc(d?.headerText ?? '')}</span>${logo}</div>` : '';
   const frame = d?.frame ? `<div class="fr" style="border:${pt(d.frame.width)} solid ${d.frame.color};border-radius:${d.frame.rounded ? '14pt' : '0'}"></div>` : '';
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(doc.title ?? '列印')}</title><style>
-@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)}}
+@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:11pt;color:#222;${d?.background ? `background:${d.background};` : ''}}
@@ -83,27 +84,44 @@ thead{display:table-header-group}tr{break-inside:avoid}
 ul{margin-top:0}
 .fr{position:fixed;left:${pt(GEO.frameInset - P.mx)};right:${pt(GEO.frameInset - P.mx)};top:${pt(GEO.frameInset - P.mt)};bottom:${pt(GEO.frameInset - P.mb)};pointer-events:none}
 .hd{position:fixed;top:${pt(-P.mt * 0.6)};left:0;right:0;display:flex;justify-content:space-between;align-items:center;font-size:9pt;color:#8a97a5}
-</style></head><body>${frame}${head}${inner}</body></html>`;
+.ft{position:fixed;bottom:${pt(P.footerFromBottom - P.mb)};left:0;font-size:9pt;color:#8a97a5}
+</style></head><body>${frame}${head}${inner}<div class="ft">${esc(doc.footerText)}</div></body></html>`;
 }
 
-/** 在隱藏的 iframe 裡載入列印版 HTML 並呼叫瀏覽器列印；列印視窗關掉後移除 iframe。 */
+/** 列印對話框可能不觸發 afterprint、主視窗也沒重新取得焦點時的保險清理時間。 */
+const SAFETY_MS = 10 * 60_000;
+
+/**
+ * 在隱藏的 iframe 裡載入列印版 HTML 並呼叫瀏覽器列印。
+ * 只在列印對話框關閉後（afterprint，或主視窗重新取得焦點）才移除 iframe：Safari、Firefox 的 print() 不會等對話框關閉，
+ * 固定 60 秒就移除會讓停在對話框的列印變空白（#310）。另有 10 分鐘保險清理；resolve 只會呼叫一次。
+ */
 export function printDoc(doc: DocModel): Promise<void> {
   return new Promise((resolve, reject) => {
     const f = document.createElement('iframe');
     f.setAttribute('aria-hidden', 'true');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    let finished = false;
+    let safety: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = () => later();
     const done = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(safety);
+      window.removeEventListener('focus', onFocus);
       f.remove();
       resolve();
     };
+    // 對話框關閉的訊號到了以後稍等再移除，避免列印還在送出時就拿掉內容
+    const later = () => setTimeout(done, 1000);
     f.onload = () => {
       const w = f.contentWindow;
       if (!w) return reject(new Error('無法開啟列印視窗'));
-      w.onafterprint = done;
+      w.onafterprint = later;
       w.focus();
       w.print();
-      // 部分瀏覽器不觸發 afterprint；列印對話框關閉後的保險清理
-      setTimeout(done, 60_000);
+      window.addEventListener('focus', onFocus, { once: true });
+      safety = setTimeout(done, SAFETY_MS);
     };
     f.srcdoc = docToHtml(doc);
     document.body.appendChild(f);

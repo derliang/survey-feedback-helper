@@ -3,7 +3,7 @@
 // 多欄、標題區、摘要數字列、稱讚提示卡都用表格排版；Word 做不到的效果（圓角頁框、圓角底色）見 src/editor/word.ts 的標示。
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
-import { contentWidth, GEO, HERO_FILL, pageOf, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
+import { cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
 
 const tw = (pt: number) => Math.round(pt * 20);
 const col = (h: string) => h.slice(1).toUpperCase();
@@ -22,7 +22,8 @@ function enableBackground(bytes: Uint8Array): Uint8Array {
   return zipSync(files);
 }
 
-export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}): Promise<Uint8Array> {
+export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } = {}): Promise<Uint8Array> {
+  const doc = normalizeDoc(rawDoc);
   const D = await import('docx');
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, Footer, Header, AlignmentType, WidthType, LineRuleType, HeightRule, VerticalAlign, ShadingType, TableLayoutType, BorderStyle, PageNumber, LevelFormat, PageOrientation, PageBorderDisplay, PageBorderOffsetFrom, TabStopType } = D;
   const FONT = opts.fontName ?? wordFontFor('auto');
@@ -39,6 +40,13 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
   const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder, insideHorizontal: noBorder, insideVertical: noBorder };
   const cellNoBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
   const emptyPara = (pt = 2) => new Paragraph({ ...base, spacing: { line: tw(pt), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: '', font, size: 2 })] });
+  type RunProps = Omit<NonNullable<ConstructorParameters<typeof TextRun>[0]> & object, 'text' | 'break'>;
+  /** 文字裡的換行要變成 Word 的換行（<w:br/>）；TextRun 直接塞 \n 會被 Word 當成空白（#292）。 */
+  const runs = (text: string, props: RunProps) =>
+    text
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((t, i) => new TextRun({ ...props, text: t, ...(i > 0 ? { break: 1 } : {}) }));
   /** 表格儲存格的最後一個元素必須是段落。 */
   const ensureEnd = (nodes: Node[]) => {
     if (nodes.length === 0 || nodes[nodes.length - 1] instanceof Table) nodes.push(emptyPara());
@@ -56,7 +64,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
     return weights.map((wt) => ((w - gap * (n - 1)) * wt) / sum);
   };
   /** 單格表格（標題區、提示卡）：底色＋可選左側色條。 */
-  const boxTable = (w: number, fill: string, barColor: string | undefined, paras: Node[], padPt: number) =>
+  const boxTable = (w: number, fill: string, barColor: string | undefined, paras: Node[], padPt: number, cantSplit = true) =>
     new Table({
       width: { size: tw(w), type: WidthType.DXA },
       columnWidths: [tw(w)],
@@ -64,7 +72,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
       borders: noBorders,
       rows: [
         new TableRow({
-          cantSplit: true,
+          cantSplit,
           children: [
             new TableCell({
               width: { size: tw(w), type: WidthType.DXA },
@@ -92,7 +100,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
           keepNext: b.type === 'heading', // 標題與下一段同頁，與 PDF 一致
           spacing: { line: tw(lh), lineRule: LineRuleType.EXACT, before: 0, after: tw(b.after ?? 0) },
           ...(b.bg ? { shading: { type: ShadingType.CLEAR, fill: col(b.bg), color: 'auto' }, indent: { left: tw(GEO.textPad), right: tw(GEO.textPad) } } : {}),
-          children: [new TextRun({ text: b.text, font, size: b.size * 2, bold: b.type === 'heading', color: col(b.color ?? '#222222') })],
+          children: runs(b.text, { font, size: b.size * 2, bold: b.type === 'heading', color: col(b.color ?? '#222222') }),
         }),
       );
     } else if (b.type === 'bullets') {
@@ -102,7 +110,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
             ...base,
             numbering: { reference: 'dot', level: 0 },
             spacing: { line: tw(lineH), lineRule: LineRuleType.EXACT, before: 0, after: tw(i === b.items.length - 1 ? (b.after ?? 0) : 3) },
-            children: [new TextRun({ text: item, font, size: b.size * 2, color: '222222' })],
+            children: runs(item, { font, size: b.size * 2, color: '222222' }),
           }),
         ),
       );
@@ -113,18 +121,19 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
           width: { size: tw(widths[i] ?? 0), type: WidthType.DXA },
           shading: { type: ShadingType.CLEAR, fill: col(fill), color: 'auto' },
           verticalAlign: VerticalAlign.CENTER,
-          margins: { top: 0, bottom: 0, left: tw(8), right: tw(8) },
+          margins: { top: tw(GEO.cellPadY), bottom: tw(GEO.cellPadY), left: tw(GEO.cellPadX), right: tw(GEO.cellPadX) },
           children: [
             new Paragraph({
               ...base,
               alignment: aligns[b.align?.[i] ?? (i === 0 ? 'left' : 'center')],
-              spacing: { line: tw(b.rowH - 2), lineRule: LineRuleType.EXACT, before: 0, after: 0 },
-              children: [new TextRun({ text: txt, font, size: b.size * 2, bold: bld, color: col(c) })],
+              // 儲存格內換行用與 PDF 相同的行高；列高改為「最小值」讓長題目、長姓名可以長高（#290）
+              spacing: { line: tw(cellLineH(b.size)), lineRule: LineRuleType.EXACT, before: 0, after: 0 },
+              children: runs(txt, { font, size: b.size * 2, bold: bld, color: col(c) }),
             }),
           ],
         });
       const row = (cells: string[], fill: string, c: string, bld: boolean, isHeader = false) =>
-        new TableRow({ height: { value: tw(b.rowH), rule: HeightRule.EXACT }, cantSplit: true, tableHeader: isHeader, children: cells.map((t, i) => cell(t, i, fill, c, bld)) });
+        new TableRow({ height: { value: tw(b.rowH), rule: HeightRule.ATLEAST }, cantSplit: true, tableHeader: isHeader, children: cells.map((t, i) => cell(t, i, fill, c, bld)) });
       const bd = { style: BorderStyle.SINGLE, size: 4, color: 'C9D6E3' };
       out.push(
         new Table({
@@ -168,10 +177,10 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
       const size = b.size ?? 22;
       const c = col(b.color ?? '#ffffff');
       const paras: Node[] = [
-        new Paragraph({ ...base, spacing: { line: tw(Math.round(size * 1.5)), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.title, font, size: size * 2, bold: true, color: c })] }),
+        new Paragraph({ ...base, spacing: { line: tw(Math.round(size * 1.5)), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(b.title, { font, size: size * 2, bold: true, color: c }) }),
       ];
       if (b.subtitle)
-        paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.heroSubLh), lineRule: LineRuleType.EXACT, before: tw(4), after: 0 }, children: [new TextRun({ text: b.subtitle, font, size: GEO.heroSubSize * 2, color: c })] }));
+        paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.heroSubLh), lineRule: LineRuleType.EXACT, before: tw(4), after: 0 }, children: runs(b.subtitle, { font, size: GEO.heroSubSize * 2, color: c }) }));
       out.push(boxTable(w, b.fill ?? HERO_FILL, undefined, paras, GEO.heroPad));
       sp(b.after ?? 0);
     } else if (b.type === 'stats') {
@@ -208,9 +217,13 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
     } else if (b.type === 'callout') {
       const t = TONES[b.tone];
       const paras: Node[] = [];
-      if (b.title) paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.calloutTitleLh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.title, font, size: GEO.calloutSize * 2, bold: true, color: col(t.ink) })] }));
-      paras.push(new Paragraph({ ...base, spacing: { line: tw(lineH), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.text, font, size: GEO.calloutSize * 2, color: '222222' })] }));
-      out.push(boxTable(w, t.fill, t.bar, paras, GEO.calloutPad));
+      if (b.title) paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.calloutTitleLh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(b.title, { font, size: GEO.calloutSize * 2, bold: true, color: col(t.ink) }) }));
+      paras.push(new Paragraph({ ...base, spacing: { line: tw(lineH), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(b.text, { font, size: GEO.calloutSize * 2, color: '222222' }) }));
+      // 估計的高度超過一頁時允許跨頁拆開（不然 Word 會把超出的部分裁掉），與 PDF 的分段畫法一致（#291）
+      const iw = w - GEO.calloutBar - GEO.calloutPad * 2;
+      const estLines = b.text.split('\n').reduce((a, para) => a + Math.max(1, Math.ceil([...para].reduce((x, ch) => x + (ch.charCodeAt(0) < 0x2e80 ? 0.55 : 1), 0) * GEO.calloutSize / iw)), 0);
+      const estH = GEO.calloutPad * 2 + (b.title ? GEO.calloutTitleLh : 0) + estLines * lineH;
+      out.push(boxTable(w, t.fill, t.bar, paras, GEO.calloutPad, estH <= P.h - P.mt - P.mb));
       sp(b.after ?? 0);
     } else {
       // 多欄：無框線的一列表格，欄與欄之間用空白欄當欄距
@@ -281,7 +294,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
     title: doc.title,
     creator: '問卷回饋小幫手',
     ...(deco?.background ? { background: { color: col(deco.background) } } : {}),
-    styles: { default: { document: { run: { font, size: 22 }, paragraph: { spacing: { before: 0, after: 0 } } } } },
+    styles: { default: { document: { run: { font, size: 22, language: { value: 'zh-TW', eastAsia: 'zh-TW' } }, paragraph: { spacing: { before: 0, after: 0 } } } } },
     numbering: {
       config: [
         {

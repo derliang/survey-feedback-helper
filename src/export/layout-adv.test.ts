@@ -176,6 +176,8 @@ describe('PDF：進階區塊', () => {
   it('自評對照表：落差是自評減他評', () => {
     const t = compareTable([{ item: 'a', others: 8, self: 9.5 }]);
     expect(t.rows[0]).toEqual(['a', '8.0', '9.5', '+1.5']);
+    // 落差以顯示值計（#297）：6.66 → 6.7、7.94 → 7.9，落差 +1.2 而不是 +1.3
+    expect(compareTable([{ item: 'b', others: 6.66, self: 7.94 }]).rows[0]![3]).toBe('+1.2');
     expect(t.widths.reduce((a, c) => a + c, 0)).toBeCloseTo(481.88, 3);
   });
 });

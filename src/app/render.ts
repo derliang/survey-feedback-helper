@@ -6,13 +6,10 @@ import { walk } from '../editor/ops';
 import { chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
 import * as advanced from '../export/advanced';
 import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel } from '../export/model';
+import { classSummaryTable, scoreTable } from '../export/templates';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 
 const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toFixed(1));
-const signed = (n: number): string => {
-  const s = n.toFixed(1);
-  return Number(s) === 0 ? '+0.0' : (n > 0 ? '+' : '') + s;
-};
 
 /** 範本是不是「班級總表」類（含班級總表資料槽）。 */
 export function isSummaryTemplate(t: EditorTemplate): boolean {
@@ -67,41 +64,6 @@ interface CommonCtx {
 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-function scoreTable(inp: PersonalFeedbackInput, width: number): Block {
-  const rows = inp.items.map((it) => [it.label, fmt1(it.mine), fmt1(it.classMean), it.mine !== null && it.classMean !== null ? signed(it.mine - it.classMean) : '—']);
-  rows.push(['平均', fmt1(inp.average.mine), fmt1(inp.average.classMean), inp.average.mine !== null && inp.average.classMean !== null ? signed(inp.average.mine - inp.average.classMean) : '—']);
-  const w1 = Math.min(100, width / 4);
-  return {
-    type: 'table',
-    widths: [width - w1 * 2 - 57.58, w1, w1, 57.58],
-    header: ['向度', '你的平均', '班級平均', '差距'],
-    rows,
-    emphasisRows: [rows.length - 1],
-    align: ['left', 'center', 'center', 'center'],
-    rowH: 24,
-    size: 10.5,
-  };
-}
-
-function classTable(inp: ClassSummaryInput, width: number): Block {
-  const seatW = 40,
-    nameW = 70,
-    meanW = 56;
-  const itemW = (width - seatW - nameW - meanW) / Math.max(1, inp.items.length);
-  const rows = inp.students.map((s) => [String(s.seat), s.name, ...s.values.map(fmt1), fmt1(s.mean)]);
-  rows.push(['', '班級平均', ...inp.classMeans.map(fmt1), fmt1(inp.classOverall)]);
-  return {
-    type: 'table',
-    widths: [seatW, nameW, ...inp.items.map(() => itemW), meanW],
-    header: ['座號', '姓名', ...inp.items, '平均'],
-    rows,
-    emphasisRows: [rows.length - 1],
-    align: ['center', 'left', ...inp.items.map(() => 'center' as const), 'center'],
-    rowH: 22,
-    size: 10,
-  };
-}
-
 const finish = (doc: DocModel): DocModel => ({ ...doc, footerText: clean(doc.footerText) });
 
 /** 個人回饋單：範本 ＋ 這位學生的統計資料。 */
@@ -123,13 +85,15 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
     中位數: inp.stats?.median != null ? fmt1(inp.stats.median) : '',
     標準差: inp.stats?.sd != null ? inp.stats.sd.toFixed(2) : '',
     有優點: inp.praise.length ? '1' : '',
+    有各題: inp.items.length ? '1' : '',
     有建議: inp.advice.length ? '1' : '',
   };
   const slot = (name: string, b: SlotBlock): Block[] => {
     const size = 'size' in b && typeof b.size === 'number' ? b.size : 11;
     switch (name) {
       case SLOTS.scoreTable:
-        return [scoreTable(inp, width)];
+        // 沒有各題（家長版）時不輸出只剩平均列的空殼表格（#293）
+        return inp.items.length ? [scoreTable(inp, width)] : [];
       case SLOTS.chart: {
         const pick = inp.charts?.[chartKey(b as { chartType?: string; compareLine?: boolean; colors?: string[] })];
         const png = pick?.png ?? inp.chartPng;
@@ -142,7 +106,7 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
       case SLOTS.advice:
         return inp.advice.length ? [{ type: 'bullets', items: inp.advice, size }] : [];
       case 'compare':
-        return inp.selfCompare?.length ? [advanced.compareTable(inp.selfCompare, { width })] : [];
+        return ctx.version !== 'parent' && inp.selfCompare?.length ? [advanced.compareTable(inp.selfCompare, { width })] : [];
       case SLOTS.teacherComment:
         return inp.teacherComment ? [{ type: 'text', text: inp.teacherComment, size }] : [];
       default:
@@ -170,7 +134,7 @@ export function classDocFromTemplate(t: EditorTemplate, inp: ClassSummaryInput, 
     compile(t, {
       version: ctx.version,
       vars,
-      slot: (name) => (name === SLOTS.classTable ? [classTable(inp, width)] : []),
+      slot: (name) => (name === SLOTS.classTable ? classSummaryTable(inp, width) : []),
       image: (src) => dataUrlToPng(ctx.images?.[src]),
       title: tidyFilled(`${inp.className} ${cleanTopic(inp.topic)} 班級總表`),
     }),

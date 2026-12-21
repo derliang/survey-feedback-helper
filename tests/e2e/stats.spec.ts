@@ -72,7 +72,7 @@ test('輸出：學生版要先預覽，班級總表與批次 PDF 可下載', asy
   await card.getByRole('radio').check();
 
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Excel/ }).first().click()]);
-  expect(dl.suggestedFilename()).toBe('讀書報告回饋 (回覆) 班級總表.xlsx');
+  expect(dl.suggestedFilename()).toBe('讀書報告回饋 班級總表.xlsx');
 
   await page.getByRole('radio', { name: '學生版' }).click();
   const batch = page.getByRole('button', { name: /^全部 \d+ 位/ });

@@ -88,7 +88,8 @@ export function compile(template: EditorTemplate, ctx: CompileContext): DocModel
           break;
         }
         case 'callout': {
-          const text = b.slot ? ctx.slot(b.slot, b).flatMap((x) => (x.type === 'bullets' ? x.items : [])).join('；') : fill(b.text);
+          // 留言每則一行（#291）：不再用「；」接成一段，閱讀性較好，PDF 也能逐行分頁
+          const text = b.slot ? ctx.slot(b.slot, b).flatMap((x) => (x.type === 'bullets' ? x.items : [])).join('\n') : fill(b.text);
           if (text) out.push({ type: 'callout', tone: b.tone, title: fill(b.title), text, ...spacing(b) });
           break;
         }

@@ -11,23 +11,26 @@ import {
   selfVsOthers,
   type ViewKind,
   isLowSample,
+  type ScaleLabel,
 } from '../core';
-import type { BatchItem, ClassSummaryInput, DocModel, PersonalFeedbackInput, XSheet } from '../export';
+import type { BatchItem, ClassSummaryInput, DocModel, PersonalFeedbackInput, XCell, XSheet } from '../export';
 import { rosterStudents } from './progress';
 import { type Question, type VoteResult } from './analysis';
 import { finalText, type Review } from './review';
 import type { Session } from './store';
 import { fillName } from './phrases';
+import { cleanTopic } from '../export/model';
 
 export type Audience = ViewKind;
+
+/** 對外顯示的事項名稱：去掉表單檔名帶來的「(回覆)」等（#144、#298）；所有輸出檔的標題與檔名都用它。 */
+export const displayTopic = (s: Pick<Session, 'name'>): string => cleanTopic(s.name) || s.name;
 
 export const AUDIENCE_NAMES: Record<Audience, string> = { teacher: '教師版', student: '學生版', parent: '家長版' };
 
 /** 留言審稿用的鍵：報告回饋以列號、意見調查以「欄:列」。 */
 export const feedbackKey = (recordId: number): string => `f${recordId}`;
 export const openKey = (col: number, row: number): string => `o${col}:${row}`;
-
-const ref = (name: string): PersonRef => ({ class: null, seat: null, name });
 
 /** 名單與資料裡出現過的所有人，用來遮蔽留言裡的姓名（名單外的人名無法辨識）。 */
 export function allPeople(s: Session, summary: FeedbackSummary, raters: PersonRef[]): PersonRef[] {
@@ -44,6 +47,39 @@ export function reviewedTarget(t: TargetResult, review: Review, audience: Audien
 const seatText = (p: PersonRef): string => cellText(p.seat);
 const classText = (p: PersonRef): string => cellText(p.class);
 const nameText = (p: PersonRef): string => cellText(p.name);
+
+/** 班級排序鍵：中文數字（一～九十九）與天干（甲乙丙…）換成數字，讓「八年四班」排在「八年五班」前、「甲班」在「乙班」前。 */
+const STEMS = '甲乙丙丁戊己庚辛壬癸';
+const CN = '〇一二三四五六七八九';
+function classKey(s: string): string {
+  return s
+    .replace(/[〇零一二三四五六七八九十]+/g, (m) => {
+      const d = (c: string) => (c === '零' ? 0 : CN.indexOf(c));
+      if (!m.includes('十')) return [...m].map(d).join('');
+      const [hi, lo] = m.split('十');
+      return String((hi ? d(hi.at(-1)!) : 1) * 10 + (lo ? d(lo[0]!) : 0));
+    })
+    .replace(/[甲乙丙丁戊己庚辛壬癸]/g, (c) => String(STEMS.indexOf(c) + 1));
+}
+/** 座號排序：數字在前（依大小）、不是數字的依字典序；比較結果一定是數字（不會因 NaN 依瀏覽器而定）。 */
+function seatOrder(a: string, b: string): number {
+  const na = a.trim() === '' ? NaN : Number(a);
+  const nb = b.trim() === '' ? NaN : Number(b);
+  const ia = Number.isFinite(na),
+    ib = Number.isFinite(nb);
+  if (ia && ib) return na - nb;
+  if (ia !== ib) return ia ? -1 : 1;
+  return a.localeCompare(b, 'zh-Hant', { numeric: true });
+}
+/** 被評者排序：班級 → 座號 → 姓名（#294、#305：混班時不再兩班交錯）。 */
+export function personOrder(a: PersonRef, b: PersonRef): number {
+  return classKey(classText(a)).localeCompare(classKey(classText(b)), 'zh-Hant', { numeric: true }) || seatOrder(seatText(a), seatText(b)) || nameText(a).localeCompare(nameText(b), 'zh-Hant');
+}
+/** 多個班級時的總稱：三班以內列出（「101、102」），更多就寫「混班」。 */
+function classesLabel(classes: string[]): string {
+  const list = [...new Set(classes.filter((c) => c !== ''))].sort((a, b) => classKey(a).localeCompare(classKey(b), 'zh-Hant', { numeric: true }));
+  return list.length <= 3 ? list.join('、') : '混班';
+}
 
 /** 圖表要畫的資料（這位被評者＋全班）。純資料，由 ui/chart-types 畫成 SVG。 */
 export interface ChartData {
@@ -89,7 +125,8 @@ export function personalInputs(
   raters: PersonRef[],
 ): PersonalOutput[] {
   const map: PseudonymMap = pseudonymize(allPeople(s, summary, raters));
-  const sorted = [...summary.targets].sort((a, b) => Number(seatText(a.person)) - Number(seatText(b.person)) || nameText(a.person).localeCompare(nameText(b.person), 'zh-Hant'));
+  const sorted = [...summary.targets].sort((a, b) => personOrder(a.person, b.person));
+  const mixed = new Set(summary.targets.map((t) => classText(t.person))).size > 1;
   const itemLabels = summary.items.map((i) => i.label);
   const totals = summary.targets.map((t) => t.total).filter((x): x is number => x !== null);
   const classMedian = median(totals);
@@ -104,7 +141,7 @@ export function personalInputs(
     const seat = seatText(t.person);
     const input: PersonalFeedbackInput = {
       className: classText(t.person),
-      topic: s.name,
+      topic: displayTopic(s),
       student: { seat, name: nameText(t.person) },
       scaleMax: s.scale.max,
       items,
@@ -114,11 +151,14 @@ export function personalInputs(
       advice: [],
       teacherComment: review.teacher[t.key] ? fillName(review.teacher[t.key]!, nameText(t.person)) : undefined,
       stats: { rank: t.rank, count: t.raters, median: classMedian, sd: classSd },
-      selfCompare: (gaps.get(t.key)?.items ?? [])
+      // 家長版精簡：不含各題（core/anonymize 的定義），自評對照也不帶（#293）
+      selfCompare: (audience === 'parent' ? [] : (gaps.get(t.key)?.items ?? []))
         .filter((g) => g.self !== null && g.others !== null)
         .map((g) => ({ item: summary.items.find((i) => i.id === g.itemId)?.label ?? g.itemId, others: g.others as number, self: g.self as number })),
     };
-    const prefix = seat === '' ? '' : `${seat.padStart(2, '0')} `;
+    // 混班時檔名前面加班級，兩班同座號同名也分得出來（#305）
+    const cls = mixed && classText(t.person) ? `${classText(t.person)}-` : '';
+    const prefix = cls + (seat === '' ? '' : `${seat.padStart(2, '0')} `);
     const commentKeys = reviewed.comments.slice(0, comments.length).map((c) => feedbackKey(c.recordId));
     return { key: t.key, chart: chartData(summary, t, s.scale), fileName: `${prefix}${nameText(t.person)}`, input, comments, commentKeys };
   });
@@ -130,12 +170,12 @@ export function batchItems(list: { fileName: string; doc: DocModel }[]): BatchIt
 
 /** 班級總表（教師用）。 */
 export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSummaryInput {
-  const sorted = [...summary.targets].sort((a, b) => Number(seatText(a.person)) - Number(seatText(b.person)));
+  const sorted = [...summary.targets].sort((a, b) => personOrder(a.person, b.person));
   return {
-    className: classText(sorted[0]?.person ?? ref('')),
-    topic: s.name,
+    className: classesLabel(sorted.map((t) => classText(t.person))),
+    topic: displayTopic(s),
     items: summary.items.map((i) => i.label),
-    students: sorted.map((t) => ({ seat: seatText(t.person), name: nameText(t.person), values: t.averageRow, mean: t.total, raters: t.raters, lowSample: isLowSample(t.raters) })),
+    students: sorted.map((t) => ({ class: classText(t.person), seat: seatText(t.person), name: nameText(t.person), values: t.averageRow, mean: t.total, raters: t.raters, lowSample: isLowSample(t.raters) })),
     classMeans: summary.classItemMeans,
     classOverall: summary.classMean.value,
   };
@@ -147,18 +187,33 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
 /** 複選題的比例說明：以作答人數為基準，一人可選多項，所以加總會超過 100%（驗收 #134）。 */
 const MULTI_NOTE = '複選題：比例是「選這一項的人數 ÷ 作答人數」，一人可選多項，所以加總可能超過 100%。';
 
-export function opinionSheets(qs: Question[], review: Review, scaleMin: number): XSheet[] {
-  const summary: XSheet = { name: '統計摘要', rows: [[{ v: '題目', s: 'header' }, { v: '類型', s: 'header' }, { v: '結果', s: 'header' }]], colWidths: [40, 12, 60] };
-  const detail: XSheet = { name: '選項與分布', rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }]], colWidths: [40, 24, 10, 10] };
-  const open: XSheet = { name: '開放意見', rows: [[{ v: '題目', s: 'header' }, { v: '意見', s: 'header' }]], colWidths: [40, 80] };
+/** 匯出用的量表標籤（#239）：老師有自訂才帶，沒自訂維持只顯示分數（舊資料不變）。 */
+const customLabel = (labels: readonly ScaleLabel[] | null | undefined, v: number): string => labels?.find((l) => l.value === v)?.label.trim() ?? '';
+const scoreWithLabel = (labels: readonly ScaleLabel[] | null | undefined, v: number): string => {
+  const l = customLabel(labels, v);
+  return l ? `${v} ${l}` : String(v);
+};
+
+export function opinionSheets(qs: Question[], review: Review, scaleMin: number, labels: readonly ScaleLabel[] | null = null): XSheet[] {
+  const withLabels = !!labels?.some((l) => l.label.trim() !== '');
+  const summary: XSheet = { name: '統計摘要', rows: [[{ v: '題目', s: 'header' }, { v: '類型', s: 'header' }, { v: '結果', s: 'header' }]], colWidths: [40, 12, 60], printTitleRows: [1, 1] };
+  const detail: XSheet = {
+    name: '選項與分布',
+    rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }, ...(withLabels ? [{ v: '量表標籤', s: 'header' as const }] : [])]],
+    colWidths: [40, 24, 10, 10, ...(withLabels ? [16] : [])],
+    printTitleRows: [1, 1],
+  };
+  // 比例存數字並套百分比格式，老師可再加總或畫圖（#304）
+  const share = (x: number | null): XCell => ({ v: x, s: 'pct' });
+  const open: XSheet = { name: '開放意見', rows: [[{ v: '題目', s: 'header' }, { v: '意見', s: 'header' }]], colWidths: [40, 80], printTitleRows: [1, 1] };
   for (const q of qs) {
     if (q.kind === 'score') {
       const st = q.stat;
       summary.rows.push([q.col.label, '評分', st.n === 0 ? '沒有有效分數' : `平均 ${st.mean!.toFixed(1)}，中位數 ${st.median}，共 ${st.n} 人`]);
-      st.distribution.forEach((n, i) => detail.rows.push([q.col.label, String(scaleMin + i), n, '']));
+      st.distribution.forEach((n, i) => detail.rows.push([q.col.label, scaleMin + i, n, share(st.n ? n / st.n : null), ...(withLabels ? [customLabel(labels, scaleMin + i)] : [])]));
     } else if (q.kind === 'choice') {
       summary.rows.push([q.col.label, q.multi ? '複選題' : '單選題', `${q.stat.answered} 人作答${q.multi ? `。${MULTI_NOTE}` : ''}`]);
-      for (const c of q.stat.counts) detail.rows.push([q.col.label, c.option, c.count, pct(c.share)]);
+      for (const c of q.stat.counts) detail.rows.push([q.col.label, c.option, c.count, share(c.share)]);
     } else {
       const texts = q.stat.answers
         .map((a) => finalText(review, openKey(q.col.index, a.row), a.text, 'teacher'))
@@ -180,13 +235,13 @@ const omittedNote = (n: number): string => `其餘 ${n} 位 0 票，未列出`;
 
 export function voteSheets(v: VoteResult): XSheet[] {
   const sheets: XSheet[] = [];
-  const sum: XSheet = { name: '當選結果', rows: [[{ v: '職位', s: 'header' }, { v: '當選', s: 'header' }, { v: '抽籤', s: 'header' }]], colWidths: [24, 40, 50] };
+  const sum: XSheet = { name: '當選結果', rows: [[{ v: '職位', s: 'header' }, { v: '當選', s: 'header' }, { v: '抽籤', s: 'header' }]], colWidths: [24, 40, 50], printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const draw = p.election.draw ? `同票抽籤，抽籤編號「${displaySeed(p.election.draw.seed)}」，順序：${p.election.draw.order.join('、')}` : '';
     sum.rows.push([p.col.label, p.election.elected.join('、') || '（無人）', draw]);
   }
   sheets.push(sum);
-  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8] };
+  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8], printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const { rows, omitted } = listedVoteRows(p);
     for (const r of rows) det.rows.push([p.col.label, r.rank, r.name, r.votes]);
@@ -214,11 +269,17 @@ export function reportDoc(title: string, sections: { heading: string; lines?: st
 
 export function opinionReport(s: Session, qs: Question[], review: Review): DocModel {
   return reportDoc(
-    `${s.name} 統計報告`,
+    `${displayTopic(s)} 統計報告`,
     qs.map((q) => {
       if (q.kind === 'score') {
         const st = q.stat;
-        return { heading: q.col.label, lines: [st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`] };
+        // 分數分布（與 Excel「選項與分布」一致，#308）；有自訂量表標籤就帶標籤（#239）
+        const dist = st.distribution.map((n, i) => [scoreWithLabel(s.scaleLabels, s.scale.min + i), String(n), st.n ? pct(n / st.n) : '—']);
+        return {
+          heading: q.col.label,
+          lines: [st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`],
+          ...(st.n > 0 && dist.length ? { table: { header: ['分數', '人數', '比例'], rows: dist } } : {}),
+        };
       }
       if (q.kind === 'choice') {
         return { heading: q.col.label, ...(q.multi ? { lines: [MULTI_NOTE] } : {}), table: { header: ['選項', '人數', '比例'], rows: q.stat.counts.map((c) => [c.option, String(c.count), pct(c.share)]) } };
@@ -233,7 +294,7 @@ export function opinionReport(s: Session, qs: Question[], review: Review): DocMo
 
 export function voteReport(s: Session, v: VoteResult): DocModel {
   return reportDoc(
-    `${s.name} 票選結果`,
+    `${displayTopic(s)} 票選結果`,
     v.positions.map((p) => {
       const { rows, omitted } = listedVoteRows(p);
       return {

@@ -1,6 +1,6 @@
 // 進階區塊的建構函式：給 compile 與範本用，輸入一般資料、輸出 DocModel 區塊。
 // 標題區、摘要數字列、稱讚提示在 model.ts 是獨立的區塊類型（由 PDF／Word 引擎直接繪製）；自評對照表用既有的表格區塊組成。
-import type { Block, CalloutBlock, HeroBlock, StatsBlock, TableBlock } from './model';
+import { diffText, type Block, type CalloutBlock, type HeroBlock, type StatsBlock, type TableBlock } from './model';
 
 export const hero = (title: string, subtitle?: string, extra: Partial<HeroBlock> = {}): HeroBlock => ({ type: 'hero', title, ...(subtitle ? { subtitle } : {}), after: 10, ...extra });
 
@@ -23,12 +23,11 @@ export function compareTable(rows: CompareRow[], opts: { digits?: number; size?:
   const W = opts.width ?? 481.88;
   const first = W * 0.4;
   const rest = (W - first) / 3;
-  const sign = (n: number) => (n > 0 ? '+' : '') + n.toFixed(d);
   return {
     type: 'table',
     widths: [first, rest, rest, rest],
     header: ['項目', '同學給的', '自己給的', '落差'],
-    rows: rows.map((r) => [r.item, r.others.toFixed(d), r.self.toFixed(d), sign(r.self - r.others)]),
+    rows: rows.map((r) => [r.item, r.others.toFixed(d), r.self.toFixed(d), diffText(r.self, r.others, d)]),
     rowH: opts.rowH ?? 24,
     size: opts.size ?? 10.5,
     after: 8,
