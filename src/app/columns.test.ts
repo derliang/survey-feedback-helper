@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
-import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
+import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, inferKind, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -206,5 +206,33 @@ describe('欄名有「回饋／建議」但內容是分數（Issue #361）', () 
   });
   it('答案是文字句子時仍照欄名當開放意見', () => {
     expect(guess('給老師的建議', ['希望多一點討論', '很好', '作業少一點'])?.role).toBe('comment');
+  });
+});
+
+describe('「推薦」不一定是票選（Issue #362）', () => {
+  const kindOf = (headers: string[], rows: string[][]) => {
+    const table = tableFromCsv([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'));
+    return inferKind(analyzeColumns(table)).kind;
+  };
+  it('量表題「我會推薦學弟妹參加這個社團」不把整份判成票選', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => [`30${i}`, String((i % 5) + 1), String(((i + 2) % 5) + 1)]);
+    expect(kindOf(['班級', '1. 社團活動有趣', '2. 我會推薦學弟妹參加這個社團'], rows)).toBe('opinion');
+  });
+  it('單選題「你會推薦這門課嗎」（是／否）不算票選', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => [String((i % 5) + 1), i % 2 ? '會' : '不會']);
+    expect(kindOf(['課程有趣', '你會推薦這門課嗎'], rows)).toBe('opinion');
+  });
+  it('答案是人名或欄名寫推薦人選 → 票選', () => {
+    const names = ['王小明', '李大華', '陳美玲', '林志強'];
+    const rows = Array.from({ length: 12 }, (_, i) => [names[i % 4] as string]);
+    expect(kindOf(['推薦一位同學'], rows)).toBe('vote');
+    expect(kindOf(['推薦班長人選'], rows)).toBe('vote');
+  });
+});
+describe('推薦程度的選項不是人名（Issue #362）', () => {
+  it('「推薦程度」答案是非常推薦／推薦／不推薦 → 不是票選', () => {
+    const opts = ['非常推薦', '推薦', '不推薦'];
+    const table = tableFromCsv(['推薦程度', ...Array.from({ length: 12 }, (_, i) => opts[i % 3])].join('\n'));
+    expect(inferKind(analyzeColumns(table)).kind).toBe('opinion');
   });
 });

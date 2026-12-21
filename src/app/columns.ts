@@ -254,6 +254,28 @@ export function toSavedLabels(cols: readonly ColumnInfo[]): Record<string, strin
 
 const has = (cols: readonly ColumnInfo[], role: Role) => cols.some((c) => c.role === role);
 
+const VOTE_WORDS = /班長|幹部|股長|票選|投票|當選/;
+/** 「推薦」後面接職位或人選才算票選字樣（「推薦班長」「推薦人選」）；「我會推薦學弟妹參加」不算（Issue #362）。 */
+const RECOMMEND_PICK = /推薦.*(班長|幹部|股長|人選|候選|代表)/;
+/** 像人名的答案：2～4 個漢字（可帶座號前綴，如「12 王小明」）。 */
+const NAME_LIKE = /^\d{0,2}[\s.、]*\p{Script=Han}{2,4}$/u;
+/** 常見的意見作答字（不是人名）：會、不會、推薦、非常同意… */
+const ANSWER_WORDS = /不|會|是|否|推薦|願意|可能|沒有|非常|普通|同意|滿意|還好|一定/;
+
+/**
+ * 票選的職位欄：只看選擇題或還沒分類的欄（評分、開放題的欄名不算）。
+ * 欄名有「班長、幹部、投票」等字，或欄名有「推薦」且接職位／人選、或答案像人名（Issue #362）。
+ */
+function isVoteColumn(c: ColumnInfo): boolean {
+  if (c.role !== 'choice' && c.role !== 'ignore' && c.role !== null) return false;
+  const h = c.header.normalize('NFKC');
+  if (VOTE_WORDS.test(h) || RECOMMEND_PICK.test(h)) return true;
+  // 問句（「你會推薦這門課嗎？」）是意見題，不是推薦人選
+  if (!/推薦/.test(h) || /[嗎?]\s*$/.test(h) || c.samples.length === 0) return false;
+  const nameLike = (v: string) => NAME_LIKE.test(v) && !ANSWER_WORDS.test(v);
+  return c.samples.filter((v) => nameLike(v.normalize('NFKC').trim())).length / c.samples.length >= 0.8;
+}
+
 /** 問卷類型建議與判斷依據。 */
 export function inferKind(cols: readonly ColumnInfo[]): { kind: SurveyKind; reason: string } {
   const names = cols.filter((c) => c.role === 'respondentName' || c.role === 'targetName').length;
@@ -264,8 +286,7 @@ export function inferKind(cols: readonly ColumnInfo[]): { kind: SurveyKind; reas
   if (has(cols, 'preference')) {
     return { kind: 'course', reason: extra().columns.course };
   }
-  const titles = cols.map((c) => c.header).join(' ');
-  if (/班長|幹部|票選|投票|推薦|當選/.test(titles)) {
+  if (cols.some(isVoteColumn)) {
     return { kind: 'vote', reason: extra().columns.vote };
   }
   return { kind: 'opinion', reason: extra().columns.opinion };
