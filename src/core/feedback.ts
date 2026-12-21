@@ -2,6 +2,7 @@ import { type Cell, cellText, isBlankCell, normalizeClass, normalizeSeat, parseN
 import { type PersonRef } from './roster';
 import { personKey } from './check';
 import { mean, trimExtremes } from './mean';
+import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
 
 export interface FeedbackItem {
   id: string;
@@ -129,6 +130,7 @@ export interface FeedbackSummary {
 /**
  * 報告回饋彙整：以被評對象為單位。
  * - 自評（填寫者與被評者同一人）不計入他評平均，另存 selfScores
+ * - 作答是標籤文字時依 labels 換成分數（沒給時 1～5 分認得常用標籤組，Issue #258）
  * - 無效分數（非數字、超出量表）不計入並列入 problems
  * - 權重預設等重；總分只在有分數的項目間正規化
  * - 反向題（item.reversed）在驗證範圍後換算；自評也同樣換算
@@ -139,9 +141,11 @@ export interface FeedbackSummary {
 export function summarizeFeedback(
   records: readonly FeedbackRecord[],
   items: readonly FeedbackItem[],
-  opts: { scale?: FeedbackScale; totalGroups?: number; trim?: number; keyOf?: (p: PersonRef) => string | null } = {},
+  opts: { scale?: FeedbackScale; totalGroups?: number; trim?: number; keyOf?: (p: PersonRef) => string | null; labels?: readonly ScaleLabel[] | null } = {},
 ): FeedbackSummary {
   const scale = opts.scale ?? DEFAULT_SCALE;
+  // 用文字標籤作答（「非常同意」）時換成分數（Issue #258）；沒給標籤時 1～5 分認得常用標籤組
+  const labels = opts.labels ?? defaultLabelsFor(scale);
   const weights = effectiveWeights(items);
   const trim = Math.max(0, Math.floor(opts.trim ?? 0));
   const problems: ScoreProblem[] = [];
@@ -158,7 +162,7 @@ export function summarizeFeedback(
     const parsed = items.map((it) => {
       const cell = r.scores[it.id];
       if (isBlankCell(cell)) return null;
-      const n = parseNumber(cell);
+      const n = parseNumber(cell) ?? labelValue(cell, labels);
       if (n === null) {
         problems.push({ recordId: r.id, itemId: it.id, kind: 'notNumber' });
         return null;

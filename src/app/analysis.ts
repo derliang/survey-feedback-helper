@@ -43,7 +43,7 @@ import { pushTo } from '../core/util';
  * 報告回饋統計實際讀到的工作階段欄位（#288）。趨勢等地方只有資料表、沒有完整工作階段時，
  * 照這個型別組輸入，不必強轉成 Session；分析函式多讀一個欄位時 TypeScript 會擋下。
  */
-export type AnalysisInput = Pick<Session, 'table' | 'cols' | 'scale' | 'excluded' | 'rosterRows' | 'resolutions' | 'kind'>;
+export type AnalysisInput = Pick<Session, 'table' | 'cols' | 'scale' | 'excluded' | 'rosterRows' | 'resolutions' | 'kind'> & Partial<Pick<Session, 'scaleLabels'>>;
 
 /** 統計畫面上老師可調的選項（都不含作答內容，換問卷時重設）。 */
 export interface StatsOpts {
@@ -127,7 +127,7 @@ export function rosterKeyOf(s: AnalysisInput): (p: PersonRef) => string | null {
 }
 
 export function runFeedback(s: AnalysisInput, o: StatsOpts): FeedbackSummary {
-  return summarizeFeedback(feedbackRecords(s), feedbackItems(s, o), { scale: s.scale, trim: o.trim, keyOf: rosterKeyOf(s) });
+  return summarizeFeedback(feedbackRecords(s), feedbackItems(s, o), { scale: s.scale, trim: o.trim, keyOf: rosterKeyOf(s), labels: s.scaleLabels ?? null });
 }
 
 /* ───────── 意見調查 ───────── */
