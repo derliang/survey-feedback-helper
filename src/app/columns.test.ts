@@ -236,3 +236,18 @@ describe('推薦程度的選項不是人名（Issue #362）', () => {
     expect(inferKind(analyzeColumns(table)).kind).toBe('opinion');
   });
 });
+
+describe('百分制容錯（Issue #364）', () => {
+  it('60 筆 0～100 分中有一格誤填 105 → 仍判 0～100，105 交給資料檢查', () => {
+    const vals = Array.from({ length: 60 }, (_, i) => String(70 + (i % 30)));
+    vals[3] = '105';
+    const table = tableFromCsv(['填寫者,被評者,內容', ...vals.map((v, i) => `甲${i},乙,${v}`)].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(cols[2]?.role).toBe('score');
+    expect(detectScale(table, cols)).toEqual({ min: 0, max: 100 });
+  });
+  it('超出 100 的不只零星（超過 5%）→ 不判 0～100', () => {
+    const st = { max: 150, min: 50, total: 20, zeros: 0, counts: new Map([[80, 15], [150, 5]]), zeroByCol: [], scoreCols: 1 };
+    expect(judgeScale(st).scale).not.toEqual({ min: 0, max: 100 });
+  });
+});

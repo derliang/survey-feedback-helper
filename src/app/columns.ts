@@ -395,7 +395,7 @@ export function scoreStats(table: Table, cols: readonly ColumnInfo[]): ScoreStat
 
 /**
  * 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。
- * 過半分數超過 10（百分制，如 85、90）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
+ * 過半分數超過 10、九成五以上在 0～100（百分制，如 85、90，容許零星誤填的 105）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
  * 這兩種都會在量表選項上顯示，老師可以改。
  */
 export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 'many' | null } {
@@ -406,10 +406,15 @@ export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 
     if (zeros <= 2 && zeros / total < 0.05) return { scale: { min: 1, max: 5 }, doubt: 'sporadic' };
     return { scale: { min: 0, max: 10 }, doubt: 'many' };
   }
-  // 百分制：過半的分數超過 10（零星打錯的 11、15 仍當 0～10，由資料檢查標出超出範圍）
+  // 百分制：過半的分數超過 10（零星打錯的 11、15 仍當 0～10，由資料檢查標出超出範圍）。
+  // 與 0～10 一樣容錯：九成五以上落在 0～100 就好，零星誤填的 105 交給資料檢查標超出範圍（Issue #364）
   let over10 = 0;
-  for (const [score, n] of st.counts) if (score > 10 && score <= 100) over10 += n;
-  if (max <= 100 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
+  let inHundred = 0;
+  for (const [score, n] of st.counts) {
+    if (score > 10 && score <= 100) over10 += n;
+    if (score >= 0 && score <= 100) inHundred += n;
+  }
+  if (inHundred / total >= 0.95 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
   if (max === 7 && min >= 1 && total >= 10) return { scale: { min: 1, max: 7 }, doubt: null };
   return { scale: { min: 0, max: 10 }, doubt: null };
 }
