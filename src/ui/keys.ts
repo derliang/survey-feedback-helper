@@ -21,3 +21,17 @@ export function tallyKeyLabel(i: number): string | null {
 export function tallyEscape(read: number): 'close' | 'confirm' {
   return read > 0 ? 'confirm' : 'close';
 }
+
+/**
+ * 漫遊焦點（roving tabindex，#328、#329）：一組項目只有一個 Tab 停駐點，方向鍵在組內移動。
+ * 回傳新的索引；不是方向鍵或 Home／End 時回傳 null（交給原生行為）。到頭會繞回。
+ */
+export function rovingNext(key: string, i: number, n: number): number | null {
+  if (n <= 0) return null;
+  const cur = i < 0 ? 0 : i;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (cur + 1) % n;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (cur - 1 + n) % n;
+  if (key === 'Home') return 0;
+  if (key === 'End') return n - 1;
+  return null;
+}

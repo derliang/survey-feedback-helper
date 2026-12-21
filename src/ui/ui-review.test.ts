@@ -379,3 +379,24 @@ describe('#326 範本編輯器的三欄斷點隨視窗大小更新', () => {
     expect(src(join(UI, 'parts/parts.tsx'))).toMatch(/addEventListener\('change', f\)/);
   });
 });
+
+describe('#328 統計圖只有一個 Tab 停駐點，讀屏讀得到長條', () => {
+  it('40 根長條只有第一根 tabindex=0；外層是 group 不是 img', async () => {
+    const { barsSvg, columnsSvg } = await import('./chart-svg');
+    const rows = Array.from({ length: 40 }, (_, i) => ({ label: `學生${i + 1}`, value: i }));
+    for (const svg of [barsSvg(rows, { title: '總分' }), columnsSvg([1, 2, 3], ['1', '2', '3'], { title: '分布' })]) {
+      expect(svg.match(/tabindex="0"/g)).toHaveLength(1);
+      expect(svg).toMatch(/^<svg[^>]*role="group"/);
+    }
+  });
+  it('方向鍵在長條間移動，到頭繞回', async () => {
+    const { rovingNext } = await import('./keys');
+    expect(rovingNext('ArrowDown', 0, 3)).toBe(1);
+    expect(rovingNext('ArrowRight', 2, 3)).toBe(0);
+    expect(rovingNext('ArrowUp', 0, 3)).toBe(2);
+    expect(rovingNext('End', 0, 3)).toBe(2);
+    expect(rovingNext('Home', 2, 3)).toBe(0);
+    expect(rovingNext('Tab', 0, 3)).toBeNull();
+    expect(src(join(UI, 'views/StatsView.tsx'))).toMatch(/onKeyDown=\{onChartKeys\}/);
+  });
+});

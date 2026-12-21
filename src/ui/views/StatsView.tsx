@@ -24,7 +24,7 @@ import { svgToJpg } from '../chart-png';
 import { downloadBytes } from '../../storage';
 import { TrendCard } from './TrendCard';
 import { strings as S } from '../strings';
-import { ActBar, Icon, LiveStatus, Notice, OptionGroup, useWide } from '../parts/parts';
+import { ActBar, Icon, LiveStatus, Notice, OptionGroup, onChartKeys, useWide } from '../parts/parts';
 import { CommentList, Keywords } from './ReviewParts';
 import { TeacherComment } from './Phrases';
 import { extra } from '../strings-extra';
@@ -56,7 +56,7 @@ function Chart({ svg }: { svg: string }) {
   };
   return (
     <figure class="chart-fig">
-      <div class="chart" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div class="chart" onKeyDown={onChartKeys} dangerouslySetInnerHTML={{ __html: svg }} />
       <figcaption class="chart-tools">
         <button class="btn ghost small" type="button" onClick={() => void save()}>
           {S.stats.saveImage}

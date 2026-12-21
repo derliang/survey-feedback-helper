@@ -2,6 +2,7 @@ import { strings } from '../strings';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { focusTarget, isTopLayer, popLayer, pushLayer } from './sheet-stack';
+import { rovingNext } from '../keys';
 
 type IconName = 'restart' | 'gear' | 'check' | 'pencil' | 'back' | 'upload' | 'folder' | 'info' | 'warn' | 'alert' | 'lock' | 'list' | 'chevron' | 'layout';
 
@@ -177,6 +178,19 @@ export function useMedia(q: string): boolean {
     return () => m.removeEventListener('change', f);
   }, [q]);
   return on;
+}
+
+/** 圖表容器的方向鍵：在可聚焦的長條之間移動，只保留一個 Tab 停駐點（#328）。 */
+export function onChartKeys(e: KeyboardEvent): void {
+  const box = e.currentTarget as HTMLElement;
+  const bars = [...box.querySelectorAll<SVGGElement>('.bar')];
+  const i = bars.indexOf(document.activeElement as SVGGElement);
+  if (i < 0) return;
+  const n = rovingNext(e.key, i, bars.length);
+  if (n === null) return;
+  e.preventDefault();
+  bars.forEach((b, k) => b.setAttribute('tabindex', k === n ? '0' : '-1'));
+  bars[n]?.focus();
 }
 
 /** 視窗寬度 ≥ 600 時為 true（平板與桌機）。 */
