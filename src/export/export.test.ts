@@ -64,6 +64,25 @@ describe('中文換行', () => {
   it('換行符號強制換行', () => {
     expect(wrap('甲\n乙', m, 500)).toEqual(['甲', '乙']);
   });
+  it('行尾禁則：「（」「「」等開頭符號不留在行尾（#301）', () => {
+    const a = wrap('一二三四（五六七八九十', m, 50);
+    expect(a[0]).toBe('一二三四');
+    expect(a.join('')).toBe('一二三四（五六七八九十');
+    const b = wrap('一二三四「五六七八', m, 50);
+    expect(b.every((l) => !'（「『《〈【'.includes([...l].at(-1)!))).toBe(true);
+  });
+  it('行首禁則：「……」「—」等不出現在行首（#301）', () => {
+    const lines = wrap('一二三四五……六七八', m, 50);
+    expect(lines.every((l) => !'…‥—～〕］｝．・'.includes(l[0]!))).toBe(true);
+    expect(lines.join('')).toBe('一二三四五……六七八');
+  });
+  it('英文換行後行首、行尾不帶空白（#301）', () => {
+    const src = 'The presentation was very clear and well organized overall';
+    const lines = wrap(src, m, 200);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(l).toBe(l.trim());
+    expect(lines.join(' ')).toBe(src);
+  });
 });
 
 describe('xlsx 輸出', () => {
