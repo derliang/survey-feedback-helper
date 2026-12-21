@@ -157,3 +157,36 @@ describe('答案短又重複的開放題（Issue #363）', () => {
     expect(guess('1. 班長', names)?.role).toBe('choice');
   });
 });
+
+describe('選項含全形逗號的選擇題（Issue #360）', () => {
+  const guess = (header: string, answers: string[]) => {
+    const table = tableFromCsv([`填寫者,${header}`, ...answers.map((a, i) => `甲${i},"${a}"`)].join('\n'));
+    return analyzeColumns(table).find((c) => c.header === header);
+  };
+  it('單選只有三種答案、其中一種含全形逗號 → 選擇題', () => {
+    const opts = ['每天都用', '有，但一週不到三次', '幾乎不用'];
+    const col = guess('使用頻率', Array.from({ length: 30 }, (_, i) => opts[i % 3] as string));
+    expect(col?.role).toBe('choice');
+  });
+  it('Google 表單複選（半形逗號串接、選項含全形逗號）→ 選擇題', () => {
+    const opts = ['閱讀討論', '寫作練習', '影音賞析', '實作，動手做', '校外教學'];
+    const answers = Array.from({ length: 40 }, (_, i) => {
+      const picks = opts.filter((_, k) => (i + k) % 3 === 0 || k === i % 5);
+      return picks.join(', ');
+    });
+    const col = guess('希望增加的活動', answers);
+    expect(col?.role).toBe('choice');
+  });
+  it('不重複的全形逗號短句仍當開放意見', () => {
+    const col = guess('感想', Array.from({ length: 12 }, (_, i) => `第${i}次上課，很有收穫`));
+    expect(col?.role).toBe('comment');
+  });
+});
+describe('短選項複選含全形逗號（Issue #360）', () => {
+  it('串接後仍短、組合多 → 選擇題', () => {
+    const opts = ['讀書', '實作，動手', '唱歌', '跑步'];
+    const answers = Array.from({ length: 40 }, (_, i) => opts.filter((_, k) => (i >> k) & 1).join(', ') || '讀書');
+    const table = tableFromCsv(['填寫者,活動', ...answers.map((a, i) => `甲${i},"${a}"`)].join('\n'));
+    expect(analyzeColumns(table)[1]?.role).toBe('choice');
+  });
+});

@@ -70,6 +70,29 @@ export function isSentenceLike(text: string): boolean {
   return /[。！？!?，；]/.test(t) || t.length >= 15;
 }
 
+/** 明確的句子：含句末標點（。！？；）或長度達 15 字。全形逗號不算：選項本身常含逗號（「有，但一週不到三次」，Issue #360）。 */
+function isStrongSentence(text: string): boolean {
+  const t = text.trim();
+  return /[。！？!?；]/.test(t) || t.length >= 15;
+}
+
+/** 答案種類少、重複率高（不同答案 ≤ 10 種、不超過作答數的三成）：像選擇題的選項（Issue #360）。 */
+function isRepetitive(texts: readonly string[], distinct: number): boolean {
+  return texts.length >= 5 && distinct <= 10 && distinct <= texts.length * 0.3;
+}
+
+/**
+ * Google 表單的複選：答案用半形逗號串接選項。拆開後的選項種類少（≤ 12 種、不超過拆開片段的兩成），
+ * 而且片段都不像句子，就是複選題，不因串接後字數多被當成開放意見（Issue #360）。
+ */
+function looksLikeJoinedOptions(texts: readonly string[]): boolean {
+  const joined = texts.filter((t) => t.includes(','));
+  if (joined.length < Math.max(2, texts.length * 0.2)) return false;
+  const atoms = texts.flatMap((t) => t.split(',').map((p) => p.trim()).filter((p) => p !== ''));
+  const kinds = new Set(atoms);
+  return kinds.size <= 12 && kinds.size <= atoms.length * 0.2 && !atoms.some(isStrongSentence);
+}
+
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** 只靠內容猜：整欄都是 0～10 的數字 → 評分；選項很少 → 選擇題；文字很長 → 開放意見。 */
@@ -92,9 +115,12 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   const texts = values.map((v) => cellText(v));
   const distinct = new Set(texts);
   const avgLen = texts.reduce((a, t) => a + t.length, 0) / texts.length;
+  if (looksLikeJoinedOptions(texts)) return { role: 'choice', confirm: true };
   if (avgLen >= 12) return { role: 'comment', confirm: true, ...(distinct.size <= 3 ? { uncertain: true } : {}) };
-  // 完整句子傾向開放題：兩成以上的答案像句子，即使只有兩三種答案也不當選擇題（Issue #226）
-  const sentenceShare = texts.filter(isSentenceLike).length / texts.length;
+  // 完整句子傾向開放題：兩成以上的答案像句子，即使只有兩三種答案也不當選擇題（Issue #226）。
+  // 答案種類少又重複出現時，只看句末標點與長度，全形逗號不算（選項本身常含逗號，Issue #360）。
+  const sentence = isRepetitive(texts, distinct.size) ? isStrongSentence : isSentenceLike;
+  const sentenceShare = texts.filter(sentence).length / texts.length;
   if (sentenceShare >= 0.2) return { role: 'comment', confirm: true, uncertain: true };
   // 不同答案超過 15 種、又不是人名長度（票選）的短文字，多半是開放題，不當選擇題（Issue #363）
   const tooMany = distinct.size > 15 && avgLen >= 5;
