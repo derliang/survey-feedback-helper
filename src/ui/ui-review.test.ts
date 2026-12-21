@@ -370,3 +370,12 @@ describe('#325 輸出頁的下載提示不再壓在預覽視窗上；「⋯」�
     expect(out).toMatch(/addEventListener\(\s*'pointerdown'/);
   });
 });
+
+describe('#326 範本編輯器的三欄斷點隨視窗大小更新', () => {
+  it('編輯器用 useMedia 監聽 900px，render 裡不再直接讀 matchMedia', () => {
+    const s = src(join(UI, 'editor/EditorView.tsx'));
+    expect(s).toMatch(/useMedia\('\(min-width: 900px\)'\)/);
+    expect(s).not.toMatch(/matchMedia\(/);
+    expect(src(join(UI, 'parts/parts.tsx'))).toMatch(/addEventListener\('change', f\)/);
+  });
+});

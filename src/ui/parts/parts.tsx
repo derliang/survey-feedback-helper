@@ -162,17 +162,26 @@ export function LiveStatus({ text }: { text: string }) {
   );
 }
 
+/**
+ * 媒體查詢的目前結果，視窗大小改變時跟著重繪（#326）。
+ * 不要在 render 裡直接讀 `matchMedia(q).matches`：那只讀一次，拉寬視窗不會更新。
+ */
+export function useMedia(q: string): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(q);
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, [q]);
+  return on;
+}
+
 /** 視窗寬度 ≥ 600 時為 true（平板與桌機）。 */
 export function useWide(): boolean {
-  const q = '(min-width: 600px)';
-  const [wide, setWide] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return wide;
+  return useMedia('(min-width: 600px)');
 }
 
 /** fixed：桌機也固定在視窗底（5.33 D3）；預設桌機是頁內靠右的一排。 */
@@ -183,15 +192,7 @@ export function ActBar(props: { children: ComponentChildren; fixed?: boolean }) 
 /** Google 選帳號畫面的示意圖（自畫、虛構帳號；「選這個」用文字加底色，不只靠顏色）。登入前提示卡與教學共用。 */
 /** ≥1024 寬（桌機版面）。 */
 export function useDesktop(): boolean {
-  const q = '(min-width: 1024px)';
-  const [on, setOn] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const f = () => setOn(m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, []);
-  return on;
+  return useMedia('(min-width: 1024px)');
 }
 
 /** 登入前示意圖（DESIGN 5.39 P8）：手機與平板收成一列、點開才展開；桌機直接展開。 */

@@ -9,7 +9,7 @@ import { blockSummary } from '../../editor/ops';
 import type { EBlock, EditorTemplate } from '../../editor/types';
 import { pinchZoom } from '../../editor/pinch';
 import { wordNotes } from '../../editor/word';
-import { Icon, Notice, Sheet, TopBanner, useWide } from '../parts/parts';
+import { Icon, Notice, Sheet, TopBanner, useMedia } from '../parts/parts';
 import './editor.css';
 import { useDragSort } from './drag';
 import { AddPanel, BlockProps, KIND_GLYPH, PagePanel, StudentPanel } from './Panels';
@@ -203,7 +203,8 @@ function SaveNote({ e, hasFolder }: { e: ES; hasFolder: boolean }) {
 // ---- 編輯 ----
 
 function Edit({ e }: { e: ES }) {
-  const wide = useWide() && window.matchMedia('(min-width: 900px)').matches;
+  // 三欄版面的斷點 900px：用 useMedia 監聽，拉寬或縮窄視窗時立刻切換（#326）
+  const wide = useMedia('(min-width: 900px)');
   const st = useApp();
   const t0 = e.hist!.present;
   const ovs = currentOverrides();
