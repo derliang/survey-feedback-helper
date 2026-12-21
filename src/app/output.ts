@@ -11,8 +11,9 @@ import {
   selfVsOthers,
   type ViewKind,
   isLowSample,
+  type ScaleLabel,
 } from '../core';
-import type { BatchItem, ClassSummaryInput, DocModel, PersonalFeedbackInput, XSheet } from '../export';
+import type { BatchItem, ClassSummaryInput, DocModel, PersonalFeedbackInput, XCell, XSheet } from '../export';
 import { rosterStudents } from './progress';
 import { type Question, type VoteResult } from './analysis';
 import { finalText, type Review } from './review';
@@ -147,18 +148,33 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
 /** 複選題的比例說明：以作答人數為基準，一人可選多項，所以加總會超過 100%（驗收 #134）。 */
 const MULTI_NOTE = '複選題：比例是「選這一項的人數 ÷ 作答人數」，一人可選多項，所以加總可能超過 100%。';
 
-export function opinionSheets(qs: Question[], review: Review, scaleMin: number): XSheet[] {
+/** 匯出用的量表標籤（#239）：老師有自訂才帶，沒自訂維持只顯示分數（舊資料不變）。 */
+const customLabel = (labels: readonly ScaleLabel[] | null | undefined, v: number): string => labels?.find((l) => l.value === v)?.label.trim() ?? '';
+const scoreWithLabel = (labels: readonly ScaleLabel[] | null | undefined, v: number): string => {
+  const l = customLabel(labels, v);
+  return l ? `${v} ${l}` : String(v);
+};
+
+export function opinionSheets(qs: Question[], review: Review, scaleMin: number, labels: readonly ScaleLabel[] | null = null): XSheet[] {
+  const withLabels = !!labels?.some((l) => l.label.trim() !== '');
   const summary: XSheet = { name: '統計摘要', rows: [[{ v: '題目', s: 'header' }, { v: '類型', s: 'header' }, { v: '結果', s: 'header' }]], colWidths: [40, 12, 60], printTitleRows: [1, 1] };
-  const detail: XSheet = { name: '選項與分布', rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }]], colWidths: [40, 24, 10, 10], printTitleRows: [1, 1] };
+  const detail: XSheet = {
+    name: '選項與分布',
+    rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }, ...(withLabels ? [{ v: '量表標籤', s: 'header' as const }] : [])]],
+    colWidths: [40, 24, 10, 10, ...(withLabels ? [16] : [])],
+    printTitleRows: [1, 1],
+  };
+  // 比例存數字並套百分比格式，老師可再加總或畫圖（#304）
+  const share = (x: number | null): XCell => ({ v: x, s: 'pct' });
   const open: XSheet = { name: '開放意見', rows: [[{ v: '題目', s: 'header' }, { v: '意見', s: 'header' }]], colWidths: [40, 80], printTitleRows: [1, 1] };
   for (const q of qs) {
     if (q.kind === 'score') {
       const st = q.stat;
       summary.rows.push([q.col.label, '評分', st.n === 0 ? '沒有有效分數' : `平均 ${st.mean!.toFixed(1)}，中位數 ${st.median}，共 ${st.n} 人`]);
-      st.distribution.forEach((n, i) => detail.rows.push([q.col.label, String(scaleMin + i), n, '']));
+      st.distribution.forEach((n, i) => detail.rows.push([q.col.label, scaleMin + i, n, share(st.n ? n / st.n : null), ...(withLabels ? [customLabel(labels, scaleMin + i)] : [])]));
     } else if (q.kind === 'choice') {
       summary.rows.push([q.col.label, q.multi ? '複選題' : '單選題', `${q.stat.answered} 人作答${q.multi ? `。${MULTI_NOTE}` : ''}`]);
-      for (const c of q.stat.counts) detail.rows.push([q.col.label, c.option, c.count, pct(c.share)]);
+      for (const c of q.stat.counts) detail.rows.push([q.col.label, c.option, c.count, share(c.share)]);
     } else {
       const texts = q.stat.answers
         .map((a) => finalText(review, openKey(q.col.index, a.row), a.text, 'teacher'))
@@ -218,7 +234,13 @@ export function opinionReport(s: Session, qs: Question[], review: Review): DocMo
     qs.map((q) => {
       if (q.kind === 'score') {
         const st = q.stat;
-        return { heading: q.col.label, lines: [st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`] };
+        // 分數分布（與 Excel「選項與分布」一致，#308）；有自訂量表標籤就帶標籤（#239）
+        const dist = st.distribution.map((n, i) => [scoreWithLabel(s.scaleLabels, s.scale.min + i), String(n), st.n ? pct(n / st.n) : '—']);
+        return {
+          heading: q.col.label,
+          lines: [st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`],
+          ...(st.n > 0 && dist.length ? { table: { header: ['分數', '人數', '比例'], rows: dist } } : {}),
+        };
       }
       if (q.kind === 'choice') {
         return { heading: q.col.label, ...(q.multi ? { lines: [MULTI_NOTE] } : {}), table: { header: ['選項', '人數', '比例'], rows: q.stat.counts.map((c) => [c.option, String(c.count), pct(c.share)]) } };

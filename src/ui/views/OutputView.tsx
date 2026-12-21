@@ -418,7 +418,7 @@ export function OutputView() {
       const name = `${base} ${vote ? '票選結果' : '統計報告'}.${fmt}`;
       if (fmt === 'xlsx') {
         const { buildXlsx } = await loadXlsx();
-        const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min);
+        const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min, s.scaleLabels ?? null);
         return { name, bytes: buildXlsx(sheets), mime: MIME.xlsx };
       }
       const doc = vote ? voteReport(s, vote) : opinionReport(s, qs!, review);

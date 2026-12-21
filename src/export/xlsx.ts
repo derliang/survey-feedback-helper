@@ -1,11 +1,11 @@
 // xlsx 輸出：自寫（fflate 打包 zip）。沒有用 ExcelJS，原因見 docs/decisions/2026-11-01-xlsx輸出與分支保護.md。
-// 支援：多工作表、欄寬、凍結列、固定幾種儲存格樣式（標題、表頭、文字、數字 0.0、強調列）；文字用內嵌字串。
+// 支援：多工作表、欄寬、凍結列、列印標題列、固定幾種儲存格樣式（標題、表頭、文字、數字 0.0、強調列、百分比 0%）；文字用內嵌字串。
 import { zipSync, strToU8 } from 'fflate';
 import { normalizeText } from './model';
 import { seatCell } from './seatcell';
 import type { ClassSummaryInput } from './templates';
 
-export type XStyle = 'title' | 'header' | 'text' | 'num' | 'emphText' | 'emphNum';
+export type XStyle = 'title' | 'header' | 'text' | 'num' | 'emphText' | 'emphNum' | 'pct';
 export type XValue = string | number | null;
 export type XCell = XValue | { v: XValue; s: XStyle };
 
@@ -21,7 +21,7 @@ export interface XSheet {
 }
 
 // styles.xml 的 cellXfs 順序 = 這個陣列順序（0 = 預設）
-const STYLE_INDEX: Record<XStyle, number> = { title: 1, header: 2, text: 3, num: 4, emphText: 5, emphNum: 6 };
+const STYLE_INDEX: Record<XStyle, number> = { title: 1, header: 2, text: 3, num: 4, emphText: 5, emphNum: 6, pct: 7 };
 
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -43,7 +43,7 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <border><left style="thin"><color rgb="FFC9D6E3"/></left><right style="thin"><color rgb="FFC9D6E3"/></right><top style="thin"><color rgb="FFC9D6E3"/></top><bottom style="thin"><color rgb="FFC9D6E3"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="7">
+<cellXfs count="8">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -51,6 +51,7 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
 <xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="9" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
