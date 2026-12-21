@@ -40,6 +40,32 @@ export const SCALE_PRESETS: Record<'agree' | 'satisfy' | 'freq', readonly ScaleL
   ],
 };
 
+/** 沒有自訂標籤時，作答文字可以對到的預設標籤：1～5 分認得三組常用標籤，其他量表沒有。 */
+export function defaultLabelsFor(scale: FeedbackScale): readonly ScaleLabel[] {
+  return scale.min === 1 && scale.max === 5 ? [...SCALE_PRESETS.agree, ...SCALE_PRESETS.satisfy, ...SCALE_PRESETS.freq] : [];
+}
+
+/** 作答文字剛好是某個標籤（忽略空白、全半形與標點）時回傳它的分數；否則 null。不讀「8分」這類數字開頭的寫法。 */
+export function labelValue(cell: Cell | undefined, labels: readonly ScaleLabel[]): number | null {
+  const text = normalizeTitle(cellText(cell));
+  if (text === '') return null;
+  return labels.find((l) => normalizeTitle(l.label) === text)?.value ?? null;
+}
+
+/**
+ * 一欄作答是不是用常用標籤組作答（「非常同意／同意／普通…」）：九成以上的作答剛好是同一組標籤（Issue #258）。
+ * 回傳那一組標籤；不是就回傳 null。
+ */
+export function detectLabelPreset(cells: readonly Cell[]): readonly ScaleLabel[] | null {
+  const filled = cells.filter((c) => !isBlankCell(c));
+  if (filled.length === 0) return null;
+  for (const preset of Object.values(SCALE_PRESETS)) {
+    const hit = filled.filter((c) => labelValue(c, preset) !== null).length;
+    if (hit / filled.length >= 0.9) return preset;
+  }
+  return null;
+}
+
 /** 讀檔用：把不明資料整理成合法的標籤清單（分數需為數字、標籤需為字串）。 */
 export function sanitizeScaleLabels(v: unknown): ScaleLabel[] | null {
   if (!Array.isArray(v)) return null;

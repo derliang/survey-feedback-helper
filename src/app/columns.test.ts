@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
-import { analyzeColumns, buildCheckRecords, detectScale, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
+import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -55,12 +55,15 @@ describe('內容猜題型：完整句子傾向開放題（#226）', () => {
     const col = guess('想說的話', Array.from({ length: 12 }, (_, i) => (i % 2 ? '時間不夠，作業太多' : '沒有')));
     expect(col?.role).toBe('comment');
   });
-  it('短選項（是／否、同意）仍判為選擇題，且不標拿不準', () => {
-    for (const opts of [['是', '否'], ['非常同意', '同意', '普通', '不同意']]) {
-      const col = guess('選項題', Array.from({ length: 20 }, (_, i) => opts[i % opts.length] as string));
-      expect(col?.role).toBe('choice');
-      expect(col?.uncertain).toBeUndefined();
-    }
+  it('短選項（是／否）仍判為選擇題，且不標拿不準', () => {
+    const col = guess('選項題', Array.from({ length: 20 }, (_, i) => (i % 2 ? '是' : '否')));
+    expect(col?.role).toBe('choice');
+    expect(col?.uncertain).toBeUndefined();
+  });
+  it('同意度標籤（非常同意～不同意）判成評分、請確認（Issue #258）', () => {
+    const opts = ['非常同意', '同意', '普通', '不同意'];
+    const col = guess('選項題', Array.from({ length: 20 }, (_, i) => opts[i % opts.length] as string));
+    expect(col).toMatchObject({ role: 'score', confirm: true });
   });
   it('含頓號的選項（國文、數學）不被當成句子', () => {
     const col = guess('科目', Array.from({ length: 20 }, (_, i) => (i % 2 ? '國文、數學' : '英文、自然')));
@@ -122,5 +125,16 @@ describe('百分制與 1～7 分量表（Issue #246）', () => {
   it('量表選項：三種常用的，加上目前的其他範圍', () => {
     expect(scaleChoices({ min: 0, max: 10 })).toHaveLength(3);
     expect(scaleChoices({ min: 1, max: 7 }).at(-1)).toEqual({ min: 1, max: 7 });
+  });
+});
+
+describe('文字標籤量表的欄位判斷（Issue #258）', () => {
+  it('滿意度標籤欄判成評分、量表 1～5，並帶入滿意度標籤', () => {
+    const vals = ['非常滿意', '滿意', '普通', '滿意', '非常滿意', '不滿意'];
+    const table = tableFromCsv(['填寫者,對課程的滿意度', ...vals.map((v, i) => `甲${i},${v}`)].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(cols[1]).toMatchObject({ role: 'score', confirm: true });
+    expect(detectScale(table, cols)).toEqual({ min: 1, max: 5 });
+    expect(detectScaleLabels(table, cols)?.at(-1)?.label).toBe('非常滿意');
   });
 });

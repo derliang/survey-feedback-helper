@@ -4,6 +4,7 @@ import {
   type Role,
   countToConfirm,
   detectScale,
+  detectScaleLabels,
   gridGroup,
   defaultLabel,
   isPending,
@@ -102,6 +103,8 @@ export function MappingView() {
       cols: cur.cols.map((c) => ({ ...c, confirm: c.uncertain === true })), // 拿不準的欄保留「請確認」（Issue #226）
       // 老師確認或手動選過的量表不重算
       scale: cur.scaleConfirmed ? cur.scale : detectScale(cur.table, cur.cols),
+      // 評分欄用文字標籤作答（非常滿意…）時帶入那一組標籤；老師自訂過的不動（Issue #258）
+      scaleLabels: cur.scaleLabels ?? detectScaleLabels(cur.table, cur.cols),
       mappingConfirmed: true,
     }));
     void saveSurvey();

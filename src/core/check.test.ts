@@ -32,6 +32,9 @@ describe('findDuplicates', () => {
 });
 
 describe('findBlanks / findInvalidScores / findBadTimestamps', () => {
+  it('評分作答是量表標籤（非常同意）時不算格式異常（Issue #258）', () => {
+    expect(findInvalidScores([rec(0, { scores: { a: '非常同意', b: '很棒' } })], { min: 1, max: 5 })).toEqual([{ id: 0, field: 'b', kind: 'notNumber', value: '很棒' }]);
+  });
   it('必填空白列出欄位', () => {
     expect(findBlanks([rec(0, { required: { name: '王', book: ' ' } }), rec(1, { required: { name: '', book: null } }), rec(2, { required: { name: 'x' } })])).toEqual([
       { id: 0, fields: ['book'] },

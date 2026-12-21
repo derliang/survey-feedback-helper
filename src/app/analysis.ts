@@ -192,7 +192,7 @@ export function opinionQuestions(s: Session, o: StatsOpts): Question[] {
   const out: Question[] = [];
   for (const col of s.cols) {
     const cells = colCells(s, col, rows);
-    if (col.role === 'score') out.push({ kind: 'score', col, stat: summarizeLikert(cells, s.scale) });
+    if (col.role === 'score') out.push({ kind: 'score', col, stat: summarizeLikert(cells, s.scale, s.scaleLabels) });
     else if (col.role === 'choice') {
       const manual = o.multi[col.index];
       const sep = manual === true ? WIDE_MULTI_SEP : manual === false ? null : multiSeparator(cells);
@@ -307,6 +307,7 @@ export function crossMeans(s: Session, groupCol: ColumnInfo): { scoreCols: Colum
     colCells(s, groupCol, rows),
     scoreCols.map((c) => colCells(s, c, rows)),
     s.scale,
+    s.scaleLabels,
   );
   return { scoreCols, result };
 }

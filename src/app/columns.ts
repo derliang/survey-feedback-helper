@@ -5,8 +5,10 @@ import {
   type PersonRef,
   type SavedMapping,
   type Table,
+  type ScaleLabel,
   buildMapping,
   cellText,
+  detectLabelPreset,
   guessRank,
   isBlankCell,
   parseNumber,
@@ -84,6 +86,8 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   // 百分制（85、90、78，Issue #246）：九成以上是 0～100 的整數也當評分，但拿不準（可能是分鐘數之類），完成對應後仍請確認
   const inHundred = nums.filter((n) => n !== null && n >= 0 && n <= 100 && Number.isInteger(n)).length;
   if (inHundred / nums.length >= 0.9) return { role: 'score', confirm: true, uncertain: true };
+  // 用文字作答的量表（非常同意／同意／普通…，Issue #258）：當評分、量表 1～5，請老師確認
+  if (detectLabelPreset(values) !== null) return { role: 'score', confirm: true };
   const texts = values.map((v) => cellText(v));
   const distinct = new Set(texts);
   const avgLen = texts.reduce((a, t) => a + t.length, 0) / texts.length;
@@ -366,6 +370,16 @@ export interface ScaleDoubt {
   hist: { score: number; n: number; pct: number }[];
   /** 0 分出現在哪幾欄。 */
   where: { col: string; n: number }[];
+}
+
+/** 評分欄用文字標籤作答時（Issue #258），回傳那一組標籤，給統計頁顯示與換算；沒有回傳 null。 */
+export function detectScaleLabels(table: Table, cols: readonly ColumnInfo[]): ScaleLabel[] | null {
+  for (const c of cols) {
+    if (c.role !== 'score') continue;
+    const p = detectLabelPreset(columnValues(table, c.index));
+    if (p) return [...p];
+  }
+  return null;
 }
 
 /** 量表有沒有需要老師確認的疑慮；沒有就回 null（維持現狀的分段選擇）。 */

@@ -75,7 +75,7 @@ export function checkReport(s: Session): CheckReport {
       const merged = s.titleMerges[title];
       return merged === undefined ? r : { ...r, bookTitle: merged };
     });
-  return runChecks(records, { withTarget: s.kind === 'feedback', scale: s.scale });
+  return runChecks(records, { withTarget: s.kind === 'feedback', scale: s.scale, scaleLabels: s.scaleLabels ?? null });
 }
 
 export type CheckKey = 'duplicates' | 'timestamps' | 'scores' | 'blanks' | 'titles' | 'targets';

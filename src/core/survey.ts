@@ -1,4 +1,5 @@
 import { type Cell, cellText, isBlankCell, normalizeTitle, parseNumber } from './text';
+import { type ScaleLabel, SCALE_PRESETS, defaultLabelsFor, labelValue } from './scale';
 
 /**
  * 複選題拆分：Google 表單把多選合併成「選項A, 選項B」。
@@ -78,7 +79,13 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
     for (const s of extra) others.set(s, (others.get(s) ?? 0) + 1);
   }
   let list = [...counts].map(([option, count]) => ({ option, count, share: answered === 0 ? 0 : count / answered }));
-  if (!opts.options) list = list.sort((a, b) => b.count - a.count);
+  if (!opts.options) {
+    // 選項全是同一組量表標籤（非常同意～非常不同意）時，依標籤順序（高分在前），不依次數打亂（Issue #258）
+    const preset = Object.values(SCALE_PRESETS).find((p) => list.length > 0 && list.every((o) => labelValue(o.option, p) !== null));
+    list = preset
+      ? list.sort((a, b) => (labelValue(b.option, preset) as number) - (labelValue(a.option, preset) as number))
+      : list.sort((a, b) => b.count - a.count);
+  }
   return {
     answered,
     blank,
@@ -102,8 +109,16 @@ export interface LikertSummary {
   distribution: number[];
 }
 
-/** 量表題統計（預設 0～10）。小數分數計入平均，但不進整數分布。 */
-export function summarizeLikert(cells: readonly Cell[], scale: { min: number; max: number } = { min: 0, max: 10 }): LikertSummary {
+/**
+ * 量表題統計（預設 0～10）。小數分數計入平均，但不進整數分布。
+ * 作答是標籤文字（「非常同意」）時依 labels 換成分數；沒給 labels 時 1～5 分認得常用標籤組（Issue #258）。
+ */
+export function summarizeLikert(
+  cells: readonly Cell[],
+  scale: { min: number; max: number } = { min: 0, max: 10 },
+  labels?: readonly ScaleLabel[] | null,
+): LikertSummary {
+  const lab = labels ?? defaultLabelsFor(scale);
   const values: number[] = [];
   let blank = 0;
   let invalid = 0;
@@ -112,7 +127,7 @@ export function summarizeLikert(cells: readonly Cell[], scale: { min: number; ma
       blank++;
       continue;
     }
-    const n = parseNumber(c);
+    const n = parseNumber(c) ?? labelValue(c, lab);
     if (n === null || n < scale.min || n > scale.max) invalid++;
     else values.push(n);
   }
@@ -206,7 +221,12 @@ export interface GroupMeans {
 }
 
 /** 交叉分析（稿 5g）：依一題單選分組，各組在每題量表的平均；平均沿用 summarizeLikert。 */
-export function groupMeans(groupCells: readonly Cell[], scoreCols: readonly (readonly Cell[])[], scale: { min: number; max: number }): GroupMeans {
+export function groupMeans(
+  groupCells: readonly Cell[],
+  scoreCols: readonly (readonly Cell[])[],
+  scale: { min: number; max: number },
+  labels?: readonly ScaleLabel[] | null,
+): GroupMeans {
   const groupLabels: string[] = [];
   const members: number[][] = [];
   let skipped = 0;
@@ -224,7 +244,7 @@ export function groupMeans(groupCells: readonly Cell[], scoreCols: readonly (rea
     }
     (members[g] as number[]).push(i);
   });
-  const sums = members.map((rows) => scoreCols.map((col) => summarizeLikert(rows.map((r) => col[r] ?? null), scale)));
+  const sums = members.map((rows) => scoreCols.map((col) => summarizeLikert(rows.map((r) => col[r] ?? null), scale, labels)));
   return {
     groupLabels,
     sizes: members.map((m) => m.length),

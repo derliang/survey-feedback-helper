@@ -1,5 +1,6 @@
 import { type Cell, cellText, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
+import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
 
 /** 資料檢查的輸入：每份回覆一筆，id 通常是資料列索引。 */
 export interface CheckRecord {
@@ -104,13 +105,14 @@ export interface ScoreIssue {
   value: string;
 }
 
-/** 無效分數（格式異常的一種）。 */
-export function findInvalidScores(records: readonly CheckRecord[], scale: ScoreScale): ScoreIssue[] {
+/** 無效分數（格式異常的一種）。作答剛好是量表標籤（「非常同意」）時照標籤的分數判斷（Issue #258）。 */
+export function findInvalidScores(records: readonly CheckRecord[], scale: ScoreScale, labels?: readonly ScaleLabel[] | null): ScoreIssue[] {
+  const lab = labels ?? defaultLabelsFor(scale);
   const out: ScoreIssue[] = [];
   for (const r of records) {
     for (const [field, cell] of Object.entries(r.scores ?? {})) {
       if (isBlankCell(cell)) continue;
-      const n = parseNumber(cell);
+      const n = parseNumber(cell) ?? labelValue(cell, lab);
       const value = String(cell);
       if (n === null) out.push({ id: r.id, field, kind: 'notNumber', value });
       else if (n < scale.min || n > scale.max) out.push({ id: r.id, field, kind: 'outOfRange', value });
@@ -215,6 +217,8 @@ export function findSingleReplyTargets(records: readonly CheckRecord[]): SingleT
 export interface CheckOptions {
   withTarget?: boolean;
   scale?: ScoreScale;
+  /** 量表標籤（老師自訂）；沒給時 1～5 分認得常用標籤組。 */
+  scaleLabels?: readonly ScaleLabel[] | null;
 }
 
 export interface CheckReport {
@@ -234,7 +238,7 @@ export function runChecks(records: readonly CheckRecord[], opts: CheckOptions = 
     total: records.length,
     duplicates: findDuplicates(records, opts.withTarget ?? false),
     blanks: findBlanks(records),
-    invalidScores: opts.scale ? findInvalidScores(records, opts.scale) : [],
+    invalidScores: opts.scale ? findInvalidScores(records, opts.scale, opts.scaleLabels) : [],
     badTimestamps: findBadTimestamps(records),
     titleClusters: clusterTitles(records),
     singleTargets: opts.withTarget ? findSingleReplyTargets(records) : [],
