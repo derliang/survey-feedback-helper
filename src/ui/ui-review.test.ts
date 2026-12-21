@@ -76,3 +76,14 @@ describe('#313 切換語言後選課頁、選課輸出頁與趨勢卡跟著換',
     }
   });
 });
+
+describe('#314 還沒有名單時，班級欄可以先打字', () => {
+  it('空名單時顯示草稿；有名單時顯示第一列的班級', async () => {
+    const { rosterClassValue, parsePastedRoster } = await import('../app/roster-input');
+    expect(rosterClassValue([], '三年二班')).toBe('三年二班');
+    expect(rosterClassValue([{ class: '一年一班', seat: '1', name: '甲' }], '三年二班')).toBe('一年一班');
+    // 先填班級再貼上：貼上的名單用這個班級
+    const cls = rosterClassValue([], '三年二班');
+    expect(parsePastedRoster('1 王小明', false, cls)[0]!.class).toBe('三年二班');
+  });
+});

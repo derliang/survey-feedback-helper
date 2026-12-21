@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { tableFromCsv, tableFromRows } from '../../core';
 import { xlsxSource } from '../../core/xlsx';
-import { type RosterRow, isMixedClasses, parsePastedRoster, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
+import { type RosterRow, isMixedClasses, parsePastedRoster, rosterClassValue, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
 import { decodeCsv, guessDelimiter } from '../../app/load';
 import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
@@ -26,6 +26,7 @@ export function RosterView() {
   const s = st.session;
   const [paste, setPaste] = useState('');
   const [error, setError] = useState('');
+  const [classDraft, setClassDraft] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   if (!s) return null;
 
@@ -36,7 +37,7 @@ export function RosterView() {
   const sameNames = problems.filter((p) => p.kind === 'duplicateName').length;
   const saved = st.data.rosters;
   const setRows = (next: RosterRow[]) => setSession({ rosterRows: next, rosterSkipped: false });
-  const className = (rows[0]?.class ?? '') as string;
+  const className = rosterClassValue(rows, classDraft);
   const defaultClass = s.rosterMixed ? '' : className;
 
   const edit = (i: number, patch: Partial<RosterRow>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
@@ -62,7 +63,8 @@ export function RosterView() {
             value={className}
             onInput={(e) => {
               const v = e.currentTarget.value;
-              setRows(rows.map((r) => ({ ...r, class: v })));
+              setClassDraft(v);
+              if (rows.length > 0) setRows(rows.map((r) => ({ ...r, class: v })));
             }}
           />
         </label>

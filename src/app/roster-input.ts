@@ -35,6 +35,14 @@ export function parsePastedRoster(text: string, mixed: boolean, defaultClass = '
   return rows;
 }
 
+/**
+ * 「同一班」模式的班級欄要顯示的值（#314）：已有名單列時取第一列的班級；還沒有名單時取使用者先打好的草稿，
+ * 不能從空名單推回空字串，否則每打一個字就被清掉。
+ */
+export function rosterClassValue(rows: readonly RosterRow[], draft: string): string {
+  return rows.length > 0 ? (rows[0] as RosterRow).class : draft;
+}
+
 /** 名單檔（xlsx／csv 轉出的資料表）：找「班級」「座號」「姓名」欄。 */
 export function rosterRowsFromTable(headers: readonly string[], rows: readonly (readonly Cell[])[]): RosterRow[] | null {
   const norm = headers.map(normalizeHeader);
