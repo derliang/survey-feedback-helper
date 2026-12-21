@@ -1,4 +1,4 @@
-/** 統計核心：不依賴瀏覽器的純函式（硬規則 7）。此檔為骨架示範。 */
+/** 平均、截尾平均、中位數：統計核心的純函式（硬規則 7），不依賴瀏覽器。 */
 
 /** 算術平均；空陣列回傳 null，不回 NaN。 */
 export function mean(values: readonly number[]): number | null {

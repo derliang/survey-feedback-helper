@@ -1,4 +1,5 @@
 import { type Cell, levenshtein, normalizeClass, normalizeName, normalizeSeat } from './text';
+import { pushTo } from './util';
 
 /** 名單上的一位學生。明細一律輸出「班級、座號、姓名」三欄（R-013）。 */
 export interface Student {
@@ -55,8 +56,8 @@ export function buildRoster(input: readonly PersonRef[]): { students: Student[];
     students.push({ class: cls, seat, name });
     const sk = `${cls}|${seat}`;
     const nk = `${cls}|${name}`;
-    seatSeen.set(sk, [...(seatSeen.get(sk) ?? []), i]);
-    nameSeen.set(nk, [...(nameSeen.get(nk) ?? []), i]);
+    pushTo(seatSeen, sk, i);
+    pushTo(nameSeen, nk, i);
   });
   for (const rows of seatSeen.values()) if (rows.length > 1) problems.push({ kind: 'duplicateSeat', rows });
   for (const rows of nameSeen.values()) if (rows.length > 1) problems.push({ kind: 'duplicateName', rows });
@@ -207,7 +208,7 @@ export function compareRoster(roster: readonly Student[], entries: readonly Rost
   for (const r of results) {
     const { status, student } = r.match;
     if (student !== null && (status === 'ok' || status === 'seatMismatch' || status === 'classMismatch' || status === 'seatOnly')) {
-      seen.set(student, [...(seen.get(student) ?? []), r.id]);
+      pushTo(seen, student, r.id);
       const g = groupOf.get(r.id);
       if (g !== undefined && g !== null) {
         if (!studentNo.has(student)) studentNo.set(student, studentNo.size);

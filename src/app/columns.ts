@@ -18,6 +18,7 @@ import {
 } from '../core';
 import type { SurveyKind } from '../storage';
 import { extra } from '../ui/strings-extra';
+import { pushTo } from '../core/util';
 
 export type Role = FieldRole;
 
@@ -526,7 +527,7 @@ export function gridGroup(cols: readonly ColumnInfo[]): GridGroup | null {
     const m = GRID.exec(c.header.normalize('NFKC'));
     if (!m) continue;
     const q = (m[1] as string).trim();
-    byQ.set(q, [...(byQ.get(q) ?? []), c]);
+    pushTo(byQ, q, c);
   }
   const best = [...byQ].sort((a, b) => b[1].length - a[1].length)[0];
   if (!best || best[1].length < 2) return null;

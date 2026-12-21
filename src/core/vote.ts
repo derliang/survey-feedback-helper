@@ -2,6 +2,7 @@ import { type Cell, cellText, isBlankCell, isDayFirstColumn, normalizeName, pars
 import { type PersonRef } from './roster';
 import { personKey, respondentKey } from './check';
 import { seededShuffle } from './random';
+import { pushTo } from './util';
 
 /** 一張票（一份回覆）。picks：職位 → 投給誰（空白或 null 表示該職位沒投）。 */
 export interface Ballot {
@@ -84,7 +85,7 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
   const byVoter = new Map<string, (string | number)[]>();
   for (const b of ballots) {
     const k = respondentKey(b.voter);
-    if (k !== null) byVoter.set(k, [...(byVoter.get(k) ?? []), b.id]);
+    if (k !== null) pushTo(byVoter, k, b.id);
   }
   for (const [voterKey, ids] of byVoter) if (ids.length > 1) issues.push({ kind: 'multi', ballotIds: ids, voterKey });
 
@@ -114,13 +115,16 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
     }
   }
   if (opts.burst) {
+    const { withinMs, count } = opts.burst;
     const sorted = [...stamped].sort((a, b) => a.t - b.t);
+    const times = sorted.map((x) => x.t);
+    const ids = sorted.map((x) => x.id);
     const flagged = new Set<string | number>();
     let lo = 0;
-    for (let hi = 0; hi < sorted.length; hi++) {
-      while ((sorted[hi] as { t: number }).t - (sorted[lo] as { t: number }).t > opts.burst.withinMs) lo++;
-      if (hi - lo + 1 >= opts.burst.count) for (let i = lo; i <= hi; i++) flagged.add((sorted[i] as { id: string | number }).id);
-    }
+    times.forEach((t, hi) => {
+      while (t - (times[lo] ?? t) > withinMs) lo++;
+      if (hi - lo + 1 >= count) ids.slice(lo, hi + 1).forEach((id) => flagged.add(id));
+    });
     if (flagged.size > 0) issues.push({ kind: 'time', ballotIds: [...flagged], detail: 'burst' });
   }
 

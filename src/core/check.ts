@@ -1,6 +1,7 @@
 import { type Cell, bigramsOf, cellText, diceOfBigrams, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
 import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
+import { pushTo } from './util';
 
 /** 資料檢查的輸入：每份回覆一筆，id 通常是資料列索引。 */
 export interface CheckRecord {
@@ -66,7 +67,7 @@ export function findDuplicates(records: readonly CheckRecord[], withTarget: bool
       key = `${who}→${t}`;
       label = `${label} → ${nameOfKey(t)}`;
     }
-    groups.set(key, [...(groups.get(key) ?? []), r.id]);
+    pushTo(groups, key, r.id);
     if (!labels.has(key)) labels.set(key, label);
   }
   return [...groups]
@@ -170,7 +171,7 @@ export function clusterTitles(records: readonly CheckRecord[]): TitleCluster[] {
     }
   }
   const groups = new Map<number, string[]>();
-  texts.forEach((t, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), t]));
+  texts.forEach((t, i) => pushTo(groups, find(i), t));
   const out: TitleCluster[] = [];
   for (const members of groups.values()) {
     if (members.length < 2) continue;

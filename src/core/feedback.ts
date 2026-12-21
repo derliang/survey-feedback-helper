@@ -17,11 +17,11 @@ export interface FeedbackScale {
   max: number;
 }
 
-/** 量表預設 0～10（樣本結構）。 */
 /** 評分人數少於此值的被評者，名次與平均僅供參考（Issue #215：只標示，不改排名規則）。 */
 export const LOW_RATERS = 3;
 export const isLowSample = (raters: number): boolean => raters < LOW_RATERS;
 
+/** 量表預設 0～10（樣本結構）。 */
 export const DEFAULT_SCALE: FeedbackScale = { min: 0, max: 10 };
 
 /** 一份回饋：填寫者評被評對象（雙欄結構）。 */
@@ -145,14 +145,14 @@ export function summarizeFeedback(
   const weights = effectiveWeights(items);
   const trim = Math.max(0, Math.floor(opts.trim ?? 0));
   const problems: ScoreProblem[] = [];
-  type Acc = { person: PersonRef; vals: number[][]; raters: Set<string>; raterCount: number; self: Record<string, number | null> | null; selfComment: string | null; comments: { recordId: number; text: string }[] };
+  type Acc = { person: PersonRef; vals: number[][]; raterCount: number; self: Record<string, number | null> | null; selfComment: string | null; comments: { recordId: number; text: string }[] };
   const byTarget = new Map<string, Acc>();
   const keyOf = opts.keyOf ?? personKey;
 
   for (const r of records) {
     const key = keyOf(r.target);
     if (key === null) continue;
-    const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raters: new Set(), raterCount: 0, self: null, selfComment: null, comments: [] };
+    const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raterCount: 0, self: null, selfComment: null, comments: [] };
     byTarget.set(key, acc);
     const isSelf = isSamePerson(r.rater, r.target, keyOf);
     const parsed = items.map((it) => {

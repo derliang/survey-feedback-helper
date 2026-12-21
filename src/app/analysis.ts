@@ -37,6 +37,7 @@ import {
 import { type ColumnInfo, personRefs } from './columns';
 import { respondentRefs, rosterStudents } from './progress';
 import type { Session } from './store';
+import { pushTo } from '../core/util';
 
 /** 統計畫面上老師可調的選項（都不含作答內容，換問卷時重設）。 */
 export interface StatsOpts {
@@ -242,7 +243,7 @@ export interface VoteResult {
 /** 同一人當選多個職位（不阻擋，只提示；Issue #211）。依姓名在各職位當選名單中出現的次數判斷。 */
 export function multiElected(positions: readonly PositionResult[]): { name: string; positions: string[] }[] {
   const map = new Map<string, string[]>();
-  for (const p of positions) for (const name of new Set(p.election.elected)) map.set(name, [...(map.get(name) ?? []), p.col.label]);
+  for (const p of positions) for (const name of new Set(p.election.elected)) pushTo(map, name, p.col.label);
   return [...map].filter(([, ps]) => ps.length >= 2).map(([name, ps]) => ({ name, positions: ps }));
 }
 
