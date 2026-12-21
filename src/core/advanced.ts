@@ -1,7 +1,7 @@
 import { isBlankCell, parseNumber, round1 } from './text';
 import { personKey } from './check';
 import { type PersonRef } from './roster';
-import { DEFAULT_SCALE, effectiveWeights, type FeedbackItem, type FeedbackRecord, type FeedbackScale, type FeedbackSummary } from './feedback';
+import { DEFAULT_SCALE, effectiveWeights, isSamePerson, type FeedbackItem, type FeedbackRecord, type FeedbackScale, type FeedbackSummary } from './feedback';
 import { mean, trimExtremes } from './mean';
 
 export interface GapItem {
@@ -140,8 +140,8 @@ export function peerContribution(
     const target = member(g, tk, r.target);
     if (rk !== null) {
       const rg = groupOf(rk);
-      if (rg === tg) member(g, rk, r.rater);
-      if (rk !== tk && rg !== tg) {
+      if (rg === tg && !isSamePerson(r.rater, r.target)) member(g, rk, r.rater);
+      if (rk !== tk && rg !== tg && !isSamePerson(r.rater, r.target)) {
         g.ignored++;
         continue;
       }
@@ -150,7 +150,7 @@ export function peerContribution(
       continue;
     }
     const score = recordScore(r, items, opts.scale);
-    if (rk === tk) {
+    if (rk === tk || isSamePerson(r.rater, r.target)) {
       if (score !== null) target.self = score;
     } else if (score !== null) target.scores.push(score);
   }

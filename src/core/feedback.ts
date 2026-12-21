@@ -1,4 +1,4 @@
-import { type Cell, isBlankCell, parseNumber, round1 } from './text';
+import { type Cell, isBlankCell, normalizeClass, normalizeSeat, parseNumber, round1 } from './text';
 import { type PersonRef } from './roster';
 import { personKey } from './check';
 import { mean, trimExtremes } from './mean';
@@ -31,6 +31,26 @@ export interface FeedbackRecord {
   target: PersonRef;
   scores: Record<string, Cell>;
   comment?: Cell;
+}
+
+/**
+ * 填寫者與被評者是不是同一人（自評）：比對鍵相同即是。
+ * 只有一邊有班級時（例如表單有「填寫者班級」、沒有被評者班級欄），改成不看班級比對（Issue #242）；
+ * 兩邊都填了座號而座號不同時不算同一人（同名不同人）。
+ */
+export function isSamePerson(rater: PersonRef, target: PersonRef, keyOf: (p: PersonRef) => string | null = personKey): boolean {
+  const rk = keyOf(rater);
+  if (rk === null) return false;
+  if (rk === keyOf(target)) return true;
+  const rc = normalizeClass(rater.class);
+  const tc = normalizeClass(target.class);
+  if ((rc === '') === (tc === '')) return false;
+  const rs = normalizeSeat(rater.seat);
+  const ts = normalizeSeat(target.seat);
+  if (rs !== null && ts !== null && rs !== ts) return false;
+  const bare = (p: PersonRef): string | null => keyOf({ ...p, class: '' });
+  const a = bare(rater);
+  return a !== null && a === bare(target);
 }
 
 /** 權重預設等重（R-014）：回傳每項的內部權重，和為 1，除不盡時內部保留完整精度。 */
@@ -132,7 +152,7 @@ export function summarizeFeedback(
     if (key === null) continue;
     const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raters: new Set(), raterCount: 0, self: null, comments: [] };
     byTarget.set(key, acc);
-    const isSelf = keyOf(r.rater) === key;
+    const isSelf = isSamePerson(r.rater, r.target, keyOf);
     const parsed = items.map((it) => {
       const cell = r.scores[it.id];
       if (isBlankCell(cell)) return null;
