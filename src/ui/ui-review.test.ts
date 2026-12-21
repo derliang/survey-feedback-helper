@@ -32,3 +32,23 @@ describe('#311 選檔按鈕可以用鍵盤操作', () => {
     expect(CSS).toMatch(/label\.btn:has\(> input\[type='file'\]:focus-visible\)\s*\{\s*outline: 3px solid var\(--accent\)/);
   });
 });
+
+describe('#312 主題列刪除中間一列後，其後各列保留自己的 key', () => {
+  it('RowIds：刪第一列後，原第二、三列的 id 不變', async () => {
+    const { RowIds } = await import('./row-ids');
+    const r = new RowIds();
+    const [a, b, c] = [...r.sync(3)];
+    r.remove(0);
+    expect([...r.sync(2)]).toEqual([b, c]);
+    expect(a).not.toBe(b);
+    r.insert(2);
+    const after = r.sync(3);
+    expect(after.slice(0, 2)).toEqual([b, c]);
+    expect(new Set(after).size).toBe(3);
+  });
+  it('主題列不再用索引當 key，關鍵詞欄是受控欄位', () => {
+    const s = src(join(UI, 'views/OpinionTabs.tsx'));
+    expect(s).not.toMatch(/<div key=\{i\} class="theme-row">/);
+    expect(s).not.toMatch(/defaultValue=\{th\.keywords/);
+  });
+});

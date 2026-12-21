@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Theme, UNSORTED, isLowSample, parseKeywordInput, themeCounts, themesOf, validateThemes } from '../../core';
 import { type Question, crossGroupCols, crossMeans } from '../../app/analysis';
 import type { Session } from '../../app/store';
@@ -7,6 +7,7 @@ import { strings as S } from '../strings';
 import { extra } from '../strings-extra';
 import { Notice } from '../parts/parts';
 import { CommentList } from './ReviewParts';
+import { RowIds } from '../row-ids';
 
 const T = () => extra().opinionTabs;
 /** 熱圖最多列出的組數，避免像「姓名」這種每人一種答案的欄位撐爆畫面。 */
@@ -143,6 +144,31 @@ export function CrossView({ s }: { s: Session }) {
 
 const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** 主題管理的一列（#312）：列用穩定 key；關鍵詞欄是受控的本地草稿，離開欄位才寫回。 */
+function ThemeRow(props: { theme: Theme; onName: (v: string) => void; onWords: (v: string[]) => void; onDel: () => void }) {
+  const th = props.theme;
+  const saved = th.keywords.join('、');
+  const [words, setWords] = useState(saved);
+  // 資料從別處改變（讀檔、離開欄位後整理成不重複的關鍵詞）時，草稿跟著更新
+  useEffect(() => setWords(saved), [saved]);
+  return (
+    <div class="theme-row">
+      <input class="input" value={th.name} aria-label={T().themeName} placeholder={T().themeName} onInput={(e) => props.onName((e.target as HTMLInputElement).value)} />
+      <input
+        class="input"
+        value={words}
+        aria-label={T().themeWords}
+        placeholder={T().themeWords}
+        onInput={(e) => setWords((e.target as HTMLInputElement).value)}
+        onBlur={() => props.onWords(parseKeywordInput(words))}
+      />
+      <button class="btn ghost small" type="button" aria-label={T().themeDel(th.name)} onClick={props.onDel}>
+        ✕
+      </button>
+    </div>
+  );
+}
+
 /** 留言分頁：所有開放題的留言放在一起，可搜尋、依老師設定的主題篩選，關鍵字在原文標出（不使用 AI，稿 5f）。 */
 export function CommentsView({ qs, items }: { qs: Question[]; items: { key: string; text: string }[] }) {
   const st = useApp();
@@ -151,6 +177,7 @@ export function CommentsView({ qs, items }: { qs: Question[]; items: { key: stri
   const [q, setQ] = useState('');
   const [theme, setTheme] = useState<string | null>(null); // null＝全部
   const [manage, setManage] = useState(false);
+  const rowIds = useRef(new RowIds()).current;
   const hasOpen = qs.some((x) => x.kind === 'comment');
   if (!hasOpen) return <Notice kind="info">{T().noOpen}</Notice>;
   const needle = q.trim();
@@ -161,6 +188,7 @@ export function CommentsView({ qs, items }: { qs: Question[]; items: { key: stri
   const shown = needle === '' ? byTheme : byTheme.filter((i) => i.text.toLowerCase().includes(needle.toLowerCase()));
   const setThemes = (next: Theme[]) => setSession({ themes: next });
   const problems = validateThemes(themes);
+  const ids = rowIds.sync(themes.length);
   return (
     <section class="card" data-testid="comments-view">
       <form
@@ -193,19 +221,16 @@ export function CommentsView({ qs, items }: { qs: Question[]; items: { key: stri
           <p class="hint">{T().themeHelp}</p>
           {themes.length === 0 && <p class="hint">{T().themeEmpty}</p>}
           {themes.map((th, i) => (
-            <div key={i} class="theme-row">
-              <input class="input" value={th.name} aria-label={T().themeName} placeholder={T().themeName} onInput={(e) => setThemes(themes.map((x, j) => (j === i ? { ...x, name: (e.target as HTMLInputElement).value } : x)))} />
-              <input
-                class="input"
-                defaultValue={th.keywords.join('、')}
-                aria-label={T().themeWords}
-                placeholder={T().themeWords}
-                onBlur={(e) => setThemes(themes.map((x, j) => (j === i ? { ...x, keywords: parseKeywordInput((e.target as HTMLInputElement).value) } : x)))}
-              />
-              <button class="btn ghost small" type="button" aria-label={T().themeDel(th.name)} onClick={() => setThemes(themes.filter((_, j) => j !== i))}>
-                ✕
-              </button>
-            </div>
+            <ThemeRow
+              key={ids[i]}
+              theme={th}
+              onName={(name) => setThemes(themes.map((x, j) => (j === i ? { ...x, name } : x)))}
+              onWords={(keywords) => setThemes(themes.map((x, j) => (j === i ? { ...x, keywords } : x)))}
+              onDel={() => {
+                rowIds.remove(i);
+                setThemes(themes.filter((_, j) => j !== i));
+              }}
+            />
           ))}
           {problems.length > 0 && (
             <p class="hint" role="status">
