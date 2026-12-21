@@ -11,6 +11,7 @@ import {
   isBlankCell,
   parseNumber,
   resolveMapping,
+  splitClassSeat,
   suggestRoles,
 } from '../core';
 import type { SurveyKind } from '../storage';
@@ -225,7 +226,7 @@ export function mappingProblems(kind: SurveyKind, cols: readonly ColumnInfo[]): 
   const content = cols.filter((c) => c.role === 'score' || c.role === 'choice' || c.role === 'comment').length;
   if (kind === 'course') {
     if (!has(cols, 'preference')) out.push(extra().columns.needPref);
-    if (!has(cols, 'respondentName') && !has(cols, 'respondentSeat')) out.push(extra().columns.needWho);
+    if (!has(cols, 'respondentName') && !has(cols, 'respondentSeat') && !has(cols, 'respondentClassSeat')) out.push(extra().columns.needWho);
   } else if (kind === 'vote') {
     if (!has(cols, 'choice')) out.push(extra().columns.needChoice);
   } else if (kind === 'feedback') {
@@ -370,13 +371,25 @@ function pick(row: readonly Cell[], cols: readonly ColumnInfo[], role: Role): Ce
   return c ? (row[c.index] ?? null) : null;
 }
 
-/** 某一組人（填寫者或被評對象）每列的班級、座號、姓名。 */
+/**
+ * 某一組人（填寫者或被評對象）每列的班級、座號、姓名。
+ * 「班級座號」合成一欄時拆成班級與座號；另有單獨的班級或座號欄時以單獨欄為準（Issue #357）。
+ */
 export function personRefs(table: Table, cols: readonly ColumnInfo[], who: 'respondent' | 'target'): PersonRef[] {
-  return table.rows.map((r) => ({
-    class: pick(r, cols, `${who}Class` as Role),
-    seat: pick(r, cols, `${who}Seat` as Role),
-    name: pick(r, cols, `${who}Name` as Role),
-  }));
+  const merged = cols.some((c) => c.role === `${who}ClassSeat`);
+  return table.rows.map((r) => {
+    const ref: PersonRef = {
+      class: pick(r, cols, `${who}Class` as Role),
+      seat: pick(r, cols, `${who}Seat` as Role),
+      name: pick(r, cols, `${who}Name` as Role),
+    };
+    if (!merged) return ref;
+    const raw = pick(r, cols, `${who}ClassSeat` as Role);
+    const cs = splitClassSeat(raw);
+    if (isBlankCell(ref.class)) ref.class = cs ? cs.class : raw;
+    if (isBlankCell(ref.seat) && cs) ref.seat = cs.seat;
+    return ref;
+  });
 }
 
 /** 資料檢查的輸入：只含檢查需要的欄位。 */

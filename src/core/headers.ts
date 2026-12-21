@@ -22,9 +22,12 @@ export type FieldRole =
   | 'timestamp'
   | 'respondentClass'
   | 'respondentSeat'
+  /** 「班級座號」合成一欄（如 30105）：前段是班級、末兩碼是座號（Issue #357）。 */
+  | 'respondentClassSeat'
   | 'respondentName'
   | 'targetClass'
   | 'targetSeat'
+  | 'targetClassSeat'
   | 'targetName'
   | 'bookTitle'
   | 'score'
@@ -139,6 +142,7 @@ export function suggestRoles(headers: readonly string[]): RoleSuggestion[] {
     const isTarget = TARGET.test(h);
     const hit = (role: FieldRole, confidence: 'high' | 'low' = 'high'): RoleSuggestion => ({ index, role, confidence });
     if (/時間戳|timestamp/.test(h)) return hit('timestamp');
+    if (/班級|班別/.test(h) && /座號/.test(h)) return hit(isTarget ? 'targetClassSeat' : 'respondentClassSeat');
     if (/班級|班別/.test(h)) return hit(isTarget ? 'targetClass' : 'respondentClass');
     if (/座號/.test(h)) return hit(isTarget ? 'targetSeat' : 'respondentSeat');
     if (/書名|書籍|書目/.test(h)) return hit('bookTitle');

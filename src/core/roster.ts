@@ -14,6 +14,18 @@ export interface PersonRef {
   name?: Cell;
 }
 
+/**
+ * 「班級座號」合成一格（Issue #357）：5 碼「30105」＝301 班 5 號，6 碼取前 4 碼為班級，4 碼「3105」取前 2 碼為班級。
+ * 看不出來（不是 4～6 碼數字）回傳 null，由呼叫端維持原樣。
+ */
+export function splitClassSeat(c: Cell | undefined): { class: string; seat: number } | null {
+  const t = (typeof c === 'number' ? String(c) : String(c ?? '')).normalize('NFKC').replace(/[\s\-_.]/g, '');
+  const m = /^([0-9]{2,4})([0-9]{2})$/.exec(t);
+  if (!m) return null;
+  const seat = Number(m[2]);
+  return seat >= 1 ? { class: m[1] as string, seat } : null;
+}
+
 export interface RosterProblem {
   kind: 'duplicateSeat' | 'duplicateName' | 'badSeat' | 'blankName';
   /** 對應輸入列（從 0 起算）。 */

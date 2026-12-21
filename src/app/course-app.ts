@@ -10,6 +10,7 @@ import {
   moveApplicant,
   readPrefs,
   readPrefSlots,
+  splitClassSeat,
   summarize,
 } from '../core';
 import { prefColumns } from './columns';
@@ -88,7 +89,7 @@ export function personLabel(p: Person | undefined): string {
   return `${seat} ${p.name}`.trim();
 }
 
-function colOf(s: Session, role: 'respondentSeat' | 'respondentName'): number | null {
+function colOf(s: Session, role: 'respondentSeat' | 'respondentClassSeat' | 'respondentName'): number | null {
   return s.cols.find((c) => c.role === role)?.index ?? null;
 }
 
@@ -172,6 +173,8 @@ export interface Applicants {
 export function courseApplicants(s: Session, c: CourseState): Applicants {
   const cols = prefColumns(s.cols).map((x) => x.index);
   const seatCol = colOf(s, 'respondentSeat');
+  // 沒有單獨的座號欄、只有「班級座號」合一欄時，取末兩碼當座號（Issue #357）
+  const classSeatCol = seatCol === null ? colOf(s, 'respondentClassSeat') : null;
   const nameCol = colOf(s, 'respondentName');
   const gone = new Set(s.excluded);
   const pri = new Set(c.priority);
@@ -184,7 +187,8 @@ export function courseApplicants(s: Session, c: CourseState): Applicants {
     const prefs = readPrefSlots(r, cols).map((v) => (v === '' ? v : mergedName(c, v)));
     while (prefs.length > 0 && prefs[prefs.length - 1] === '') prefs.pop();
     list.push({ id, prefs, ...(pri.has(id) ? { priority: true } : {}) });
-    people.set(id, { id, seat: seatCol === null ? '' : cellText(r[seatCol]), name: nameCol === null ? '' : cellText(r[nameCol]) });
+    const seat = seatCol !== null ? cellText(r[seatCol]) : classSeatCol !== null ? String(splitClassSeat(r[classSeatCol])?.seat ?? '') : '';
+    people.set(id, { id, seat, name: nameCol === null ? '' : cellText(r[nameCol]) });
   });
   const num = (p: Person) => (/^\d+$/.test(p.seat) ? Number(p.seat) : Number.POSITIVE_INFINITY);
   list.sort((a, b) => {

@@ -23,8 +23,8 @@ import { extra } from '../strings-extra';
 import { PendingCard, ScaleCard } from './MappingParts';
 
 function rolesFor(kind: string): Role[] {
-  const base: Role[] = ['timestamp', 'respondentClass', 'respondentSeat', 'respondentName'];
-  const target: Role[] = ['targetClass', 'targetSeat', 'targetName'];
+  const base: Role[] = ['timestamp', 'respondentClass', 'respondentSeat', 'respondentClassSeat', 'respondentName'];
+  const target: Role[] = ['targetClass', 'targetSeat', 'targetClassSeat', 'targetName'];
   const rest: Role[] = kind === 'course' ? ['preference', 'comment', 'ignore'] : ['bookTitle', 'score', 'choice', 'comment', 'ignore'];
   return [...base, ...(kind === 'feedback' ? target : []), ...rest];
 }
