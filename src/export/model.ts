@@ -139,6 +139,51 @@ export function tidyFilled(text: string): string {
   return /回饋單.*回饋單$/.test(t) ? t.slice(0, -3) : t;
 }
 
+/**
+ * 文字正規化（#302）：Windows 換行轉 `\n`、Tab 轉空白，去掉控制字元、`\uFFFE`／`\uFFFF` 與孤立的代理字元。
+ * 輸出器各自的處理不一致（docx 套件會刪控制字元、PDF 會畫成空隙、缺字提示會列出看不見的字），所以在輸出入口統一走一次。
+ */
+export function normalizeText(s: string): string {
+  return (
+    s
+      .replace(/\r\n?/g, '\n')
+      .replace(/\t/g, ' ')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFE\uFFFF]/g, '')
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+  );
+}
+
+/** 整份文件的文字都走一次 normalizeText（不改原物件）。 */
+export function normalizeDoc(doc: DocModel): DocModel {
+  const n = normalizeText;
+  const block = (b: Block): Block => {
+    switch (b.type) {
+      case 'heading':
+      case 'text':
+        return { ...b, text: n(b.text) };
+      case 'bullets':
+        return { ...b, items: b.items.map(n) };
+      case 'table':
+        return { ...b, header: b.header.map(n), rows: b.rows.map((r) => r.map(n)) };
+      case 'hero':
+        return { ...b, title: n(b.title), ...(b.subtitle !== undefined ? { subtitle: n(b.subtitle) } : {}) };
+      case 'stats':
+        return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), value: n(c.value) })) };
+      case 'callout':
+        return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
+      case 'columns':
+        return { ...b, cols: b.cols.map((c) => c.map(block)) };
+      default:
+        return b;
+    }
+  };
+  const out: DocModel = { ...doc, blocks: doc.blocks.map(block), footerText: n(doc.footerText) };
+  if (doc.title !== undefined) out.title = n(doc.title);
+  if (doc.deco?.headerText !== undefined) out.deco = { ...doc.deco, headerText: n(doc.deco.headerText) };
+  return out;
+}
+
 /** 序列化成 JSON（圖片轉 base64）。文件模型存進設定檔、或日後預覽用。 */
 export function serializeDoc(doc: DocModel): string {
   return JSON.stringify(doc, (_k, v: unknown) => (v instanceof Uint8Array ? { $png: toBase64(v) } : v));

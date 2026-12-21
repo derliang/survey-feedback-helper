@@ -7,7 +7,7 @@ import { wordFontFor } from '../fonts/word-fonts';
 import { BatchPartialError, renderBatchZip, safeFileName, uniqueNames } from './batch';
 import { renderDocx } from './docx';
 import { wrap } from './layout';
-import { collectChars, fillVars, parseDoc, serializeDoc } from './model';
+import { collectChars, fillVars, normalizeText, parseDoc, serializeDoc } from './model';
 import { dropBlankBullets, renderPdf } from './pdf';
 import { classSummaryDoc, personalFeedbackDoc } from './templates';
 import { fakeClassSummary, fakeFeedback, nodeFontSource, RARE_BMP, RARE_OUTSIDE_FONT, stressFeedback } from './test-support';
@@ -316,5 +316,24 @@ describe('Word 細節（#292、#307）', () => {
     expect(xml.match(/<w:br\/>/g)?.length).toBe(4);
     expect(xml).not.toMatch(/<w:t[^>]*>[^<]*\n/);
     expect(xml).toContain('老師第二段');
+  });
+});
+
+describe('文字正規化（#302）', () => {
+  it('normalizeText：Windows 換行轉 \\n、去掉控制字元與孤立代理字元，保留表情符號與一般換行', () => {
+    expect(normalizeText('第一行\r\n第二行\r第三行')).toBe('第一行\n第二行\n第三行');
+    expect(normalizeText('a\u0001b\u000Bc\u007Fd\uFFFEe\uFFFF')).toBe('abcde');
+    expect(normalizeText('甲\uD83D乙\uDE00丙😀')).toBe('甲乙丙😀');
+    expect(normalizeText('欄\t位')).toBe('欄 位');
+  });
+  it('PDF：控制字元與孤立代理字元不會出現在缺字清單', async () => {
+    const fonts = await loadFonts(nodeFontSource);
+    const doc = { blocks: [{ type: 'bullets' as const, items: ['好\u0001棒\u000B！\uD83D', '第一行\r\n第二行'], size: 11 }], footerText: 'x', lineH: 18 };
+    const r = await renderPdf(doc, fonts);
+    expect(r.missingChars).toEqual([]);
+  }, 60_000);
+  it('xlsx：\\uFFFE、\\uFFFF 與孤立代理字元也被去掉', async () => {
+    const rows = (await xlsxSource(buildXlsx([{ name: 'a', rows: [['x\uFFFEy\uFFFF\uD83Dz']] }])).sheets())[0]!.rows;
+    expect(rows[0]![0]).toBe('xyz');
   });
 });

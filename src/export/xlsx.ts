@@ -1,6 +1,7 @@
 // xlsx 輸出：自寫（fflate 打包 zip）。沒有用 ExcelJS，原因見 docs/decisions/2026-11-01-xlsx輸出與分支保護.md。
 // 支援：多工作表、欄寬、凍結列、固定幾種儲存格樣式（標題、表頭、文字、數字 0.0、強調列）；文字用內嵌字串。
 import { zipSync, strToU8 } from 'fflate';
+import { normalizeText } from './model';
 import { seatCell } from './seatcell';
 import type { ClassSummaryInput } from './templates';
 
@@ -53,9 +54,7 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </styleSheet>`;
 
 const esc = (s: string) =>
-  s
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+  normalizeText(s)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

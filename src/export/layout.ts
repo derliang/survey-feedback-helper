@@ -28,7 +28,7 @@ export type Measure = (text: string) => number;
 /** 依寬度換行；`\n` 強制換行。 */
 export function wrap(text: string, measure: Measure, maxW: number): string[] {
   const lines: string[] = [];
-  for (const para of text.split('\n')) {
+  for (const para of text.split(/\r\n?|\n/)) {
     // 單一單位比整行還寬（例如超長網址、連續英數）時逐字拆開，避免溢出頁面
     const tokens = tokenize(para).flatMap((t) => (measure(t) > maxW ? [...t] : [t]));
     let cur = '';

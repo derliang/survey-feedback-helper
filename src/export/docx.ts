@@ -3,7 +3,7 @@
 // 多欄、標題區、摘要數字列、稱讚提示卡都用表格排版；Word 做不到的效果（圓角頁框、圓角底色）見 src/editor/word.ts 的標示。
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
-import { contentWidth, GEO, HERO_FILL, pageOf, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
+import { contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
 
 const tw = (pt: number) => Math.round(pt * 20);
 const col = (h: string) => h.slice(1).toUpperCase();
@@ -22,7 +22,8 @@ function enableBackground(bytes: Uint8Array): Uint8Array {
   return zipSync(files);
 }
 
-export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}): Promise<Uint8Array> {
+export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } = {}): Promise<Uint8Array> {
+  const doc = normalizeDoc(rawDoc);
   const D = await import('docx');
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, Footer, Header, AlignmentType, WidthType, LineRuleType, HeightRule, VerticalAlign, ShadingType, TableLayoutType, BorderStyle, PageNumber, LevelFormat, PageOrientation, PageBorderDisplay, PageBorderOffsetFrom, TabStopType } = D;
   const FONT = opts.fontName ?? wordFontFor('auto');

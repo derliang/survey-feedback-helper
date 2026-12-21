@@ -3,7 +3,7 @@
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { wrap } from './layout';
-import { collectChars, contentWidth, GEO, HERO_FILL, pageOf, TONES, type Block, type DocModel } from './model';
+import { collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -34,7 +34,8 @@ export function dropBlankBullets(blocks: Block[], missing: Set<string>): Block[]
 
 /** baseK：基線位置係數，0.5 為對照 Word 實測校準值。 */
 /** opts.embed：測試用，直接內嵌指定字型而不子集化（拿來當「完整字型」的對照組）。 */
-export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: number; embed?: { regular: Uint8Array; bold: Uint8Array } } = {}): Promise<PdfResult> {
+export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: number; embed?: { regular: Uint8Array; bold: Uint8Array } } = {}): Promise<PdfResult> {
+  const doc = normalizeDoc(rawDoc);
   const [{ PDFDocument, rgb }, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
   const color = (h: string) => rgb(...hexParts(h));
   const need = collectChars(doc);
@@ -47,7 +48,7 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
   const regular = await pdf.embedFont(fr, { subset: false });
   const bold = await pdf.embedFont(fb, { subset: false });
   const has = new Set([...regular.getCharacterSet(), ...bold.getCharacterSet()]);
-  const missingChars = [...new Set([...need.regular, ...need.bold])].filter((c) => !/\s/.test(c) && !has.has(c.codePointAt(0)!));
+  const missingChars = [...new Set([...need.regular, ...need.bold])].filter((c) => !/[\s\p{Cc}]/u.test(c) && !has.has(c.codePointAt(0)!));
   if (doc.title) pdf.setTitle(doc.title);
   pdf.setProducer('問卷回饋小幫手');
   pdf.setCreator('問卷回饋小幫手');

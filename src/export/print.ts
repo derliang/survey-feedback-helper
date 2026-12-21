@@ -1,7 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
-import { contentWidth, GEO, HERO_FILL, pageOf, TONES, type Block, type DocModel } from './model';
+import { contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -64,7 +64,8 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
 }
 
 /** DocModel → 完整的列印用 HTML（含 @page 尺寸與邊界、頁面背景、頁框、頁首文字、Logo、頁尾文字）。 */
-export function docToHtml(doc: DocModel): string {
+export function docToHtml(rawDoc: DocModel): string {
+  const doc = normalizeDoc(rawDoc);
   const P = pageOf(doc);
   const d = doc.deco;
   const inner = doc.blocks.map((b) => blockHtml(b, doc, contentWidth(P))).join('\n');
