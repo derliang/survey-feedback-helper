@@ -24,6 +24,7 @@ import {
 } from "../storage";
 import type { FolderStore, PhraseCategory, SurveyKind } from "../storage";
 import { createDebouncedFile, flushAllDebounced } from "../storage/debounced-file";
+import { guardedRead, guardedWrite, type GuardedCodec } from "../storage/guarded-file";
 import { applyLang } from "../ui/locale";
 import type { SaveFailure } from "../google/quota";
 import { strings as S } from "../ui/strings";
@@ -816,15 +817,14 @@ export async function loadReview(opts: { force?: boolean } = {}): Promise<void> 
   let locked = false;
   let from: FolderStore | null = null;
   if (folder.state === "ready" && !session.demo) {
-    try {
-      const text = await folder.store.read(reviewFileName(id));
-      if (text !== null) {
-        loaded = parseReview(text, id);
+    const r = await guardedRead(folder.store, reviewFileName(id), reviewCodec(id));
+    if (r.kind === "locked") locked = true;
+    else {
+      if (r.kind === "ok") {
+        loaded = r.value;
         hadFile = true;
       }
       from = folder.store;
-    } catch {
-      locked = true;
     }
   }
   // 讀檔期間換了問卷：這份結果不屬於目前的問卷（#281）
@@ -864,34 +864,33 @@ async function writeReview(job: ReviewJob): Promise<void> {
   }
   const store = folder.store;
   try {
-    if (job.recovery) {
-      // 原檔讀不到：絕不覆蓋，改存復原檔
-      await store.write(job.recovery, serializeReview(job.review));
+    // 原檔讀不到時只寫復原檔；讀的不是這個資料夾（或還沒讀完）時先讀回合併，不直接蓋掉
+    const res = await guardedWrite(
+      { store, file: reviewFileName(id), value: job.review, recovery: job.recovery, known: reviewLoaded?.id === id && reviewLoaded.store === store },
+      reviewCodec(id),
+    );
+    if (res.kind === "recovery") {
       if (isCurrent()) set({ reviewUnsaved: true });
-      if (!recoveryNoticed.has(job.recovery)) {
-        recoveryNoticed.add(job.recovery);
-        set({ toast: extra().store.recoverySaved(job.recovery) });
-      }
+      noticeRecovery(job.recovery!);
       return;
     }
-    let out = job.review;
-    if (reviewLoaded?.id !== id || reviewLoaded.store !== store) {
-      // 讀的不是這個資料夾（或還沒讀完）：先讀回資料夾裡的檔合併，不直接蓋掉
-      const old = await store.read(reviewFileName(id));
-      if (old !== null) {
-        const file = parseReview(old, id);
-        out = mergeReview(file, job.review);
-        if (isCurrent()) set((st) => ({ review: st.review ? mergeReview(file, st.review) : out }));
-      }
-      reviewLoaded = { id, store };
-    }
-    await store.write(reviewFileName(id), serializeReview(out));
+    reviewLoaded = { id, store };
+    const file = res.fromFile;
+    if (file && isCurrent()) set((st) => ({ review: st.review ? mergeReview(file, st.review) : mergeReview(file, job.review) }));
     if (isCurrent() && !reviewFile.queued()) set({ reviewUnsaved: false });
   } catch {
     if (isCurrent()) set({ reviewUnsaved: true, toast: extra().store.reviewWriteFail });
   }
 }
 const recoveryNoticed = new Set<string>();
+/** 同一個復原檔只提示一次。 */
+function noticeRecovery(file: string): void {
+  if (recoveryNoticed.has(file)) return;
+  recoveryNoticed.add(file);
+  set({ toast: extra().store.recoverySaved(file) });
+}
+const reviewCodec = (id: string): GuardedCodec<Review> => ({ serialize: serializeReview, parse: (t) => parseReview(t, id), merge: mergeReview });
+const courseCodec: GuardedCodec<CourseState> = { serialize: serializeCourse, parse: parseCourse, merge: mergeCourse };
 
 function scheduleReviewWrite(): void {
   const { review, session, reviewLocked } = getState();
@@ -948,15 +947,10 @@ export async function loadCourse(opts: { force?: boolean } = {}): Promise<void> 
     set({ courseLocked: false });
     return;
   }
-  let file: CourseState | null = null;
-  let locked = false;
   await courseFile.flush();
-  try {
-    const text = await folder.store.read(courseFileName(id));
-    if (text !== null) file = parseCourse(text);
-  } catch {
-    locked = true;
-  }
+  const r = await guardedRead(folder.store, courseFileName(id), courseCodec);
+  const locked = r.kind === "locked";
+  const file = r.kind === "ok" ? r.value : null;
   const s = getState().session;
   if (s?.surveyId !== id) return;
   if (locked) {
@@ -987,26 +981,18 @@ async function writeCourse(job: CourseJob): Promise<void> {
   }
   const store = folder.store;
   try {
-    if (job.recovery) {
-      await store.write(job.recovery, serializeCourse(job.course));
+    const res = await guardedWrite(
+      { store, file: courseFileName(job.id), value: job.course, recovery: job.recovery, known: courseLoaded?.id === job.id && courseLoaded.store === store },
+      courseCodec,
+    );
+    if (res.kind === "recovery") {
       if (isCurrent()) set({ courseUnsaved: true });
-      if (!recoveryNoticed.has(job.recovery)) {
-        recoveryNoticed.add(job.recovery);
-        set({ toast: extra().store.recoverySaved(job.recovery) });
-      }
+      noticeRecovery(job.recovery!);
       return;
     }
-    let out = job.course;
-    if (courseLoaded?.id !== job.id || courseLoaded.store !== store) {
-      const old = await store.read(courseFileName(job.id));
-      if (old !== null) {
-        const file = parseCourse(old);
-        out = mergeCourse(file, job.course);
-        if (isCurrent()) setSession((cur) => ({ course: mergeCourse(file, cur.course) }));
-      }
-      courseLoaded = { id: job.id, store };
-    }
-    await store.write(courseFileName(job.id), serializeCourse(out));
+    courseLoaded = { id: job.id, store };
+    const file = res.fromFile;
+    if (file && isCurrent()) setSession((cur) => ({ course: mergeCourse(file, cur.course) }));
     if (isCurrent() && !courseFile.queued()) set({ courseUnsaved: false });
   } catch {
     if (isCurrent()) set({ courseUnsaved: true, toast: extra().store.courseWriteFail });
