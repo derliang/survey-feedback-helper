@@ -427,3 +427,12 @@ describe('#330 切換被評學生時，老師評語區的常用評語狀態不�
     expect(s).toMatch(/key: selT\.key,/);
   });
 });
+
+describe('#331 去識別化預覽的「留著」不是沒有作用的按鈕', () => {
+  it('已採用／已改寫顯示狀態標籤；其他狀態的「留著」會採用這則', () => {
+    const s = code(join(UI, 'views/ReviewParts.tsx'));
+    expect(s).not.toMatch(/data-testid="pv-keep" disabled=/);
+    expect(s).toMatch(/data-testid="pv-keep" onClick=\{\(\) => updateReview\(\(r\) => setComment\(r, props\.itemKey, 'adopt'\)\)\}/);
+    expect(s).toMatch(/data-testid="pv-kept"/);
+  });
+});

@@ -202,9 +202,16 @@ export function PreviewActions(props: { itemKey: string; text: string; hidden: b
         </div>
       ) : (
         <div class="btn-row">
-          <button class="btn secondary small" type="button" data-testid="pv-keep" disabled={st === 'adopt' || st === 'rewrite'} aria-pressed={st === 'adopt' || st === 'rewrite'}>
-            {R.keep}
-          </button>
+          {/* 已採用／已改寫是狀態，不是按鈕（#331）；還沒採用的才給「留著」，按了等於採用 */}
+          {st === 'adopt' || st === 'rewrite' ? (
+            <span class="tag ok" data-testid="pv-kept">
+              {R.state[st]}
+            </span>
+          ) : (
+            <button class="btn secondary small" type="button" data-testid="pv-keep" onClick={() => updateReview((r) => setComment(r, props.itemKey, 'adopt'))}>
+              {R.keep}
+            </button>
+          )}
           <button
             class="btn secondary small"
             type="button"
