@@ -69,3 +69,92 @@ describe('資料夾儲存提供者', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('資料夾寫入排隊與失敗處理（#343、#342）', () => {
+  it('同一個檔案連續寫入：較慢的舊寫入不會蓋掉較新的內容', async () => {
+    const files = new Map<string, string>();
+    let first = true;
+    const dir: DirHandleLike = {
+      name: 'd',
+      async getFileHandle(name) {
+        return {
+          async getFile() {
+            return { text: async () => files.get(name) ?? '' };
+          },
+          async createWritable() {
+            let buf = '';
+            const slow = first;
+            first = false;
+            return {
+              write: async (d: string) => void (buf += d),
+              // 第一筆（舊內容）晚 25 ms 才 close
+              close: async () => {
+                if (slow) await new Promise((r) => setTimeout(r, 25));
+                files.set(name, buf);
+              },
+            };
+          },
+        };
+      },
+    };
+    const store = storeFromHandle(dir);
+    const a = store.write('a.sfh', 'old');
+    const b = store.write('a.sfh', 'mid');
+    const c = store.write('a.sfh', 'new');
+    await Promise.all([a, b, c]);
+    expect(files.get('a.sfh')).toBe('new');
+    expect(pendingFolderWrites()).toBe(0);
+  });
+
+  it('連續寫入會合併：進行中的寫入之後只再寫最新的一次', async () => {
+    const writes: string[] = [];
+    const dir: DirHandleLike = {
+      name: 'd',
+      async getFileHandle() {
+        return {
+          async getFile() {
+            return { text: async () => '' };
+          },
+          async createWritable() {
+            let buf = '';
+            return { write: async (d: string) => void (buf += d), close: async () => void writes.push(buf) };
+          },
+        };
+      },
+    };
+    const store = storeFromHandle(dir);
+    await Promise.all(['1', '2', '3', '4'].map((t) => store.write('x', t)));
+    expect(writes).toEqual(['1', '4']);
+  });
+
+  it('寫入失敗時中止暫存檔（abort）並把錯誤丟給呼叫端', async () => {
+    const abort = vi.fn(async () => {});
+    const dir: DirHandleLike = {
+      name: 'd',
+      async getFileHandle() {
+        return {
+          async getFile() {
+            return { text: async () => '' };
+          },
+          async createWritable() {
+            return {
+              write: async () => {
+                throw new DOMException('x', 'NotAllowedError');
+              },
+              close: async () => {},
+              abort,
+            };
+          },
+        };
+      },
+    };
+    await expect(storeFromHandle(dir).write('a', 'b')).rejects.toThrow();
+    expect(abort).toHaveBeenCalledOnce();
+    expect(pendingFolderWrites()).toBe(0);
+  });
+
+  it('permission() 回報目前的資料夾權限', async () => {
+    const dir: DirHandleLike = { name: 'd', getFileHandle: async () => Promise.reject(new Error()), queryPermission: async () => 'prompt' };
+    expect(await storeFromHandle(dir).permission?.()).toBe('prompt');
+  });
+});

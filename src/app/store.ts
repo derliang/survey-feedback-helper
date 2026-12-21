@@ -293,6 +293,27 @@ export function dismiss(key: string): void {
   if (!dismissed.includes(key)) updatePrefs({ dismissed: [...dismissed, key] });
 }
 
+/**
+ * 寫入資料夾失敗時判斷原因（#342）：使用中途權限被收回，就把狀態改成「需要重新授權」；
+ * 資料夾被搬走或刪除，就改成「沒有資料夾」並忘記舊代號。回傳要顯示的說明；其他原因回傳 null（呼叫端顯示一般的失敗提示）。
+ */
+export async function noteFolderWriteError(e: unknown): Promise<string | null> {
+  const f = getState().folder;
+  if (f.state !== "ready" || !(e instanceof DOMException)) return null;
+  if (e.name === "NotAllowedError" || e.name === "SecurityError") {
+    const perm = await (f.store.permission?.() ?? Promise.resolve("prompt")).catch(() => "prompt");
+    if (perm === "granted") return null;
+    set({ folder: { state: "needsPermission", name: f.store.name } });
+    return extra().store.folderPermissionLost;
+  }
+  if (e.name === "NotFoundError") {
+    set({ folder: { state: "none" } });
+    await forgetFolder().catch(() => undefined);
+    return extra().store.folderGone;
+  }
+  return null;
+}
+
 /** 存設定：有資料夾就直接寫；沒有就記下「還沒下載」。 */
 export async function persist(data: FolderData): Promise<void> {
   set({ data });
@@ -302,8 +323,9 @@ export async function persist(data: FolderData): Promise<void> {
     try {
       await f.store.write(SETTINGS_FILE, serializeFolderData(data));
       set({ dirty: false });
-    } catch {
-      set({ dirty: true, toast: extra().store.folderWriteFail });
+    } catch (e) {
+      const why = await noteFolderWriteError(e);
+      set({ dirty: true, toast: why ?? extra().store.folderWriteFail });
     }
   } else {
     set({ dirty: true });
@@ -757,8 +779,9 @@ async function writeReview(): Promise<void> {
       serializeReview(review),
     );
     set({ reviewUnsaved: false });
-  } catch {
-    set({ reviewUnsaved: true, toast: extra().store.reviewWriteFail });
+  } catch (e) {
+    const why = await noteFolderWriteError(e);
+    set({ reviewUnsaved: true, toast: why ?? extra().store.reviewWriteFail });
   }
 }
 
@@ -814,8 +837,9 @@ async function writeCourse(): Promise<void> {
   try {
     await folder.store.write(courseFileName(session.surveyId), serializeCourse(session.course));
     set({ courseUnsaved: false });
-  } catch {
-    set({ courseUnsaved: true, toast: extra().store.courseWriteFail });
+  } catch (e) {
+    const why = await noteFolderWriteError(e);
+    set({ courseUnsaved: true, toast: why ?? extra().store.courseWriteFail });
   }
 }
 

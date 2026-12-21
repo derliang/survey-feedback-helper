@@ -164,6 +164,8 @@ export const extraZh = {
   },
   store: {
     folderWriteFail: '設定未能存入資料夾；請立即點「下載設定檔」保存，以免關閉頁面後遺失變更。',
+    folderPermissionLost: '瀏覽器已收回資料夾的存取權，這次的變更還沒存進去；請點「重新選擇並授權資料夾」後再存一次。',
+    folderGone: '找不到原本的資料夾（可能已被移動或刪除），這次的變更還沒存進去；請重新選擇資料夾。',
     folderUnusable: '無法使用這個資料夾，請換一個資料夾試試。',
     configLoaded: (n: number) => `已載入設定檔，共 ${n} 份問卷設定。`,
     kindReasonSaved: '沿用之前存的設定。',
@@ -378,6 +380,8 @@ export const extraEn: Extra = {
   },
   store: {
     folderWriteFail: 'The settings could not be saved to the folder. Press “Download settings file” now, so the changes are not lost when you close the page.',
+    folderPermissionLost: 'The browser took back access to the folder, so these changes are not saved yet. Press “Choose and allow the folder again”, then save again.',
+    folderGone: 'The folder can no longer be found (it may have been moved or deleted), so these changes are not saved yet. Please choose the folder again.',
     folderUnusable: 'This folder cannot be used. Please try another folder.',
     configLoaded: (n) => `Settings file loaded: ${n} survey setting(s).`,
     kindReasonSaved: 'Using the settings saved earlier.',

@@ -1,7 +1,7 @@
 // 編輯器的畫面狀態：自己一個小 store，不碰 app 的 store（只讀資料夾狀態、用它的提示訊息）。
 // 編輯器資料（我的範本、學生覆寫、圖片）寫進資料夾的 EDITOR_FILE；沒有資料夾時只留在記憶體並提示下載。
 import { useEffect, useReducer } from 'preact/hooks';
-import { getState as appState, set as appSet } from '../../app/store';
+import { getState as appState, noteFolderWriteError, set as appSet } from '../../app/store';
 import { downloadText } from '../../storage';
 import { builtinTemplates } from '../../editor/builtin';
 import { type History, canRedo, canUndo, commit, createHistory, redo, undo } from '../../editor/history';
@@ -113,9 +113,9 @@ async function write(): Promise<void> {
   try {
     await f.store.write(EDITOR_FILE, serializeEditorData(st.data));
     put({ unsaved: false });
-  } catch {
+  } catch (e) {
     put({ unsaved: true });
-    toast(extra().editorState.saveFail);
+    toast((await noteFolderWriteError(e)) ?? extra().editorState.saveFail);
   }
 }
 function save(data: EditorData): void {
