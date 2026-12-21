@@ -120,10 +120,20 @@ export interface VoteRules {
 
 export const DEFAULT_VOTE_RULES: VoteRules = { multi: 'last', self: 'count', time: 'keep', oneVote: true, alternates: 0, tie: 'draw' };
 
-/** 各類可疑票的件數（同人多票以「人」計，其餘以「票」計）；防弊檢查四項的件數來源。 */
+/**
+ * 各類可疑票的件數（同人多票以「人」計，其餘以「票」計）；防弊檢查四項的件數來源。
+ * 同一張票在兩個職位都自投、或同時是期間外與湧入，只算一張（Issue #251）。
+ */
 export function countVoteIssues(issues: readonly VoteIssue[]): Record<VoteIssueKind, number> {
   const c: Record<VoteIssueKind, number> = { multi: 0, self: 0, time: 0, blank: 0 };
-  for (const i of issues) c[i.kind] += i.kind === 'multi' ? 1 : i.ballotIds.length;
+  const seen: Record<Exclude<VoteIssueKind, 'multi'>, Set<string | number>> = { self: new Set(), time: new Set(), blank: new Set() };
+  for (const i of issues) {
+    if (i.kind === 'multi') c.multi++;
+    else for (const id of i.ballotIds) seen[i.kind].add(id);
+  }
+  c.self = seen.self.size;
+  c.time = seen.time.size;
+  c.blank = seen.blank.size;
   return c;
 }
 

@@ -216,6 +216,14 @@ describe('候補、同票老師指定與防弊件數（#175）', () => {
     const one = elect(tl, 2, 's', { tie: 'manual', manual: ['丙', '路人'] });
     expect(one).toMatchObject({ elected: ['甲', '丙'], draw: null, pendingManual: false });
   });
+  it('countVoteIssues：同一張票兩個職位都自投只算一張（Issue #251）', () => {
+    const bs = [ballot(0, '甲', { 班長: '甲', 副班長: '甲' }), ballot(1, '乙', { 班長: '甲' })];
+    expect(countVoteIssues(detectVoteIssues(bs)).self).toBe(1);
+    // 期間外又在湧入的同一張票也只算一張
+    const win = { start: Date.UTC(2026, 9, 12, 14, 0, 0), end: Date.UTC(2026, 9, 12, 14, 0, 1) };
+    const burst = [1, 2, 3].map((s) => ballot(s, `r${s}`, { 班長: 'x' }, t(5, s)));
+    expect(countVoteIssues(detectVoteIssues(burst, { window: win, burst: { count: 3, withinMs: 5000 } })).time).toBe(3);
+  });
   it('countVoteIssues：同人多票以人計，其餘以票計', () => {
     const bs = [ballot(0, '甲', { 班長: '甲' }), ballot(1, '甲', { 班長: '乙' }), ballot(2, '乙', { 班長: null })];
     expect(countVoteIssues(detectVoteIssues(bs))).toEqual({ multi: 1, self: 1, time: 0, blank: 1 });
