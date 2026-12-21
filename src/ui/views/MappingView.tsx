@@ -11,6 +11,7 @@ import {
   movePref,
   pendingCols,
   prefColumns,
+  scaleChoices,
   scaleDoubt,
   scoreSignature,
   withRank,
@@ -190,12 +191,11 @@ export function MappingView() {
             {S.mapping.scale}
           </span>
           <div class="seg" role="radiogroup" aria-labelledby="scale-l">
-            {(['1-5', '0-10'] as const).map((k) => {
-              const [min, max] = k.split('-').map(Number) as [number, number];
+            {scaleChoices(s.scale).map(({ min, max }) => {
               const on = s.scale.min === min && s.scale.max === max;
               return (
-                <button key={k} type="button" role="radio" aria-checked={on} class={on ? 'on' : ''} onClick={() => setSession({ scale: { min, max }, scaleConfirmed: true })}>
-                  {S.mapping.scaleOptions[k]}
+                <button key={`${min}-${max}`} type="button" role="radio" aria-checked={on} class={on ? 'on' : ''} onClick={() => setSession({ scale: { min, max }, scaleConfirmed: true })}>
+                  {S.mapping.scaleRange(min, max)}
                 </button>
               );
             })}

@@ -81,6 +81,9 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   if (inRange / nums.length >= 0.9) {
     return { role: 'score', confirm: true };
   }
+  // 百分制（85、90、78，Issue #246）：九成以上是 0～100 的整數也當評分，但拿不準（可能是分鐘數之類），完成對應後仍請確認
+  const inHundred = nums.filter((n) => n !== null && n >= 0 && n <= 100 && Number.isInteger(n)).length;
+  if (inHundred / nums.length >= 0.9) return { role: 'score', confirm: true, uncertain: true };
   const texts = values.map((v) => cellText(v));
   const distinct = new Set(texts);
   const avgLen = texts.reduce((a, t) => a + t.length, 0) / texts.length;
@@ -325,7 +328,11 @@ export function scoreStats(table: Table, cols: readonly ColumnInfo[]): ScoreStat
   return st;
 }
 
-/** 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。 */
+/**
+ * 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。
+ * 過半分數超過 10（百分制，如 85、90）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
+ * 這兩種都會在量表選項上顯示，老師可以改。
+ */
 export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 'many' | null } {
   const { max, min, total, zeros } = st;
   if (max === 0 && min === Infinity) return { scale: { min: 1, max: 5 }, doubt: null };
@@ -334,7 +341,18 @@ export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 
     if (zeros <= 2 && zeros / total < 0.05) return { scale: { min: 1, max: 5 }, doubt: 'sporadic' };
     return { scale: { min: 0, max: 10 }, doubt: 'many' };
   }
+  // 百分制：過半的分數超過 10（零星打錯的 11、15 仍當 0～10，由資料檢查標出超出範圍）
+  let over10 = 0;
+  for (const [score, n] of st.counts) if (score > 10 && score <= 100) over10 += n;
+  if (max <= 100 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
+  if (max === 7 && min >= 1 && total >= 10) return { scale: { min: 1, max: 7 }, doubt: null };
   return { scale: { min: 0, max: 10 }, doubt: null };
+}
+
+/** 量表選項（欄位對應頁的分段選擇）：三種常用的，加上目前判定或設定的其他範圍（如 1～7）。 */
+export function scaleChoices(current: Scale): Scale[] {
+  const base: Scale[] = [{ min: 1, max: 5 }, { min: 0, max: 10 }, { min: 0, max: 100 }];
+  return base.some((b) => b.min === current.min && b.max === current.max) ? base : [...base, current];
 }
 
 export interface ScaleDoubt {

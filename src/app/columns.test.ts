@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
-import { analyzeColumns, buildCheckRecords, detectScale, personRefs, scaleSuspect, suspectScoreColumns } from './columns';
+import { analyzeColumns, buildCheckRecords, detectScale, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -103,5 +103,24 @@ describe('電子郵件欄（Issue #257）', () => {
     const dups = findDuplicates(buildCheckRecords(table, cols), false);
     expect(dups.map((d) => d.ids)).toEqual([[0, 1]]);
     expect(dups[0]!.label).toBe('王小明');
+  });
+});
+
+describe('百分制與 1～7 分量表（Issue #246）', () => {
+  it('85／90／78 判成評分（請確認）、量表 0～100', () => {
+    const table = tableFromCsv(['填寫者,被評者,分數', '甲,丁,85', '乙,丁,90', '丙,丁,78'].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(cols[2]).toMatchObject({ role: 'score', confirm: true, uncertain: true });
+    expect(detectScale(table, cols)).toEqual({ min: 0, max: 100 });
+  });
+  it('1～7 分（至少 10 筆、最高剛好 7）判成 1～7；零星打錯的 11 仍是 0～10', () => {
+    const seven = tableFromCsv(['填寫者,分數', ...Array.from({ length: 12 }, (_, i) => `甲${i},${(i % 7) + 1}`)].join('\n'));
+    expect(detectScale(seven, analyzeColumns(seven))).toEqual({ min: 1, max: 7 });
+    const typo = tableFromCsv(['填寫者,分數', ...Array.from({ length: 12 }, (_, i) => `甲${i},${i % 10}`), '乙,11'].join('\n'));
+    expect(judgeScale(scoreStats(typo, analyzeColumns(typo))).scale).toEqual({ min: 0, max: 10 });
+  });
+  it('量表選項：三種常用的，加上目前的其他範圍', () => {
+    expect(scaleChoices({ min: 0, max: 10 })).toHaveLength(3);
+    expect(scaleChoices({ min: 1, max: 7 }).at(-1)).toEqual({ min: 1, max: 7 });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crossTab, groupMeans, splitMulti, summarizeChoice, summarizeLikert, summarizeOpen } from './survey';
+import { binDistribution, crossTab, groupMeans, splitMulti, summarizeChoice, summarizeLikert, summarizeOpen } from './survey';
 
 describe('splitMulti', () => {
   it('無清單時依逗號（全形、頓號）拆並去重', () => {
@@ -119,5 +119,20 @@ describe('單選答案正規化（Issue #260）', () => {
   });
   it('標點不同仍是不同選項', () => {
     expect(summarizeChoice(['A-', 'A']).counts).toHaveLength(2);
+  });
+});
+
+describe('binDistribution（Issue #246）', () => {
+  it('0～100 分成 10 級，最後一級含 100', () => {
+    const dist = Array<number>(101).fill(0);
+    dist[0] = 1;
+    dist[85] = 2;
+    dist[100] = 3;
+    const b = binDistribution(dist, 0);
+    expect(b).toHaveLength(10);
+    expect(b[0]).toEqual({ from: 0, to: 9, count: 1 });
+    expect(b[8]).toEqual({ from: 80, to: 89, count: 2 });
+    expect(b[9]).toEqual({ from: 90, to: 100, count: 3 });
+    expect(binDistribution([], 0)).toEqual([]);
   });
 });

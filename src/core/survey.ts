@@ -130,6 +130,21 @@ export function summarizeLikert(cells: readonly Cell[], scale: { min: number; ma
   return { n: values.length, blank, invalid, mean, median, sd, min: sorted[0] as number, max: sorted[sorted.length - 1] as number, distribution };
 }
 
+/**
+ * 寬量表（如 0～100）的分布改成每 size 分一級距，圖表才畫得下（Issue #246）。
+ * 最後一級含最高分（0～100 → 0–9、10–19…90–100）。dist 的索引 0 是 min 分。
+ */
+export function binDistribution(dist: readonly number[], min: number, size = 10): { from: number; to: number; count: number }[] {
+  if (dist.length === 0) return [];
+  const bins = Math.max(1, Math.ceil((dist.length - 1) / size));
+  const out = Array.from({ length: bins }, (_, b) => ({ from: min + b * size, to: b === bins - 1 ? min + dist.length - 1 : min + b * size + size - 1, count: 0 }));
+  dist.forEach((n, i) => {
+    const b = out[Math.min(bins - 1, Math.floor(i / size))] as { count: number };
+    b.count += n;
+  });
+  return out;
+}
+
 /** 開放題：回傳非空白的答案（保留原順序與列索引），並統計空白數。 */
 export function summarizeOpen(cells: readonly Cell[]): { answers: { row: number; text: string }[]; blank: number } {
   const answers: { row: number; text: string }[] = [];

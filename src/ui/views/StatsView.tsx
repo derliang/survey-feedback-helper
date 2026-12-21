@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { type FeedbackSummary, type TargetResult, cellText, isLowSample, selfVsOthers } from '../../core';
+import { type FeedbackSummary, type TargetResult, binDistribution, cellText, isLowSample, selfVsOthers } from '../../core';
 import {
   type Question,
   type PositionResult,
@@ -298,7 +298,12 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
   if (q.kind === 'score') {
     const x = q.stat;
     // 「最高兩級」比例（稿件與 DESIGN「統計誠實」：量表題同時給 4–5 分比例，#217）
-    const top2 = scale.max - scale.min >= 2 && x.n > 0 ? (x.distribution.at(-1) ?? 0) + (x.distribution.at(-2) ?? 0) : null;
+    // 寬量表（0～100）的「最高兩級」沒有意義，不顯示；分布改成每 10 分一級距（Issue #246）
+    const wideScale = scale.max - scale.min > 10;
+    const top2 = !wideScale && scale.max - scale.min >= 2 && x.n > 0 ? (x.distribution.at(-1) ?? 0) + (x.distribution.at(-2) ?? 0) : null;
+    const bars = wideScale
+      ? binDistribution(x.distribution, scale.min).map((b) => ({ label: `${b.from}–${b.to}`, value: b.count, note: `${S.stats.people(b.count)}・${x.n > 0 ? pct(b.count / x.n) : '0%'}` }))
+      : x.distribution.map((c, i) => ({ label: scoreText(scale, scale.min + i, st.session!.scaleLabels ?? null), value: c, note: `${S.stats.people(c)}・${x.n > 0 ? pct(c / x.n) : '0%'}` }));
     return (
       <>
         <div class="tiles">
@@ -313,9 +318,7 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
         <Chart
           svg={barsSvg(
             // 橫條：高分在上，帶量表文字（如「5 非常同意」）、人數與百分比（稿 12a／12c）
-            x.distribution
-              .map((c, i) => ({ label: scoreText(scale, scale.min + i, st.session!.scaleLabels ?? null), value: c, note: `${S.stats.people(c)}・${x.n > 0 ? pct(c / x.n) : '0%'}` }))
-              .reverse(),
+            [...bars].reverse(),
             { title: q.col.label, max: Math.max(1, x.n), w },
           )}
         />

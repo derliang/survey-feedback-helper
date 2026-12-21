@@ -183,6 +183,7 @@ export const strings = {
     samples: (s: string) => `範例答案：${s}`,
     scale: '量表範圍',
     scaleOptions: { '1-5': '1～5 分', '0-10': '0～10 分' },
+    scaleRange: (min: number, max: number) => `${min}～${max} 分`,
     done: '完成對應，下一步',
     problemsTitle: '請先處理下列問題，再繼續',
     roles: {

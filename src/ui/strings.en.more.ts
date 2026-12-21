@@ -165,6 +165,7 @@ export const enMore: DeepPartial<Strings> = {
     samples: (s) => `Sample answers: ${s}`,
     scale: 'Scale range',
     scaleOptions: { '1-5': '1–5 points', '0-10': '0–10 points' },
+    scaleRange: (min, max) => `${min}–${max} points`,
     done: 'Matching done, next',
     problemsTitle: 'Fix these problems before continuing',
     roles: {

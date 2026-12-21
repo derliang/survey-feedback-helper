@@ -224,6 +224,17 @@ describe('整欄空白的欄位提示（Issue #94）', () => {
   });
 });
 
+describe('百分制互評（Issue #246）', () => {
+  it('85／90／78 平均 84.3，不會全部超出範圍', () => {
+    const csv = ['填寫者,被評者,分數', '甲,丁,85', '乙,丁,90', '丙,丁,78'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 被評者: 'targetName', 分數: 'score' }, 'feedback');
+    expect(s.scale).toEqual({ min: 0, max: 100 });
+    const f = runFeedback(s, defaultStatsOpts());
+    expect(f.problems).toEqual([]);
+    expect(f.targets[0]!.total).toBeCloseTo(84.33, 2);
+  });
+});
+
 describe('票選小問題（#150）', () => {
   it('匯出的抽籤紀錄不露出內部「|欄位序號」後綴', () => {
     const csv = ['時間戳記,填寫者,班長', '2026/10/01 10:00:00,甲,乙', '2026/10/01 10:01:00,丙,丁'].join('\n');
