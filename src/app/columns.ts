@@ -131,7 +131,7 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   return null;
 }
 
-/** 欄位智慧判斷：標題優先，再看內容；沒把握的標「請確認」。 */
+/** 欄位智慧判斷：標題優先，再看內容；沒把握的標「請確認」。標題只猜到開放意見、內容卻是分數時以內容為準（Issue #361）。 */
 export function analyzeColumns(table: Table): ColumnInfo[] {
   const sug = suggestRoles(table.headers);
   const cols = table.headers.map((header, index) => {
@@ -140,6 +140,15 @@ export function analyzeColumns(table: Table): ColumnInfo[] {
     let confirm = s?.confidence === 'low' && role !== null;
     let unsorted = false;
     let uncertain = false;
+    // 欄名像開放題（回饋、建議…）但內容是分數或量表標籤：先看內容，判成評分題（Issue #361）
+    if (role === 'comment') {
+      const g = guessByContent(columnValues(table, index));
+      if (g?.role === 'score') {
+        role = 'score';
+        confirm = true;
+        uncertain = g.uncertain === true;
+      }
+    }
     if (role === null) {
       // 同一欄的值只取一次（Issue #265）
       const values = columnValues(table, index);

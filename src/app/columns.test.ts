@@ -190,3 +190,21 @@ describe('短選項複選含全形逗號（Issue #360）', () => {
     expect(analyzeColumns(table)[1]?.role).toBe('choice');
   });
 });
+
+describe('欄名有「回饋／建議」但內容是分數（Issue #361）', () => {
+  const guess = (header: string, answers: string[]) => {
+    const table = tableFromCsv([`填寫者,${header}`, ...answers.map((a, i) => `甲${i},${a}`)].join('\n'));
+    return analyzeColumns(table).find((c) => c.header === header);
+  };
+  it('作業回饋及時、老師給的建議有幫助：答案全是 1～5 → 評分題（請確認）', () => {
+    const nums = Array.from({ length: 20 }, (_, i) => String((i % 5) + 1));
+    for (const h of ['4. 作業回饋及時', '老師給的建議有幫助']) expect(guess(h, nums)).toMatchObject({ role: 'score', confirm: true });
+  });
+  it('答案是文字量表標籤也判成評分題', () => {
+    const opts = ['非常同意', '同意', '普通'];
+    expect(guess('回饋及時', Array.from({ length: 12 }, (_, i) => opts[i % 3] as string))?.role).toBe('score');
+  });
+  it('答案是文字句子時仍照欄名當開放意見', () => {
+    expect(guess('給老師的建議', ['希望多一點討論', '很好', '作業少一點'])?.role).toBe('comment');
+  });
+});
