@@ -5,8 +5,21 @@ export type Cell = string | number | boolean | Date | null;
 /** 儲存格轉成去頭尾空白的文字；null 與 undefined 為空字串。 */
 export function cellText(c: Cell | undefined): string {
   if (c === null || c === undefined) return '';
-  if (c instanceof Date) return Number.isNaN(c.getTime()) ? '' : c.toISOString();
+  if (c instanceof Date) return dateText(c);
   return String(c).trim();
+}
+
+/**
+ * 日期儲存格的文字：試算表的日期是牆上時間（讀檔時存成 UTC 欄位），所以用 UTC 欄位取值，
+ * 輸出 yyyy/m/d（時分秒都是 0 時）或 yyyy/m/d HH:mm:ss（Issue #261）。無效日期回空字串。
+ */
+function dateText(d: Date): string {
+  if (Number.isNaN(d.getTime())) return '';
+  const day = `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+  const [h, m, sec] = [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()];
+  if (h === 0 && m === 0 && sec === 0) return day;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${day} ${p2(h)}:${p2(m)}:${p2(sec)}`;
 }
 
 export function isBlankCell(c: Cell | undefined): boolean {

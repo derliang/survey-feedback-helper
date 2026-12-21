@@ -69,6 +69,14 @@ describe('summarizeFeedback（報告回饋）', () => {
     expect(yi.items[0]?.mean).toBe(6);
     expect(yi.selfScores?.q0).toBe(10);
   });
+  it('自評留言另存 selfComment；數字留言也收（Issue #261）', () => {
+    const r = [rec(0, '乙', '乙', [10, 10, 10, 10, 10], '我覺得自己準備不足'), { ...rec(1, '甲', '乙', [6, 6, 6, 6, 6]), comment: 100 }];
+    const yi = summarizeFeedback(r, items).targets[0]!;
+    expect(yi.selfComment).toBe('我覺得自己準備不足');
+    expect(yi.comments).toEqual([{ recordId: 1, text: '100' }]);
+    const none = summarizeFeedback([rec(1, '甲', '乙', [6, 6, 6, 6, 6], '很好')], items).targets[0]!;
+    expect(none.selfComment).toBeNull();
+  });
   it('只有自評 → 沒有他評平均，總分與名次為 null，不進班均', () => {
     const s = summarizeFeedback([rec(0, '乙', '乙', [9, 9, 9, 9, 9])], items);
     expect(s.targets[0]).toMatchObject({ total: null, rank: null, raters: 0 });

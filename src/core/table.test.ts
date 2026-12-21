@@ -170,6 +170,10 @@ describe('text 工具', () => {
     expect(diceSimilarity('a', 'a')).toBe(1);
     expect(cellText(new Date('x'))).toBe('');
   });
+  it('日期儲存格顯示成牆上時間，不是 ISO（Issue #261）', () => {
+    expect(cellText(new Date(Date.UTC(2026, 2, 5)))).toBe('2026/3/5');
+    expect(cellText(new Date(Date.UTC(2026, 2, 5, 8, 5, 9)))).toBe('2026/3/5 08:05:09');
+  });
 });
 
 describe('欄名列偵測（#209）', () => {

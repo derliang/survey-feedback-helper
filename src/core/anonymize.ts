@@ -93,6 +93,8 @@ export interface FeedbackView {
   /** 教師版才有：他評筆數、自評與留言來源編號。 */
   raters?: number;
   selfScores?: TargetResult['selfScores'];
+  /** 教師版才有：自評留言（Issue #261）。 */
+  selfComment?: string | null;
   commentIds?: number[];
 }
 
@@ -123,6 +125,7 @@ export function buildView(
       comments: target.comments.map((c) => c.text),
       raters: target.raters,
       selfScores: target.selfScores,
+      selfComment: target.selfComment ?? null,
       commentIds: target.comments.map((c) => c.recordId),
     };
   }

@@ -107,6 +107,13 @@ describe('deidentifySummary 與三種版本', () => {
     expect(buildView(t, s, 'parent')).toMatchObject({ total: null, classMean: null, comments: [] });
     expect(buildView(t, s, 'teacher').selfScores).toEqual({ q0: 9, q1: 9 });
   });
+  it('自評留言只在教師版（Issue #261）', () => {
+    const s = summarizeFeedback([rec(0, '王小明', '王小明', [9, 9], '我準備不足'), rec(1, '李小華', '王小明', [8, 8], '很好')], items);
+    const t = s.targets[0]!;
+    expect(buildView(t, s, 'teacher').selfComment).toBe('我準備不足');
+    expect(buildView(t, s, 'student').selfComment).toBeUndefined();
+    expect(buildView(t, s, 'student').comments).toEqual(['很好']);
+  });
 });
 
 describe('同班同名靠座號分開時各有代號（Issue #255）', () => {

@@ -395,6 +395,7 @@ export const enMore: DeepPartial<Strings> = {
     },
     selfTitle: 'Self rating vs. classmates',
     selfNone: 'This student has no self rating.',
+    selfComment: 'Self-rating comment (teacher only): ',
     selfOver: 'Self higher',
     selfUnder: 'Self lower',
     selfAligned: 'Close',

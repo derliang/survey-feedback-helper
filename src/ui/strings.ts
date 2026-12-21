@@ -424,6 +424,7 @@ export const strings = {
     },
     selfTitle: '自評與同學評分比較',
     selfNone: '這位同學沒有自評。',
+    selfComment: '自評留言（只有老師看得到）：',
     selfOver: '自評較高',
     selfUnder: '自評較低',
     selfAligned: '接近',

@@ -1,4 +1,4 @@
-import { type Cell, isBlankCell, normalizeClass, normalizeSeat, parseNumber, round1 } from './text';
+import { type Cell, cellText, isBlankCell, normalizeClass, normalizeSeat, parseNumber, round1 } from './text';
 import { type PersonRef } from './roster';
 import { personKey } from './check';
 import { mean, trimExtremes } from './mean';
@@ -100,6 +100,8 @@ export interface TargetResult {
   /** 自評（填寫者＝被評者）的各項分數，供「自評對他評」使用，不計入他評平均。 */
   selfScores: Record<string, number | null> | null;
   comments: { recordId: number; text: string }[];
+  /** 自評的留言（只給老師看；沒有自評或沒寫留言時為 null，Issue #261）。 */
+  selfComment: string | null;
   /** 平均列：各題平均到小數一位（個人回饋單最後一列）。 */
   averageRow: (number | null)[];
   rank: number | null;
@@ -143,14 +145,14 @@ export function summarizeFeedback(
   const weights = effectiveWeights(items);
   const trim = Math.max(0, Math.floor(opts.trim ?? 0));
   const problems: ScoreProblem[] = [];
-  type Acc = { person: PersonRef; vals: number[][]; raters: Set<string>; raterCount: number; self: Record<string, number | null> | null; comments: { recordId: number; text: string }[] };
+  type Acc = { person: PersonRef; vals: number[][]; raters: Set<string>; raterCount: number; self: Record<string, number | null> | null; selfComment: string | null; comments: { recordId: number; text: string }[] };
   const byTarget = new Map<string, Acc>();
   const keyOf = opts.keyOf ?? personKey;
 
   for (const r of records) {
     const key = keyOf(r.target);
     if (key === null) continue;
-    const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raters: new Set(), raterCount: 0, self: null, comments: [] };
+    const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raters: new Set(), raterCount: 0, self: null, selfComment: null, comments: [] };
     byTarget.set(key, acc);
     const isSelf = isSamePerson(r.rater, r.target, keyOf);
     const parsed = items.map((it) => {
@@ -167,15 +169,17 @@ export function summarizeFeedback(
       }
       return it.reversed ? scale.min + scale.max - n : n;
     });
+    // 留言用 cellText：數字留言（如 100）也收（Issue #261）
+    const text = cellText(r.comment);
     if (isSelf) {
       acc.self = Object.fromEntries(items.map((it, i) => [it.id, parsed[i] ?? null]));
+      if (text !== '') acc.selfComment = text;
       continue;
     }
     acc.raterCount++;
     parsed.forEach((v, i) => {
       if (v !== null) acc.vals[i]?.push(v);
     });
-    const text = typeof r.comment === 'string' ? r.comment.trim() : '';
     if (text !== '') acc.comments.push({ recordId: r.id, text });
   }
 
@@ -204,6 +208,7 @@ export function summarizeFeedback(
       items: itemStats,
       total: wsum > 0 ? total / wsum : null,
       selfScores: a.self,
+      selfComment: a.selfComment,
       comments: a.comments,
       averageRow: itemStats.map((s) => (s.mean === null ? null : round1(s.mean))),
       rank: null,

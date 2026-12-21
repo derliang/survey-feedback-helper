@@ -283,6 +283,12 @@ function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: s
             </table>
           </div>
         )}
+        {t.selfComment && (
+          <p data-testid="self-comment">
+            <strong>{S.stats.selfComment}</strong>
+            {t.selfComment}
+          </p>
+        )}
         <p class="hint">{S.stats.gapNote}</p>
       </section>
     </>
