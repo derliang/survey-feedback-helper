@@ -672,11 +672,12 @@ export function acceptRecognition(): void {
   const roster = saved.rosterId
     ? getState().data.rosters.find((r) => r.id === saved.rosterId)
     : undefined;
+  // 快速範本不是老師存過的問卷（#282）：只帶入對應、量表與題型；名稱保留檔名、不算「比上次多幾筆」，每份各用自己的編號
+  const isTpl = saved.id.startsWith(TEMPLATE_ID_PREFIX);
   setSession({
     recognition: null,
-    // 快速範本不是老師存過的問卷：每份新問卷各用自己的編號，不互相覆蓋
-    surveyId: saved.id.startsWith(TEMPLATE_ID_PREFIX) ? newId() : saved.id,
-    name: saved.name,
+    surveyId: isTpl ? newId() : saved.id,
+    name: isTpl ? s.name : saved.name,
     kind: saved.kind,
     kindConfirmed: true,
     kindReason: extra().store.kindReasonSaved,
@@ -686,7 +687,7 @@ export function acceptRecognition(): void {
     scaleLabels: saved.scaleLabels ?? null,
     themes: saved.themes ?? [],
     mappingConfirmed: true,
-    previousRows: saved.rowCount,
+    previousRows: isTpl ? null : saved.rowCount,
     rosterRows: roster
       ? roster.students.map((st) => ({
           class: st.class,

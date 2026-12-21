@@ -5,6 +5,10 @@ import { personalInputs } from './output';
 import { emptyReview } from './review';
 import { studentKey } from './student-key';
 import { testSession } from './test-support';
+import { tableFromCsv } from '../core';
+import { QUICK_TEMPLATES, templateHeaders } from './quick-templates';
+import { acceptRecognition, getState, openSurveyTable, restart, set } from './store';
+import { emptyFolderData } from '../storage/folder-data';
 
 const session = testSession;
 
@@ -21,5 +25,22 @@ describe('輸出的個別學生版本鍵與編輯器一致（#268）', () => {
     const summary = runFeedback(s, defaultStatsOpts());
     const list = personalInputs(s, summary, emptyReview('s1'), 'teacher', []);
     expect(list.map((p) => p.overrideKey).sort()).toEqual(rosterRows.map(studentKey).sort());
+  });
+});
+
+describe('快速範本建的表單第一次開啟（#282）', () => {
+  it('不顯示「比上次多 N 筆」，名稱保留檔名', () => {
+    restart();
+    set({ data: emptyFolderData(), folder: { state: 'none' } });
+    const t = QUICK_TEMPLATES[0]!;
+    const headers = templateHeaders(t);
+    const rows = Array.from({ length: 5 }, (_, i) => headers.map((h, j) => (j === 0 ? `2026/12/0${i + 1} 10:00:00` : /座號/.test(h) ? String(i + 1) : '3')).join(','));
+    openSurveyTable(tableFromCsv([headers.join(','), ...rows].join('\n')), '某問卷');
+    expect(getState().session?.recognition?.survey.id).toMatch(/^tpl-/);
+    acceptRecognition();
+    const s = getState().session!;
+    expect(s.previousRows).toBeNull();
+    expect(s.name).toBe('某問卷');
+    expect(s.surveyId.startsWith('tpl-')).toBe(false);
   });
 });
