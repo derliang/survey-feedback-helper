@@ -1,6 +1,7 @@
 import { strings } from '../strings';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { focusTarget, isTopLayer, popLayer, pushLayer } from './sheet-stack';
 
 type IconName = 'restart' | 'gear' | 'check' | 'pencil' | 'back' | 'upload' | 'folder' | 'info' | 'warn' | 'alert' | 'lock' | 'list' | 'chevron' | 'layout';
 
@@ -80,15 +81,24 @@ export function TopBanner(props: { id: string; children: ComponentChildren; acti
   );
 }
 
-/** 彈出面板：手機由下往上、平板靠右、桌機置中；點遮罩關閉。 */
+/** 彈出面板：手機由下往上、平板靠右、桌機置中；點遮罩關閉。疊兩層時只有最上層回應 Esc 與 Tab（#317）。 */
 export function Sheet(props: { title: string; onClose: () => void; children: ComponentChildren; footer?: ComponentChildren; label?: string; wide?: boolean; confirm?: boolean; login?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // 父層傳入的 onClose 可能隨狀態改變：Esc 與 ✕ 都要呼叫最新的那一個
+  const onClose = useRef(props.onClose);
+  onClose.current = props.onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    const me = pushLayer();
+    const node = ref.current;
+    node?.focus();
     // 鍵盤：Esc 關閉；Tab 只在面板內循環（不跑到後面的頁面）
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return props.onClose();
+      if (!isTopLayer(me)) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        return onClose.current();
+      }
       if (e.key !== 'Tab' || !ref.current) return;
       const items = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')];
       if (items.length === 0) return e.preventDefault();
@@ -106,16 +116,30 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
+      popLayer(me);
+      // 等這一輪畫面更新完成再還原焦點：開啟前的元素可能隨之被移除（例如學生已移到別班、「移到…」鈕不見了），
+      // 那就改回下一層面板或主要內容，不讓焦點掉到 <body>
+      setTimeout(() => {
+        // 焦點已經被放到別處（例如接著開了另一個面板）就不搶回來；只在焦點遺失時還原
+        const at = document.activeElement;
+        if (at && at !== document.body && !(node && node.contains(at))) return;
+        const to = focusTarget(prev, () => {
+          const dialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].filter((d) => d !== node);
+          const el = dialogs[dialogs.length - 1] ?? document.getElementById('main');
+          if (el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+          return el;
+        });
+        to?.focus?.();
+      }, 0);
     };
   }, []);
   return (
-    <div class="scrim" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
+    <div class="scrim" onClick={(e) => e.target === e.currentTarget && onClose.current()}>
       <div class={props.wide ? 'sheet sheet-wide' : props.login ? 'sheet sheet-login' : props.confirm ? 'sheet sheet-confirm' : 'sheet'} role="dialog" aria-modal="true" aria-label={props.label ?? props.title} tabIndex={-1} ref={ref}>
         <div class="sheet-handle" aria-hidden="true" />
         <div class="sheet-head">
           <h2 class="sheet-title">{props.title}</h2>
-          <button class="icbtn sheet-x" type="button" aria-label={strings.close} onClick={props.onClose}>
+          <button class="icbtn sheet-x" type="button" aria-label={strings.close} onClick={() => onClose.current()}>
             <span aria-hidden="true">✕</span>
           </button>
         </div>

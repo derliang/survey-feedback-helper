@@ -134,3 +134,34 @@ describe('#316 檔案拖到拖放框以外的地方，不會讓瀏覽器把整�
     expect(extraEn.dropHomeOnly).toMatch(/Home/);
   });
 });
+
+describe('#317 彈出面板疊兩層：Esc 只關上層、焦點不掉到 body、背景不捲動', () => {
+  it('只有最上層面板處理鍵盤', async () => {
+    const { pushLayer, popLayer, isTopLayer, layerCount } = await import('./parts/sheet-stack');
+    const n0 = layerCount();
+    const a = pushLayer();
+    const b = pushLayer();
+    expect(isTopLayer(a)).toBe(false);
+    expect(isTopLayer(b)).toBe(true);
+    popLayer(b);
+    expect(isTopLayer(a)).toBe(true);
+    popLayer(a);
+    expect(layerCount()).toBe(n0);
+  });
+  it('開啟前的元素已被移除時，焦點改到備援元素', async () => {
+    const { focusTarget } = await import('./parts/sheet-stack');
+    const gone = { isConnected: false, id: 'gone' };
+    const here = { isConnected: true, id: 'here' };
+    const fb = { isConnected: true, id: 'main' };
+    expect(focusTarget(here, () => fb)).toBe(here);
+    expect(focusTarget(gone, () => fb)).toBe(fb);
+    expect(focusTarget(null, () => fb)).toBe(fb);
+  });
+  it('Esc 與 ✕ 呼叫最新的 onClose；CSS 鎖背景捲動', () => {
+    const s = src(join(UI, 'parts/parts.tsx'));
+    expect(s).toMatch(/onClose\.current = props\.onClose/);
+    expect(s).not.toMatch(/onClick=\{props\.onClose\}/);
+    expect(CSS).toMatch(/body:has\(\.scrim\)\s*\{\s*overflow: hidden;/);
+    expect(CSS).toMatch(/overscroll-behavior: contain/);
+  });
+});
