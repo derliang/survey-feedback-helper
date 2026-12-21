@@ -67,14 +67,21 @@ export function colName(i: number): string {
   return s;
 }
 
-/** 工作表名稱：最多 31 字、不可含 []:*?/\、不可重複（同名加序號）。 */
+/** 截到最多 n 個 UTF-16 單位，不切斷代理對（表情符號等，#303）。 */
+const cut = (s: string, n: number): string => {
+  const t = s.slice(0, n);
+  return /[\uD800-\uDBFF]$/.test(t) ? t.slice(0, -1) : t;
+};
+
+/** 工作表名稱：最多 31 字、不可含 []:*?/\、不可以單引號開頭或結尾、不可為保留字 History、不可重複（同名加序號）。 */
 export function safeSheetName(name: string, used: Set<string>): string {
-  const base = (name.replace(/[[\]:*?/\\]/g, '_').trim() || '工作表').slice(0, 31);
+  let base = cut(name.replace(/[[\]:*?/\\]/g, '_').replace(/^[\s']+|[\s']+$/g, '') || '工作表', 31).replace(/'+$/, '');
+  if (base.toLowerCase() === 'history') base = `${base}_`;
   let out = base,
     n = 2;
   while (used.has(out.toLowerCase())) {
     const suffix = ` (${n++})`;
-    out = base.slice(0, 31 - suffix.length) + suffix;
+    out = cut(base, 31 - suffix.length) + suffix;
   }
   used.add(out.toLowerCase());
   return out;

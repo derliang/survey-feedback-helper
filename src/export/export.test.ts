@@ -127,6 +127,21 @@ describe('xlsx 輸出', () => {
     expect(safeSheetName('同名', used)).toBe('同名 (2)');
     expect(safeSheetName('x'.repeat(40), new Set())).toHaveLength(31);
   });
+  it('工作表名稱：不切斷表情符號、去掉頭尾單引號、避開保留字 History（#303）', () => {
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const emoji = safeSheetName('😀'.repeat(20), new Set());
+    expect(emoji).not.toMatch(lone);
+    expect(emoji.length).toBeLessThanOrEqual(31);
+    const used = new Set<string>();
+    safeSheetName('😀'.repeat(20), used);
+    const second = safeSheetName('😀'.repeat(20), used);
+    expect(second).not.toMatch(lone);
+    expect(second.endsWith(' (2)')).toBe(true);
+    expect(safeSheetName("'引號'", new Set())).toBe('引號');
+    expect(safeSheetName("''", new Set())).toBe('工作表');
+    expect(safeSheetName('History', new Set()).toLowerCase()).not.toBe('history');
+    expect(safeSheetName('history', new Set()).toLowerCase()).not.toBe('history');
+  });
 });
 
 describe('批次檔名', () => {
