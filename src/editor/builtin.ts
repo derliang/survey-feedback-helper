@@ -1,5 +1,6 @@
 // 內建範本：個人回饋單、班級總表。資料區塊用槽（slot）名稱，由應用層對到實際的統計結果。
 import { A4_LANDSCAPE, A4_PORTRAIT } from '../export/model';
+import { SELF_COMMENT_TITLE } from '../export/templates';
 import type { EBlock, EditorTemplate } from './types';
 
 const NAVY = '#1f4e79';
@@ -17,6 +18,8 @@ export const SLOTS = {
 /** 有各題資料時才顯示（家長版沒有各題，#293）。 */
 const HAS_ITEMS = { kind: 'var', name: '有各題', op: 'nonEmpty' } as const;
 const NO_ITEMS = { kind: 'var', name: '有各題', op: 'empty' } as const;
+/** 有自評留言時才顯示（只在教師版有值，Issue #261）。 */
+const SELF_NOTE = { kind: 'var', name: '自評留言', op: 'nonEmpty' } as const;
 
 const h = (id: string, text: string, size: number, extra: Partial<EBlock> = {}): EBlock => ({ id, kind: 'heading', text, size, color: NAVY, ...extra }) as EBlock;
 
@@ -41,6 +44,9 @@ export function builtinTemplates(): EditorTemplate[] {
       { id: 'p-praise', kind: 'bullets', slot: SLOTS.praise, items: [], size: 11, after: 10, label: '優點留言', when: { kind: 'var', name: '有優點', op: 'nonEmpty' } },
       h('p-h3', '同學的建議', 14, { before: 6, after: 6, when: { kind: 'var', name: '有建議', op: 'nonEmpty' } }),
       { id: 'p-advice', kind: 'bullets', slot: SLOTS.advice, items: [], size: 11, after: 10, label: '建議留言', when: { kind: 'var', name: '有建議', op: 'nonEmpty' } },
+      // 自評留言（只給老師看）：{自評留言} 只在教師版有值（Issue #261）
+      h('p-h5', SELF_COMMENT_TITLE, 14, { before: 6, after: 6, when: SELF_NOTE }),
+      { id: 'p-self', kind: 'text', text: '{自評留言}', size: 11, color: '#222222', after: 10, label: '自評留言', when: SELF_NOTE },
       h('p-h4', '老師的話', 14, { before: 6, after: 6, when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } }),
       { id: 'p-teacher', kind: 'text', text: '{老師評語}', size: 11, color: '#222222', after: 0, label: '老師評語', when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } },
     ],
@@ -69,6 +75,7 @@ export function builtinTemplates(): EditorTemplate[] {
       { id: 'a-chart', kind: 'data', slot: SLOTS.chart, dataKind: 'chart', chartType: 'compare', compareLine: true, after: 12, label: '對照圖' },
       { id: 'a-compare', kind: 'compare', after: 12, label: '自評對照表' },
       { id: 'a-praise', kind: 'callout', tone: 'praise', title: '同學的留言', text: '', slot: SLOTS.praise, after: 8, label: '稱讚提示', when: { kind: 'var', name: '有優點', op: 'nonEmpty' } },
+      { id: 'a-self', kind: 'callout', tone: 'hint', title: SELF_COMMENT_TITLE, text: '{自評留言}', after: 8, label: '自評留言', when: SELF_NOTE },
       { id: 'a-teacher', kind: 'callout', tone: 'hint', title: '老師的話', text: '{老師評語}', after: 0, label: '老師的話', when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } },
     ],
   };

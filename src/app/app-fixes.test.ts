@@ -162,3 +162,13 @@ describe('跨班選修的名單帶班級（#274）', () => {
     expect((listSheets(s)[0]!.rows[0]![0] as { v: string }).v).toBe('座號');
   });
 });
+
+describe('自評留言只進教師版（Issue #261）', () => {
+  it('教師版個人回饋單輸入帶自評留言，學生版與家長版不帶', () => {
+    const csv = ['填寫者,被評者,內容,意見', '林雅婷,林雅婷,5,我覺得自己準備不足', '王大明,林雅婷,4,很好'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 被評者: 'targetName', 內容: 'score', 意見: 'comment' }, 'feedback');
+    const summary = runFeedback(s, defaultStatsOpts());
+    expect(personalInputs(s, summary, emptyReview('s1'), 'teacher', [])[0]?.input.selfComment).toBe('我覺得自己準備不足');
+    for (const a of ['student', 'parent'] as const) expect(personalInputs(s, summary, emptyReview('s1'), a, [])[0]?.input.selfComment).toBeUndefined();
+  });
+});

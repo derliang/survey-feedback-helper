@@ -137,3 +137,22 @@ describe('進階範本接線', () => {
     expect(d.blocks.some((b) => b.type === 'table' && 'header' in b && b.header[0] === '項目')).toBe(false);
   });
 });
+
+describe('教師版的自評留言（Issue #261）', () => {
+  const adv = builtinTemplates()[2] as EditorTemplate;
+  it('教師版個人回饋單（一般與進階範本）列出自評留言；學生版、家長版不列', () => {
+    for (const t of [personal, adv]) {
+      const teacher = JSON.stringify(personalDocFromTemplate(t, input({ selfComment: '我覺得自己準備不足' }), { version: 'teacher' }).blocks);
+      expect(teacher).toContain('我覺得自己準備不足');
+      expect(teacher).toContain('自評留言');
+      for (const version of ['student', 'parent'] as const) {
+        const other = JSON.stringify(personalDocFromTemplate(t, input({ selfComment: '我覺得自己準備不足' }), { version }).blocks);
+        expect(other).not.toContain('我覺得自己準備不足');
+        expect(other).not.toContain('自評留言');
+      }
+    }
+  });
+  it('沒有自評留言時不出現標題', () => {
+    expect(texts(personalDocFromTemplate(personal, input(), { version: 'teacher' })).join('|')).not.toContain('自評留言');
+  });
+});

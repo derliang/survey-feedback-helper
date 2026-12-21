@@ -172,6 +172,8 @@ export function personalInputs(
       praiseTitle: '同學的留言',
       advice: [],
       teacherComment: review.teacher[t.key] ? fillName(review.teacher[t.key]!, nameText(t.person)) : undefined,
+      // 自評留言只放教師版（Issue #261）
+      ...(audience === 'teacher' && t.selfComment ? { selfComment: t.selfComment } : {}),
       stats: { rank: t.rank, count: t.raters, median: classMedian, sd: classSd },
       // 家長版精簡：不含各題（core/anonymize 的定義），自評對照也不帶（#293）
       selfCompare: (audience === 'parent' ? [] : (gaps.get(t.key)?.items ?? []))
