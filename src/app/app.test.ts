@@ -49,6 +49,25 @@ describe('開檔', () => {
     const big5 = new Uint8Array([0xa4, 0xa4, 0xa4, 0xe5]); // 中文（Big5）
     expect(decodeCsv(big5)).toBe('中文');
   });
+  it('Excel「Unicode 文字」是 UTF-16 加 BOM、Tab 分隔，要能正確讀出（Issue #252）', async () => {
+    const text = '姓名\t分數\r\n王小明\t8\r\n';
+    const le = new Uint8Array(2 + text.length * 2);
+    le.set([0xff, 0xfe]);
+    for (let i = 0; i < text.length; i++) {
+      le[2 + i * 2] = text.charCodeAt(i) & 0xff;
+      le[3 + i * 2] = text.charCodeAt(i) >> 8;
+    }
+    expect(decodeCsv(le)).toBe(text);
+    const be = new Uint8Array(le.length);
+    for (let i = 0; i < le.length; i += 2) {
+      be[i] = le[i + 1] as number;
+      be[i + 1] = le[i] as number;
+    }
+    expect(decodeCsv(be)).toBe(text);
+    const t = await tableFromFile(file('回覆.txt', le));
+    expect(t.headers).toEqual(['姓名', '分數']);
+    expect(t.rows).toEqual([['王小明', '8']]);
+  });
 });
 
 describe('欄位對應', () => {
