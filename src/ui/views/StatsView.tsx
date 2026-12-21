@@ -656,6 +656,8 @@ function FeedbackSettings({ summary }: { summary: FeedbackSummary }) {
 /* ───────── 審稿卡、頁頂提醒、進階設定 ───────── */
 
 interface TeacherProps {
+  /** 被評學生的鍵：換學生時重設評語區的內部狀態（待確認區、搜尋字、已存提示，#330）。 */
+  key: string;
   value: string;
   onChange: (v: string) => void;
   name: string;
@@ -692,7 +694,7 @@ function ReviewCard(props: { items: { key: string; text: string }[]; total: numb
         <div class="review-teacher">
           <h4>{R.teacherTitle}</h4>
           <p class="hint">{R.teacherHelp}</p>
-          <TeacherComment value={props.teacher.value} onChange={props.teacher.onChange} studentName={props.teacher.name} allNames={props.teacher.allNames} />
+          <TeacherComment key={props.teacher.key} value={props.teacher.value} onChange={props.teacher.onChange} studentName={props.teacher.name} allNames={props.teacher.allNames} />
         </div>
       )}
       {!st.reviewUnsaved && st.folder.state === 'ready' && <p class="hint">{R.savedFolder}</p>}
@@ -851,6 +853,7 @@ export function StatsView() {
               teacher={
                 selT
                   ? {
+                      key: selT.key,
                       value: st.review?.teacher[selT.key] ?? '',
                       onChange: (v) => updateReview((r) => setTeacher(r, selT.key, v)),
                       name: personName(selT),

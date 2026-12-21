@@ -419,3 +419,11 @@ describe('#329 單選群組支援方向鍵且只停一次 Tab；名單頁不用 
     expect(src(join(UI, 'parts/Chrome.tsx'))).toMatch(/onClick=\{requestRestart\} aria-label=\{extra\(\)\.chrome\.restart\}/);
   });
 });
+
+describe('#330 切換被評學生時，老師評語區的常用評語狀態不沿用上一位', () => {
+  it('TeacherComment 以學生的鍵當 key，換人就重建', () => {
+    const s = src(join(UI, 'views/StatsView.tsx'));
+    expect(s).toMatch(/<TeacherComment key=\{props\.teacher\.key\}/);
+    expect(s).toMatch(/key: selT\.key,/);
+  });
+});
