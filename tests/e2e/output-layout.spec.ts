@@ -37,10 +37,12 @@ test('輸出頁：三段標題、版面不橫向溢出、下載面板在第一�
     const dlBox = (await dl.boundingBox())!;
     expect(dlBox.x).toBeGreaterThan(mainBox!.x + mainBox!.width - 1);
     await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(150);
-    const after = (await dl.boundingBox())!;
-    expect(after.y).toBeGreaterThanOrEqual(0);
-    expect(after.y + 100).toBeLessThan(page.viewportSize()!.height);
+    // 等捲動與黏住的位置穩定後再量（不用寫死的等待，#351）
+    const h = page.viewportSize()!.height;
+    await expect.poll(async () => {
+      const b = await dl.boundingBox();
+      return b != null && b.y >= 0 && b.y + 100 < h;
+    }).toBe(true);
   }
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/output-${info.project.name}.png`, fullPage: true });
 });

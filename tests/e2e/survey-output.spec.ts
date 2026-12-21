@@ -65,7 +65,7 @@ test('複選題：統計顯示各選項人數與比例', async ({ page }) => {
   await noOverflow(page);
 });
 
-test('複選題：Excel、Word、PDF 輸出，解開後有選項、人數與比例', async ({ page }) => {
+test('複選題：Excel、Word、PDF 輸出，解開後有選項、人數與比例', { tag: '@smoke' }, async ({ page }) => {
   test.setTimeout(120_000);
   await openClub(page);
   await step(page, '輸出').click();
@@ -93,7 +93,7 @@ const VOTE_ROWS: string[][] = [
   ['2026-10-04 12:04:00', '丙小美', '乙小華'],
 ];
 
-test('票選幹部：匯入→類型→統計票數→Excel、Word、PDF', async ({ page }) => {
+test('票選幹部：匯入→類型→統計票數→Excel、Word、PDF', { tag: '@smoke' }, async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('./');
   await page.getByTestId('file-input').setInputFiles(xlsx('選幹部 (回覆).xlsx', VOTE_HEAD, VOTE_ROWS));
