@@ -296,3 +296,21 @@ describe('PDF 缺字的留言（#214）', () => {
     expect(strFromU8(r.bytes.subarray(0, 5))).toBe('%PDF-');
   });
 });
+
+describe('Word 細節（#292）', () => {
+  it('文字、項目、提示卡與表格內的換行輸出成 <w:br/>，不變成空白', async () => {
+    const doc = {
+      blocks: [
+        { type: 'text' as const, text: '老師第一段\n老師第二段', size: 11 },
+        { type: 'bullets' as const, items: ['第一行\r\n第二行'], size: 11 },
+        { type: 'callout' as const, tone: 'praise' as const, title: '留言', text: '甲\n乙\n丙' },
+      ],
+      footerText: 'x',
+      lineH: 18,
+    };
+    const xml = strFromU8(unzipSync(await renderDocx(doc))['word/document.xml']!);
+    expect(xml.match(/<w:br\/>/g)?.length).toBe(4);
+    expect(xml).not.toMatch(/<w:t[^>]*>[^<]*\n/);
+    expect(xml).toContain('老師第二段');
+  });
+});

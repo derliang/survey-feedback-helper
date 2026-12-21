@@ -39,6 +39,13 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
   const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder, insideHorizontal: noBorder, insideVertical: noBorder };
   const cellNoBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
   const emptyPara = (pt = 2) => new Paragraph({ ...base, spacing: { line: tw(pt), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: '', font, size: 2 })] });
+  type RunProps = Omit<NonNullable<ConstructorParameters<typeof TextRun>[0]> & object, 'text' | 'break'>;
+  /** 文字裡的換行要變成 Word 的換行（<w:br/>）；TextRun 直接塞 \n 會被 Word 當成空白（#292）。 */
+  const runs = (text: string, props: RunProps) =>
+    text
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((t, i) => new TextRun({ ...props, text: t, ...(i > 0 ? { break: 1 } : {}) }));
   /** 表格儲存格的最後一個元素必須是段落。 */
   const ensureEnd = (nodes: Node[]) => {
     if (nodes.length === 0 || nodes[nodes.length - 1] instanceof Table) nodes.push(emptyPara());
@@ -92,7 +99,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
           keepNext: b.type === 'heading', // 標題與下一段同頁，與 PDF 一致
           spacing: { line: tw(lh), lineRule: LineRuleType.EXACT, before: 0, after: tw(b.after ?? 0) },
           ...(b.bg ? { shading: { type: ShadingType.CLEAR, fill: col(b.bg), color: 'auto' }, indent: { left: tw(GEO.textPad), right: tw(GEO.textPad) } } : {}),
-          children: [new TextRun({ text: b.text, font, size: b.size * 2, bold: b.type === 'heading', color: col(b.color ?? '#222222') })],
+          children: runs(b.text, { font, size: b.size * 2, bold: b.type === 'heading', color: col(b.color ?? '#222222') }),
         }),
       );
     } else if (b.type === 'bullets') {
@@ -102,7 +109,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
             ...base,
             numbering: { reference: 'dot', level: 0 },
             spacing: { line: tw(lineH), lineRule: LineRuleType.EXACT, before: 0, after: tw(i === b.items.length - 1 ? (b.after ?? 0) : 3) },
-            children: [new TextRun({ text: item, font, size: b.size * 2, color: '222222' })],
+            children: runs(item, { font, size: b.size * 2, color: '222222' }),
           }),
         ),
       );
@@ -119,7 +126,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
               ...base,
               alignment: aligns[b.align?.[i] ?? (i === 0 ? 'left' : 'center')],
               spacing: { line: tw(b.rowH - 2), lineRule: LineRuleType.EXACT, before: 0, after: 0 },
-              children: [new TextRun({ text: txt, font, size: b.size * 2, bold: bld, color: col(c) })],
+              children: runs(txt, { font, size: b.size * 2, bold: bld, color: col(c) }),
             }),
           ],
         });
@@ -168,10 +175,10 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
       const size = b.size ?? 22;
       const c = col(b.color ?? '#ffffff');
       const paras: Node[] = [
-        new Paragraph({ ...base, spacing: { line: tw(Math.round(size * 1.5)), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.title, font, size: size * 2, bold: true, color: c })] }),
+        new Paragraph({ ...base, spacing: { line: tw(Math.round(size * 1.5)), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(b.title, { font, size: size * 2, bold: true, color: c }) }),
       ];
       if (b.subtitle)
-        paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.heroSubLh), lineRule: LineRuleType.EXACT, before: tw(4), after: 0 }, children: [new TextRun({ text: b.subtitle, font, size: GEO.heroSubSize * 2, color: c })] }));
+        paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.heroSubLh), lineRule: LineRuleType.EXACT, before: tw(4), after: 0 }, children: runs(b.subtitle, { font, size: GEO.heroSubSize * 2, color: c }) }));
       out.push(boxTable(w, b.fill ?? HERO_FILL, undefined, paras, GEO.heroPad));
       sp(b.after ?? 0);
     } else if (b.type === 'stats') {
@@ -208,8 +215,8 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
     } else if (b.type === 'callout') {
       const t = TONES[b.tone];
       const paras: Node[] = [];
-      if (b.title) paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.calloutTitleLh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.title, font, size: GEO.calloutSize * 2, bold: true, color: col(t.ink) })] }));
-      paras.push(new Paragraph({ ...base, spacing: { line: tw(lineH), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.text, font, size: GEO.calloutSize * 2, color: '222222' })] }));
+      if (b.title) paras.push(new Paragraph({ ...base, spacing: { line: tw(GEO.calloutTitleLh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(b.title, { font, size: GEO.calloutSize * 2, bold: true, color: col(t.ink) }) }));
+      paras.push(new Paragraph({ ...base, spacing: { line: tw(lineH), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(b.text, { font, size: GEO.calloutSize * 2, color: '222222' }) }));
       out.push(boxTable(w, t.fill, t.bar, paras, GEO.calloutPad));
       sp(b.after ?? 0);
     } else {
