@@ -1,4 +1,4 @@
-import { type Cell, cellText, isDayFirstColumn, normalizeName, parseTimestamp } from './text';
+import { type Cell, cellText, isBlankCell, isDayFirstColumn, normalizeName, parseTimestamp } from './text';
 import { type PersonRef } from './roster';
 import { personKey } from './check';
 import { seededShuffle } from './random';
@@ -46,7 +46,8 @@ function hasPick(v: string | null | undefined): boolean {
  * 防弊偵測（純函式）：輸出「可疑項目 → 涉及的票」。
  * - multi：同一人多張票
  * - self：自己投自己（姓名比對，容忍空白與全半形）
- * - time：時間戳記缺失／無法解析、在投票期間之外、短時間大量湧入
+ * - time：時間戳記缺失（別的票有時間、這張卻空白，#150）或無法解析、在投票期間之外、短時間大量湧入。
+ *   整批票都沒有時間（沒有時間欄、紙本轉檔、自製試算表）不算異常，否則每張都會被擋（Issue #247）。
  * - blank：整張票沒有任何有效選擇
  */
 export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions = {}): VoteIssue[] {
@@ -71,7 +72,9 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
 
   const stamped: { id: string | number; t: number }[] = [];
   const dayFirst = isDayFirstColumn(ballots.map((b) => b.timestamp));
+  const anyStamped = ballots.some((b) => !isBlankCell(b.timestamp));
   for (const b of ballots) {
+    if (!anyStamped) break;
     const t = parseTimestamp(b.timestamp, dayFirst);
     if (t === null) {
       issues.push({ kind: 'time', ballotIds: [b.id], detail: 'unparsable' });

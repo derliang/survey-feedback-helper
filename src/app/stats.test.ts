@@ -198,6 +198,14 @@ describe('票選小問題（#150）', () => {
     expect(draw).toContain('抽籤編號「draw-abc」');
     expect(draw).not.toContain('|');
   });
+  it('整份沒有時間欄：不列時間異常、防弊頁不擋（Issue #247）', () => {
+    const csv = ['填寫者,班長', '甲,乙', '乙,甲', '丙,甲'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
+    const o = { ...defaultStatsOpts(), voteRules: { ...DEFAULT_VOTE_RULES, time: 'exclude' as const } };
+    const v = runVote(s, o);
+    expect(voteGuardPending(v, o)).toEqual([]);
+    expect(v.positions[0]!.tally.validBallots).toBe(3);
+  });
   it('時間戳記空白的票列入時間異常', () => {
     const csv = ['時間戳記,填寫者,班長', ',甲,乙', '2026/10/01 10:01:00,丙,丁'].join('\n');
     const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');

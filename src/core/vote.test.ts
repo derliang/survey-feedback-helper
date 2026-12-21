@@ -37,6 +37,14 @@ describe('detectVoteIssues', () => {
     expect(time.find((i) => i.detail === 'outsideWindow')?.ballotIds).toEqual([2]);
     expect(time.find((i) => i.detail === 'burst')?.ballotIds.sort()).toEqual([10, 11, 12, 13]);
   });
+  it('整批票都沒有時間（沒有時間欄）不算時間異常；只有部分空白才算（Issue #247、#150）', () => {
+    const some = [ballot(0, '甲', { 班長: '乙' }, null), ballot(1, '乙', { 班長: '甲' })];
+    expect(countVoteIssues(detectVoteIssues(some)).time).toBe(1);
+    const bs = [ballot(0, '甲', { 班長: '乙' }, null), ballot(1, '乙', { 班長: '甲' }, null), ballot(2, '丙', { 班長: '甲' }, '')];
+    expect(countVoteIssues(detectVoteIssues(bs)).time).toBe(0);
+    const inc = decideInclusion(bs, detectVoteIssues(bs), { ...DEFAULT_VOTE_RULES, time: 'exclude' });
+    expect(inc.decisions.every((d) => d.included)).toBe(true);
+  });
   it('空白票：全部職位都沒投', () => {
     const issues = detectVoteIssues([ballot(0, '甲', { 班長: '', 副班長: null }), ballot(1, '乙', {})]);
     expect(issues.filter((i) => i.kind === 'blank').map((i) => i.ballotIds[0])).toEqual([0, 1]);
