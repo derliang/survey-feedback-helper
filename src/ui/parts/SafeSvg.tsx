@@ -5,6 +5,7 @@ interface Props {
   class?: string;
   role?: 'img';
   'aria-label'?: string;
+  onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 /**

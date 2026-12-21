@@ -5,6 +5,8 @@ import { currentLang } from './locale';
 
 export const extraZh = {
   skip: '跳到主要內容',
+  dropHomeOnly: '要開啟問卷檔，請回首頁再把檔案拖進來。',
+  nowShowing: (name: string) => `已切換到：${name}`,
   chrome: { steps: '步驟', templateAria: '範本與版面', templateLabel: '範本', brand: '問卷回饋小幫手', stepNames: ['開啟問卷', '準備資料', '統計', '輸出'], courseStep: '名額與分配', restart: '重新開始' },
   update: { title: '有新版本', body: '更新會重新載入頁面，目前載入的問卷資料與還沒保存的內容會清掉。', exportFirst: '先輸出，再更新', later: '稍後再說', now: '現在更新（資料會清掉）', banner: '有新版本可以更新。', bannerAction: '看更新選項' },
   loadError: { repick: '重新選擇', howExport: '看匯出教學' },
@@ -70,7 +72,12 @@ export const extraZh = {
     alt: '可以改成一位一位輸出，或改輸出班級總表 Excel。',
   },
   phrases: { shortTitle: '短標題' },
-  prep: { optional: '（選用）' },
+  prep: {
+    optional: '（選用）',
+    recognitionLater: (n: string) => `這份可能和《${n}》是同一份，要套用那份的設定嗎？`,
+    recognitionApply: '套用',
+    recognitionNo: '不是',
+  },
   source: { 'Excel 檔': 'Excel 檔', 'CSV／TSV 檔': 'CSV／TSV 檔', 'Google 試算表': 'Google 試算表' } as Record<string, string>,
   review: { original: '原文：' },
   roster: {
@@ -78,6 +85,14 @@ export const extraZh = {
     rowClass: (n: number) => `第 ${n} 列班級`,
     rowSeat: (n: number) => `第 ${n} 列座號`,
     rowName: (n: number) => `第 ${n} 列姓名`,
+    rowDel: (n: number) => `刪除第 ${n} 列`,
+    rowAdd: '加一列',
+    rowDelCol: '刪除',
+    cleared: (n: number) => `已清除名單（${n} 列）。`,
+    undoClear: '復原',
+    pageInfo: (from: number, to: number, total: number) => `第 ${from}～${to} 列，共 ${total} 列`,
+    prevPage: '上一頁',
+    nextPage: '下一頁',
   },
   scaleLabels: {
     title: '量表標籤',
@@ -92,6 +107,11 @@ export const extraZh = {
     dup: '有標籤重複，圖表上會看不出差別。',
   },
   opinionTabs: {
+    themeProblem: {
+      noName: (n: number) => `第 ${n} 個主題沒有名稱`,
+      dupName: (name: string) => `主題「${name}」重複`,
+      noWords: (name: string) => `主題「${name}」還沒有關鍵詞`,
+    },
     label: '檢視',
     questions: '題目',
     cross: '交叉',
@@ -229,6 +249,8 @@ export type Extra = Widen<typeof extraZh>;
 
 export const extraEn: Extra = {
   skip: 'Skip to main content',
+  dropHomeOnly: 'To open a survey file, go back to Home and drop it there.',
+  nowShowing: (name) => `Now showing: ${name}`,
   chrome: { steps: 'Steps', templateAria: 'Templates and layout', templateLabel: 'Templates', brand: 'Feedback Helper', stepNames: ['Open', 'Prepare', 'Stats', 'Output'], courseStep: 'Quota', restart: 'Restart' },
   update: { title: 'A new version is available', body: 'Updating reloads the page, so the survey data loaded now and anything not yet saved will be cleared.', exportFirst: 'Export first, then update', later: 'Later', now: 'Update now (clears data)', banner: 'A new version is available.', bannerAction: 'See options' },
   loadError: { repick: 'Choose again', howExport: 'How to export' },
@@ -298,7 +320,12 @@ export const extraEn: Extra = {
     alt: 'You can export one student at a time, or export the class summary as Excel instead.',
   },
   phrases: { shortTitle: 'Short title' },
-  prep: { optional: ' (optional)' },
+  prep: {
+    optional: ' (optional)',
+    recognitionLater: (n: string) => `This may be the same survey as "${n}". Use its settings?`,
+    recognitionApply: 'Apply',
+    recognitionNo: 'No',
+  },
   source: { 'Excel 檔': 'Excel file', 'CSV／TSV 檔': 'CSV/TSV file', 'Google 試算表': 'Google Sheets' } as Record<string, string>,
   review: { original: 'Original: ' },
   roster: {
@@ -306,6 +333,14 @@ export const extraEn: Extra = {
     rowClass: (n) => `Class, row ${n}`,
     rowSeat: (n) => `Seat number, row ${n}`,
     rowName: (n) => `Name, row ${n}`,
+    rowDel: (n) => `Delete row ${n}`,
+    rowAdd: 'Add a row',
+    rowDelCol: 'Delete',
+    cleared: (n) => `Roster cleared (${n} rows).`,
+    undoClear: 'Undo',
+    pageInfo: (from, to, total) => `Rows ${from}–${to} of ${total}`,
+    prevPage: 'Previous page',
+    nextPage: 'Next page',
   },
   scaleLabels: {
     title: 'Scale labels',
@@ -320,6 +355,11 @@ export const extraEn: Extra = {
     dup: 'Some labels repeat, so bars cannot be told apart.',
   },
   opinionTabs: {
+    themeProblem: {
+      noName: (n) => `Theme ${n} has no name`,
+      dupName: (name) => `Theme "${name}" is listed twice`,
+      noWords: (name) => `Theme "${name}" has no keywords yet`,
+    },
     label: 'View',
     questions: 'Questions',
     cross: 'Cross',

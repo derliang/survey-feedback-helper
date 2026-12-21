@@ -16,6 +16,7 @@ import { LazyFig } from "../parts/LazyDiagram";
 import { rich } from "../parts/rich";
 import { googleConfigured } from "./google-on";
 import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
+import { leftBox } from "../drop";
 
 // iOS 的「檔案」選擇器遇到不認得的副檔名會把檔案灰掉：試算表加上 MIME，設定檔在觸控裝置不設限（讀進來再檢查格式）。
 const SURVEY_ACCEPT =
@@ -110,7 +111,9 @@ export function Home() {
               e.preventDefault();
               setOver(true);
             }}
-            onDragLeave={() => setOver(false)}
+            onDragLeave={(e) => {
+              if (leftBox(e.currentTarget as HTMLElement, e.relatedTarget)) setOver(false);
+            }}
             onDrop={(e) => {
               e.preventDefault();
               setOver(false);

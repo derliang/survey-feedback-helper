@@ -171,7 +171,13 @@ test('不支援資料夾的瀏覽器：退回下載與上傳，認得讀過', as
   await expect(page.getByRole('button', { name: /讀書報告回饋 \(回覆\)/ })).toBeVisible();
   await page.getByTestId('file-input').setInputFiles(surveyFile('讀書報告回饋 (回覆).xlsx'));
   await expect(page.getByRole('dialog')).toContainText('這是不是之前的《讀書報告回饋 (回覆)》？');
-  await page.getByRole('button', { name: '是，用之前的設定' }).click();
+  await expect(page.getByRole('button', { name: '是，用之前的設定' })).toBeVisible();
+  // #333：按 Esc 只是先關掉，不等於「不是」；頁頭留「套用」提示
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByTestId('recognition-later')).toContainText('讀書報告回饋 (回覆)');
+  await page.getByTestId('recognition-apply').click();
+  await expect(page.getByTestId('recognition-later')).toBeHidden();
   await expect(page.getByTestId('done-count')).toHaveText('完成 2／4');
 });
 

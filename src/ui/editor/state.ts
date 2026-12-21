@@ -84,14 +84,25 @@ export const current = (): EditorTemplate | null => st.hist?.present ?? null;
 
 // ---- 讀寫 ----
 
-export async function load(): Promise<void> {
-  if (st.loaded) return;
+let loading: Promise<void> | null = null;
+/** 讀資料夾裡的範本檔；同時呼叫多次只讀一次（#323）。 */
+export function load(): Promise<void> {
+  if (st.loaded) return Promise.resolve();
+  loading ??= readEditorFile().finally(() => {
+    loading = null;
+  });
+  return loading;
+}
+
+async function readEditorFile(): Promise<void> {
   const f = appState().folder;
   let data = emptyEditorData();
   let unsaved = f.state !== 'ready';
   if (f.state === 'ready') {
     try {
       const text = await f.store.read(EDITOR_FILE);
+      // 讀取期間已經還原了整包備份：以還原的內容為準，不用讀到的舊資料蓋掉（#323）
+      if (st.loaded) return;
       if (text !== null) {
         const r = parseEditorData(text);
         data = r.data;
@@ -99,6 +110,7 @@ export async function load(): Promise<void> {
       }
       unsaved = false;
     } catch {
+      if (st.loaded) return;
       toast(extra().editorState.unreadable);
       unsaved = true;
     }
@@ -333,5 +345,5 @@ export function setLayerValue<K extends keyof ReportSettings>(layer: Layer, kind
 /** 還原：換掉或合併編輯器資料（範本、設定、覆寫、圖片）。 */
 export function applyEditorData(data: EditorData): void {
   save(data);
-  put({ useId: data.settings.global.templateId || st.useId });
+  put({ loaded: true, useId: data.settings.global.templateId || st.useId });
 }

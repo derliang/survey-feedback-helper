@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "preact/hooks";
+import { useEffect, useReducer, useRef } from "preact/hooks";
 import { type ScaleLabel, type Table, type Theme, recognizeConfig } from "../core";
 import {
   type FolderData,
@@ -104,6 +104,8 @@ export interface Session {
   sheetPool: SheetPool | null;
   /** 之前存過、欄位標題相似的設定，等老師回答「是不是之前的」。 */
   recognition: { survey: SavedSurvey; similarity: number } | null;
+  /** 老師按 Esc／點遮罩先關掉詢問面板（#333）：辨識結果還在，改在頁頭提示「套用」。 */
+  recognitionDeferred?: boolean;
   surveyId: string;
   /** 之前讀到的筆數，null 表示第一次讀。 */
   previousRows: number | null;
@@ -156,6 +158,8 @@ export interface AppState {
   folderDialog: boolean;
   confirmRestart: boolean;
   toast: string | null;
+  /** 每出現一則 toast 加 1（#334）：同樣文字連續出現也會重新計時。由 set() 自動維護。 */
+  toastSeq: number;
   /** 雲端備份失敗提示（不自動消失，可有動作鈕）。 */
   cloudAlert: SaveFailure | null;
   /** 雲端備份狀態（設定頁用）；權杖與時間都只在記憶體。 */
@@ -194,6 +198,7 @@ const initial: AppState = {
   folderDialog: false,
   confirmRestart: false,
   toast: null,
+  toastSeq: 0,
   cloudAlert: null,
   cloud: { lastSaved: null, paused: null },
   error: null,
@@ -219,7 +224,9 @@ export function getState(): AppState {
 export function set(
   patch: Partial<AppState> | ((s: AppState) => Partial<AppState>),
 ): void {
-  state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  const p = typeof patch === "function" ? patch(state) : patch;
+  const seq = p.toast ? { toastSeq: state.toastSeq + 1 } : null;
+  state = { ...state, ...p, ...seq };
   listeners.forEach((l) => l());
 }
 
@@ -236,6 +243,27 @@ export function setSession(
         }
       : {},
   );
+}
+
+/**
+ * 只訂閱狀態的一部分（#322）：選出的值沒變（預設 Object.is）就不重繪。
+ * 例如統計頁的資料提示只看 session；打老師評語、toast 出現消失都不必讓它重繪。
+ */
+export function useAppSelector<T>(sel: (s: AppState) => T, eq: (a: T, b: T) => boolean = Object.is): T {
+  const [, force] = useReducer((n: number) => n + 1, 0);
+  const cur = sel(state);
+  const last = useRef(cur);
+  last.current = cur;
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  useEffect(() => {
+    const on = () => {
+      if (!eq(last.current, selRef.current(state))) force(undefined as never);
+    };
+    listeners.add(on);
+    return () => void listeners.delete(on);
+  }, []);
+  return cur;
 }
 
 export function useApp(): AppState {
@@ -651,6 +679,7 @@ export function acceptRecognition(): void {
     : undefined;
   setSession({
     recognition: null,
+    recognitionDeferred: false,
     // 快速範本不是老師存過的問卷：每份新問卷各用自己的編號，不互相覆蓋
     surveyId: saved.id.startsWith(TEMPLATE_ID_PREFIX) ? newId() : saved.id,
     name: saved.name,
@@ -678,7 +707,12 @@ export function acceptRecognition(): void {
 }
 
 export function rejectRecognition(): void {
-  setSession({ recognition: null });
+  setSession({ recognition: null, recognitionDeferred: false });
+}
+
+/** 先關掉「是不是之前的問卷」面板，不回答（#333）：之後還能在頁頭按「套用」。 */
+export function deferRecognition(): void {
+  setSession({ recognitionDeferred: true });
 }
 
 /** 把目前的對應存進設定（資料夾或待下載）。不含任何作答資料。 */

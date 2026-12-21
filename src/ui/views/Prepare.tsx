@@ -1,8 +1,8 @@
 import { TEMPLATE_ID_PREFIX } from '../../app/quick-templates';
 import { type PrepItem, canGoStats, doneCount, prepItems } from '../../app/progress';
-import { type Sub, acceptRecognition, go, rejectRecognition, requestSheetChange, useApp } from '../../app/store';
+import { type Sub, acceptRecognition, deferRecognition, go, rejectRecognition, requestSheetChange, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Icon, Notice, Sheet, useWide } from '../parts/parts';
+import { ActBar, Icon, LiveStatus, Notice, Sheet, useWide } from '../parts/parts';
 import { CheckView } from './CheckView';
 import { CompareView } from './CompareView';
 import { MappingView } from './MappingView';
@@ -55,6 +55,17 @@ export function Prepare() {
           {more !== null && more > 0 && <span class="tag accent">{S.prep.moreRows(more)}</span>}
         </p>
         {!wide && sheetLine}
+        {s.recognition && s.recognitionDeferred && (
+          <div class="sheet-line" data-testid="recognition-later">
+            <p class="sl-text">{extra().prep.recognitionLater(s.recognition.survey.name)}</p>
+            <button class="btn secondary small" type="button" onClick={rejectRecognition}>
+              {extra().prep.recognitionNo}
+            </button>
+            <button class="btn primary small" type="button" onClick={acceptRecognition} data-testid="recognition-apply">
+              {extra().prep.recognitionApply}
+            </button>
+          </div>
+        )}
       </header>
 
       <div class="prep-grid">
@@ -92,7 +103,8 @@ export function Prepare() {
           <p class="hint rail-foot">{S.prep.footer}</p>
         </nav>
 
-        <section class="panel" aria-live="polite">
+        <LiveStatus text={activeItem ? extra().nowShowing(S.prep.items[activeItem]) : ''} />
+        <section class="panel">
           {active === 'type' && <TypeView />}
           {active === 'mapping' && <MappingView />}
           {active === 'roster' && <RosterView />}
@@ -118,8 +130,8 @@ export function Prepare() {
         </ActBar>
       )}
 
-      {s.recognition && (
-        <Sheet title={tplHit ? S.recognitionTpl.title(s.recognition.survey.name) : S.recognition.title(s.recognition.survey.name)} onClose={rejectRecognition}
+      {s.recognition && !s.recognitionDeferred && (
+        <Sheet title={tplHit ? S.recognitionTpl.title(s.recognition.survey.name) : S.recognition.title(s.recognition.survey.name)} onClose={deferRecognition}
           footer={
             <>
               <button class="btn secondary" type="button" onClick={rejectRecognition}>

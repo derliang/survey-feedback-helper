@@ -4,11 +4,12 @@ import { getState, persist, set } from '../../app/store';
 import { downloadText, saveFile } from '../../storage';
 import { mergeFolderData, parseFolderData, serializeFolderData } from '../../storage/folder-data';
 import type { FolderData } from '../../storage/types';
-import { type BackupSummary, type EditorData, bundleBackup, EditorDataError, mergeEditorData, parseEditorData, summarizeBackup, unbundleBackup } from '../../editor/project';
+import { type BackupSummary, type EditorData, bundleBackup, mergeEditorData, parseEditorData, summarizeBackup, unbundleBackup } from '../../editor/project';
 import { type Layer, type ReportSettings, resolveSettings, settingSources } from '../../editor/settings';
 import type { ReportVersion } from '../../editor/types';
 import { applyEditorData, es, layers, load, setLayerValue, useEditor } from '../editor/state';
-import { Notice, OptionGroup } from '../parts/parts';
+import { Notice, OptionGroup, onRadioKeys } from '../parts/parts';
+import { radioTabIndex } from '../keys';
 import { backupText, defaultsText } from '../strings-backup';
 
 type Kind = 'feedback' | 'opinion' | 'vote';
@@ -105,9 +106,9 @@ export function DefaultsCard() {
             <span class="label">{D.versionLabel}</span>
             <Tag k="version" />
           </div>
-          <div class="seg" role="radiogroup" aria-label={D.versionLabel}>
-            {VERSIONS.map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={value.version === v} class={value.version === v ? 'on' : ''} onClick={() => setLayerValue(layer, kind, 'version', v)}>
+          <div class="seg" role="radiogroup" aria-label={D.versionLabel} onKeyDown={onRadioKeys}>
+            {VERSIONS.map((v, i) => (
+              <button key={v} type="button" role="radio" aria-checked={value.version === v} tabIndex={radioTabIndex(value.version === v, i, VERSIONS.includes(value.version))} class={value.version === v ? 'on' : ''} onClick={() => setLayerValue(layer, kind, 'version', v)}>
                 {D.versions[v]}
               </button>
             ))}
@@ -160,6 +161,8 @@ interface Parsed {
 export function BackupCard() {
   const B = backupText();
   useEffect(() => void load(), []);
+  // 範本還沒讀完前不能備份（會缺「我的範本」）也不能還原（會被隨後讀完的資料蓋掉）（#323）
+  const loaded = useEditor().loaded;
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [error, setError] = useState(false);
@@ -182,15 +185,15 @@ export function BackupCard() {
       const e = parseEditorData(editor);
       setParsed({ folder: f, editor: e.data, skipped: e.skipped, migratedFrom: e.migratedFrom, summary: summarizeBackup(f, e.data) });
       setMode('merge');
-    } catch (err) {
+    } catch {
       setParsed(null);
       setError(true);
-      if (!(err instanceof EditorDataError) && !(err instanceof SyntaxError)) setError(true);
     }
   }
 
-  async function go(): Promise<void> {
+  async function restore(): Promise<void> {
     if (!parsed) return;
+    await load();
     if (mode === 'replace') {
       downloadText('問卷小幫手整包備份（還原前）.json', currentText());
       await persist(parsed.folder);
@@ -216,14 +219,19 @@ export function BackupCard() {
       </p>
       <Notice kind="warn">{B.warn}</Notice>
       <div class="btn-row">
-        <button class="btn secondary" type="button" onClick={() => void make()}>
+        <button class="btn secondary" type="button" disabled={!loaded} onClick={() => void make()}>
           {touch ? B.makeTouch : B.make}
         </button>
         <label class="btn secondary">
           {B.pick}
-          <input type="file" accept={touch ? undefined : '.json,application/json'} hidden onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
+          <input type="file" class="sr" disabled={!loaded} accept={touch ? undefined : '.json,application/json'} data-testid="backup-input" onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
         </label>
       </div>
+      {!loaded && (
+        <p class="hint" role="status" data-testid="backup-loading">
+          {B.loading}
+        </p>
+      )}
       {error && <Notice kind="bad">{B.bad}</Notice>}
       {parsed && (
         <div class="stack" data-testid="restore-panel">
@@ -232,9 +240,9 @@ export function BackupCard() {
           {parsed.migratedFrom !== undefined && <Notice kind="warn">{B.migrated}</Notice>}
           {parsed.skipped > 0 && <Notice kind="warn">{B.skipped(parsed.skipped)}</Notice>}
           <h3>{B.modeTitle}</h3>
-          <div role="radiogroup" aria-label={B.modeTitle} class="stack">
+          <div role="radiogroup" aria-label={B.modeTitle} class="stack" onKeyDown={onRadioKeys}>
             {(['merge', 'replace'] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={mode === m} class={`pick pick-radio${mode === m ? ' on' : ''}`} onClick={() => setMode(m)}>
+              <button key={m} type="button" role="radio" aria-checked={mode === m} tabIndex={mode === m ? 0 : -1} class={`pick pick-radio${mode === m ? ' on' : ''}`} onClick={() => setMode(m)}>
                 <span class="radio-dot" aria-hidden="true" />
                 <span class="pick-text">
                   <strong>{B[m]}</strong>
@@ -247,7 +255,7 @@ export function BackupCard() {
             <button class="btn secondary" type="button" onClick={() => setParsed(null)}>
               {B.cancel}
             </button>
-            <button class={mode === 'replace' ? 'btn danger grow' : 'btn primary grow'} type="button" onClick={() => void go()}>
+            <button class={mode === 'replace' ? 'btn danger grow' : 'btn primary grow'} type="button" disabled={!loaded} onClick={() => void restore()}>
               {mode === 'replace' ? B.goReplace : B.go}
             </button>
           </div>

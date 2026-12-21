@@ -158,7 +158,15 @@ test('投影唱票：全螢幕、全部候選人同列，+1／數字鍵／空白
     const [a = 0, b = 0] = [lum(fg), lum(bg)].sort((x, y) => y - x);
     expect((a + 0.05) / (b + 0.05), `${name} 對比`).toBeGreaterThanOrEqual(4.5);
   }
+  // #320：已唱過票時 Esc 先確認，不會直接清掉計數
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tally-leave')).toBeVisible();
+  await expect(page.getByTestId('tally-progress')).toHaveText('已唱 3／3 票');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tally-leave')).toHaveCount(0);
+  await expect(tally).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '離開並清除' }).click();
   await expect(tally).toHaveCount(0);
 });
 

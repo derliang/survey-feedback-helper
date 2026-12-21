@@ -114,17 +114,20 @@ export function parseScaleAnswer(cell: Cell | undefined, labels: readonly ScaleL
   return lead ? inScale(Number(lead[1])) : null;
 }
 
-/** 標籤清單檢查：分數重複、標籤空白、標籤重複。回傳問題文字，空陣列代表沒問題。 */
-export function validateLabels(labels: readonly ScaleLabel[]): string[] {
-  const out: string[] = [];
+/** 量表標籤的問題代碼（顯示文字由介面字串表組，#324）。 */
+export type LabelProblem = { code: 'dupScore'; value: number } | { code: 'blankLabel'; value: number } | { code: 'dupLabel'; label: string };
+
+/** 標籤清單檢查：分數重複、標籤空白、標籤重複。回傳問題代碼，空陣列代表沒問題。 */
+export function validateLabels(labels: readonly ScaleLabel[]): LabelProblem[] {
+  const out: LabelProblem[] = [];
   const values = new Set<number>();
   const names = new Set<string>();
   for (const l of labels) {
-    if (values.has(l.value)) out.push(`分數 ${l.value} 重複`);
+    if (values.has(l.value)) out.push({ code: 'dupScore', value: l.value });
     values.add(l.value);
     const key = normalizeTitle(l.label);
-    if (key === '') out.push(`分數 ${l.value} 的標籤是空白`);
-    else if (names.has(key)) out.push(`標籤「${l.label}」重複`);
+    if (key === '') out.push({ code: 'blankLabel', value: l.value });
+    else if (names.has(key)) out.push({ code: 'dupLabel', label: l.label });
     names.add(key);
   }
   return out;

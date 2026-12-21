@@ -30,7 +30,11 @@ describe('留言主題', () => {
   });
   it('validateThemes 找出空名稱、重複與沒有關鍵詞', () => {
     expect(validateThemes(themes)).toEqual([]);
-    expect(validateThemes([{ name: '', keywords: ['a'] }, { name: 'B', keywords: [] }, { name: 'B', keywords: ['x'] }]).length).toBe(3);
+    expect(validateThemes([{ name: '', keywords: ['a'] }, { name: 'B', keywords: [] }, { name: 'B', keywords: ['x'] }])).toEqual([
+      { code: 'noName', n: 1 },
+      { code: 'noWords', name: 'B', n: 2 },
+      { code: 'dupName', name: 'B' },
+    ]);
   });
   it('sanitizeThemes 丟掉壞資料', () => {
     expect(sanitizeThemes([{ name: 'A', keywords: ['x', 1] }, 5, { name: 3 }])).toEqual([{ name: 'A', keywords: ['x'] }]);

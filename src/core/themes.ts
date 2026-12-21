@@ -39,16 +39,19 @@ export function themeCounts(texts: readonly string[], themes: readonly Theme[]):
   return out;
 }
 
-/** 主題設定檢查：名稱空白、名稱重複、沒有關鍵詞。回傳問題文字，空陣列代表沒問題。 */
-export function validateThemes(themes: readonly Theme[]): string[] {
-  const out: string[] = [];
+/** 主題設定的問題代碼（顯示文字由介面字串表組，#324）。n 是第幾個主題（從 1 起）。 */
+export type ThemeProblem = { code: 'noName'; n: number } | { code: 'dupName'; name: string } | { code: 'noWords'; name: string; n: number };
+
+/** 主題設定檢查：名稱空白、名稱重複、沒有關鍵詞。回傳問題代碼，空陣列代表沒問題。 */
+export function validateThemes(themes: readonly Theme[]): ThemeProblem[] {
+  const out: ThemeProblem[] = [];
   const names = new Set<string>();
   themes.forEach((th, i) => {
     const n = th.name.trim();
-    if (n === '') out.push(`第 ${i + 1} 個主題沒有名稱`);
-    else if (names.has(n)) out.push(`主題「${n}」重複`);
+    if (n === '') out.push({ code: 'noName', n: i + 1 });
+    else if (names.has(n)) out.push({ code: 'dupName', name: n });
     names.add(n);
-    if (th.keywords.length === 0) out.push(`主題「${n || i + 1}」還沒有關鍵詞`);
+    if (th.keywords.length === 0) out.push({ code: 'noWords', name: n, n: i + 1 });
   });
   return out;
 }

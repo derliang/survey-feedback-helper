@@ -10,6 +10,10 @@ export const strings = {
   cancel: '取消',
   apply: '套用',
   gotIt: '知道了',
+  /** 清單分隔符、子句分隔符與括號（#324：英文介面不能出現「、」「；」「（）」）。 */
+  listSep: '、',
+  clauseSep: '；',
+  paren: (x: string | number) => `（${x}）`,
 
   privacy: ['本程式沒有伺服器，問卷結果只在這個瀏覽器處理。', '設定與名單存在你選的資料夾。', '放在雲端的檔案由該服務處理。'],
   privacyPolicy: '隱私權政策',
@@ -584,6 +588,15 @@ export const strings = {
     progress: (d: number, t: number) => `產生中 ${d} / ${t}`,
     done: (name: string) => `已下載「${name}」。`,
     failed: '產生失敗，請再試一次。',
+    failedShort: '產生失敗。',
+    fileNames: {
+      classTable: '班級總表',
+      personal: '個人回饋單',
+      vote: '票選結果',
+      report: '統計報告',
+      audience: { teacher: '教師版', student: '學生版', parent: '家長版' } as Record<'teacher' | 'student' | 'parent', string>,
+      partial: (n: number) => `（已完成 ${n} 份）`,
+    },
     needPreview: '要先逐則看過預覽才能產生',
     previewBtn: '檢查將輸出的留言',
     missingChars: (c: string, total = c.length) => `PDF 的字型沒有部分字元（例如表情符號），已略過：${c}${total > [...c].length ? `等共 ${total} 個` : ''}。要完整呈現請改輸出 Word 檔。`,

@@ -87,6 +87,11 @@ export const voteZh = {
     match: '與統計結果相符。',
     mismatch: '與統計結果不同，請回頭核對。',
     none: '這個職位沒有候選人得票，沒有可唱的票。',
+    over: (n: number) => `已超過有效票數 ${n} 票，請確認是否多按了。`,
+    leaveTitle: '要離開唱票嗎？',
+    leaveBody: (n: number) => `離開會清除已唱的 ${n} 票，下次要從 0 開始。`,
+    leaveStay: '繼續唱票',
+    leaveGo: '離開並清除',
   },
 };
 
@@ -178,6 +183,11 @@ export const voteEn: VoteStrings = {
     match: 'Matches the statistics.',
     mismatch: 'Differs from the statistics; please check.',
     none: 'No candidate has votes for this position, so there is nothing to read.',
+    over: (n) => `${n} more than the valid ballots. Check for an extra press.`,
+    leaveTitle: 'Leave the tally?',
+    leaveBody: (n) => `Leaving clears the ${n} ballots read so far; next time starts from 0.`,
+    leaveStay: 'Keep tallying',
+    leaveGo: 'Leave and clear',
   },
 };
 

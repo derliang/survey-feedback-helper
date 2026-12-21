@@ -10,14 +10,14 @@ import { Notice } from '../parts/parts';
 import { SafeSvg } from '../parts/SafeSvg';
 
 const f2 = (n: number | null): string => (n === null ? '—' : (Math.round(n * 100) / 100).toFixed(2));
-const DIR = { up: S.trend.up, down: S.trend.down, flat: S.trend.flat, unknown: S.trend.unknown } as const;
+const dir = (k: 'up' | 'down' | 'flat' | 'unknown'): string => S.trend[k];
 
 /** 歷次趨勢：加入之前的問卷檔（只在記憶體），並排看各題班均的變化。 */
 export function TrendCard({ current, label, max, wide }: { current: FeedbackSummary; label: string; max: number; wide: boolean }) {
   const [extras, setExtras] = useState<ExtraWave[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const session = useApp().session;
-  const trend = useMemo(() => trendOf(extras, { label: `${label}（${S.trend.current}）`, summary: current }), [extras, current, label]);
+  const trend = useMemo(() => trendOf(extras, { label: `${label}${S.paren(S.trend.current)}`, summary: current }), [extras, current, label]);
   const enough = trend.labels.length >= 2;
 
   const onFiles = async (files: FileList | null) => {
@@ -48,7 +48,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
       <p class="hint">{S.trend.lead}</p>
       <label class="btn secondary small">
         {S.trend.add}
-        <input type="file" accept=".xlsx,.csv,.tsv" multiple hidden aria-label={S.trend.addAria} data-testid="trend-input" onChange={(e) => void onFiles((e.target as HTMLInputElement).files)} />
+        <input type="file" accept=".xlsx,.csv,.tsv" multiple class="sr" aria-label={S.trend.addAria} data-testid="trend-input" onChange={(e) => void onFiles((e.target as HTMLInputElement).files)} />
       </label>
       {msg && <Notice kind="warn">{msg}</Notice>}
       {extras.length > 0 && (
@@ -94,7 +94,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
                     ))}
                     <td>
                       {s.change === null ? '—' : `${s.change > 0 ? '+' : ''}${f2(s.change)} `}
-                      {DIR[s.direction]}
+                      {dir(s.direction)}
                     </td>
                   </tr>
                 ))}

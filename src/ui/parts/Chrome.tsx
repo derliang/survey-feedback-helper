@@ -45,7 +45,7 @@ export function TopBar() {
           <StepList steps={steps} />
         </nav>
         <div class="bar-actions">
-          <button class="btn ghost small" type="button" onClick={requestRestart} aria-label={S.restart}>
+          <button class="btn ghost small" type="button" onClick={requestRestart} aria-label={extra().chrome.restart}>
             <Icon name="restart" />
             <span class="lbl">{extra().chrome.restart}</span>
           </button>
