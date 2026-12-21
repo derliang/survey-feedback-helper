@@ -21,6 +21,7 @@ import {
   decideInclusion,
   normalizeSeat,
   personKey,
+  pickNames,
   detectVoteIssues,
   elect,
   isBlankCell,
@@ -237,13 +238,14 @@ export function voteBallots(s: Session): Ballot[] {
 export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string | number, boolean> | null = null): VoteResult {
   const raw = voteBallots(s);
   const choiceCols = colsOf(s, 'choice');
-  // 每人每職位限投一票：同一職位填了多個人，該職位視為沒投（並計入該職位的「無效」件數）
+  // 每人每職位限投一票：同一職位填了多個人，該職位視為沒投（並計入該職位的「無效」件數）。
+  // 「1、王小明」這類編號寫法只算一人（Issue #243）；關閉時複選投票逐一計票（Issue #249）。
   const multiPicks = new Map<string, number>();
   const ballots = o.voteRules.oneVote
     ? raw.map((b) => {
         const picks = { ...b.picks };
         for (const [k, v] of Object.entries(picks)) {
-          if (v !== null && splitMulti(v).selected.length > 1) {
+          if (v !== null && pickNames(v).length > 1) {
             picks[k] = null;
             multiPicks.set(k, (multiPicks.get(k) ?? 0) + 1);
           }

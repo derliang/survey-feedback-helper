@@ -152,6 +152,28 @@ describe('票選防弊與計票規則（#175）', () => {
     const off = runVote(s, { ...defaultStatsOpts(), voteRules: { ...DEFAULT_VOTE_RULES, oneVote: false } }).positions[0]!;
     expect(off.multiPick).toBe(0);
   });
+  it('選項寫成「1、王小明」：限投一票不會誤判成投多人（Issue #243）', () => {
+    const csv = [head, '2026/10/01 10:00:00,甲,1、王小明', '2026/10/01 10:01:00,乙,1、王小明', '2026/10/01 10:02:00,丙,2、李大華'].join('\n');
+    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
+    const p = runVote(s, defaultStatsOpts()).positions[0]!;
+    expect(p.multiPick).toBe(0);
+    expect(p.tally.rows.map((r) => [r.name, r.votes])).toEqual([['王小明', 2], ['李大華', 1]]);
+    expect(p.election.elected).toEqual(['王小明']);
+  });
+  it('關閉限投一票：複選投票逐一計票，不把整串字當成一人（Issue #249）', () => {
+    const csv = [
+      '時間戳記,填寫者,模範生',
+      '2026/10/01 10:00:00,甲,"王小明, 李大華"',
+      '2026/10/01 10:01:00,乙,"王小明, 陳美玲"',
+      '2026/10/01 10:02:00,丙,"李大華, 陳美玲"',
+    ].join('\n');
+    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 模範生: 'choice' }, 'vote');
+    const o = { ...defaultStatsOpts(), seats: { 2: 2 }, voteRules: { ...DEFAULT_VOTE_RULES, oneVote: false } };
+    const p = runVote(s, o).positions[0]!;
+    expect(p.tally.rows.map((r) => [r.name, r.votes]).sort()).toEqual([['李大華', 2], ['王小明', 2], ['陳美玲', 2]].sort());
+    expect(p.election.tied).toHaveLength(3);
+    expect(p.election.elected).toHaveLength(2);
+  });
   it('逐張覆寫與閘門：有可疑票且未確認時待決定，確認後解除', () => {
     const csv = [head, '2026/10/01 10:00:00,甲,甲', '2026/10/01 10:01:00,乙,甲'].join('\n');
     const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
