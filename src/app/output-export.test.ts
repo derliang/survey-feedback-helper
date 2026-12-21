@@ -188,3 +188,19 @@ describe('家長版回饋單不含各題（#293）', () => {
     expect(JSON.stringify(d.blocks)).toContain('各向度評分');
   });
 });
+
+describe('意見調查的反向題（Issue #365）', () => {
+  it('勾成反向題的量表題平均換算，Excel 與 Word／PDF 報告都標「已反向計分」', () => {
+    const s = session(OPINION, OPINION_ROLES, 'opinion');
+    const col = s.cols.find((c) => c.header === '滿意度')!;
+    const qs = opinionQuestions(s, { ...defaultStatsOpts(), reversed: [col.index] });
+    const q = qs.find((x) => x.kind === 'score')!;
+    expect(q.kind === 'score' && q.reversed).toBe(true);
+    expect(q.kind === 'score' && q.stat.mean).toBeCloseTo(6 - 4.2, 5);
+    const sum = opinionSheets(qs, emptyReview('s1'), s.scale.min).find((x) => x.name === '統計摘要')!;
+    expect(JSON.stringify(sum.rows)).toContain('已反向計分');
+    expect(JSON.stringify(opinionReport(s, qs, emptyReview('s1')).blocks)).toContain('已反向計分');
+    const plain = opinionQuestions(s, defaultStatsOpts());
+    expect(JSON.stringify(opinionReport(s, plain, emptyReview('s1')).blocks)).not.toContain('已反向計分');
+  });
+});

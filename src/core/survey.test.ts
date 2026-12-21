@@ -154,3 +154,16 @@ describe('文字標籤的量表（Issue #258）', () => {
     expect(r.counts.map((c) => c.option)).toEqual(['非常同意', '同意', '普通', '不同意']);
   });
 });
+
+describe('量表反向計分（Issue #365）', () => {
+  it('reversed：分數換成 min+max−分數 再統計，分布跟著換', () => {
+    const x = summarizeLikert([1, 2, 2, 5, null], { min: 1, max: 5 }, null, true);
+    expect(x.mean).toBe(3.5);
+    expect(x.distribution).toEqual([1, 0, 0, 2, 1]);
+    expect(x.blank).toBe(1);
+  });
+  it('交叉分析的各組平均也照反向題換算', () => {
+    const g = groupMeans(['甲', '甲', '乙'], [[1, 2, 5], [1, 2, 5]], { min: 1, max: 5 }, null, [true, false]);
+    expect(g.means).toEqual([[4.5, 1.5], [1, 5]]);
+  });
+});

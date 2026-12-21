@@ -209,6 +209,9 @@ export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSu
 /* ───────── 意見調查與票選：xlsx 表與簡單報告 ───────── */
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
+/** 反向題的標註（Issue #365）：統計與輸出都已換算。 */
+const REVERSED_NOTE = '已反向計分';
+const REVERSED_HOW = '反向題：分數已換成「量表最小值＋最大值－原分數」再統計';
 /** 複選題的比例說明：以作答人數為基準，一人可選多項，所以加總會超過 100%（驗收 #134）。 */
 const MULTI_NOTE = '複選題：比例是「選這一項的人數 ÷ 作答人數」，一人可選多項，所以加總可能超過 100%。';
 
@@ -234,7 +237,7 @@ export function opinionSheets(qs: Question[], review: Review, scaleMin: number, 
   for (const q of qs) {
     if (q.kind === 'score') {
       const st = q.stat;
-      summary.rows.push([q.col.label, '評分', st.n === 0 ? '沒有有效分數' : `平均 ${st.mean!.toFixed(1)}，中位數 ${st.median}，共 ${st.n} 人`]);
+      summary.rows.push([q.col.label, q.reversed ? `評分（${REVERSED_NOTE}）` : '評分', st.n === 0 ? '沒有有效分數' : `平均 ${st.mean!.toFixed(1)}，中位數 ${st.median}，共 ${st.n} 人${q.reversed ? `（${REVERSED_HOW}）` : ''}`]);
       st.distribution.forEach((n, i) => detail.rows.push([q.col.label, scaleMin + i, n, share(st.n ? n / st.n : null), ...(withLabels ? [customLabel(labels, scaleMin + i)] : [])]));
     } else if (q.kind === 'choice') {
       summary.rows.push([q.col.label, q.multi ? '複選題' : '單選題', `${q.stat.answered} 人作答${q.multi ? `。${MULTI_NOTE}` : ''}`]);
@@ -301,8 +304,11 @@ export function opinionReport(s: Session, qs: Question[], review: Review): DocMo
         // 分數分布（與 Excel「選項與分布」一致，#308）；有自訂量表標籤就帶標籤（#239）
         const dist = st.distribution.map((n, i) => [scoreWithLabel(s.scaleLabels, s.scale.min + i), String(n), st.n ? pct(n / st.n) : '—']);
         return {
-          heading: q.col.label,
-          lines: [st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`],
+          heading: q.reversed ? `${q.col.label}（${REVERSED_NOTE}）` : q.col.label,
+          lines: [
+            st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`,
+            ...(q.reversed ? [`${REVERSED_HOW}。`] : []),
+          ],
           ...(st.n > 0 && dist.length ? { table: { header: ['分數', '人數', '比例'], rows: dist } } : {}),
         };
       }

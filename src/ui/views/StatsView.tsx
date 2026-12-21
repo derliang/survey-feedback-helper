@@ -323,6 +323,7 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
           {top2 !== null && <Tile label={extra().stats.topShare(scale.max - 1, scale.max)} value={`${Math.round((top2 / x.n) * 100)}%`} note={extra().stats.topShareNote(top2, x.n)} />}
           <Tile label={extra().stats.valid} value={S.stats.people(x.n)} note={S.stats.blank(x.blank)} />
         </div>
+        {q.reversed && <Notice kind="info">{S.stats.reversedOn}</Notice>}
         {x.invalid > 0 && <Notice kind="warn">{S.stats.invalid(x.invalid)}</Notice>}
         <ScoreHints />
         <Chart
@@ -647,19 +648,36 @@ function FeedbackSettings({ summary }: { summary: FeedbackSummary }) {
         />
         <p class="hint">{S.stats.trimHelp}</p>
       </div>
-      <div class="field">
-        <span class="label">{S.stats.reversedTitle}</span>
-        {summary.items.map((it) => {
-          const idx = Number(it.id);
-          return (
-            <label key={it.id} class="check">
-              <input type="checkbox" checked={o.reversed.includes(idx)} onChange={(e) => setStats({ reversed: (e.target as HTMLInputElement).checked ? [...o.reversed, idx] : o.reversed.filter((x) => x !== idx) })} />
-              {it.label}
-            </label>
-          );
-        })}
-        <p class="hint">{S.stats.reversedHelp}</p>
-      </div>
+      <ReversedField items={summary.items.map((it) => ({ index: Number(it.id), label: it.label }))} />
+    </section>
+  );
+}
+
+/** 反向計分題的勾選（報告回饋與意見調查共用，Issue #365）。 */
+function ReversedField({ items }: { items: { index: number; label: string }[] }) {
+  const o = useApp().stats;
+  return (
+    <div class="field">
+      <span class="label">{S.stats.reversedTitle}</span>
+      {items.map((it) => (
+        <label key={it.index} class="check">
+          <input type="checkbox" checked={o.reversed.includes(it.index)} onChange={(e) => setStats({ reversed: (e.target as HTMLInputElement).checked ? [...o.reversed, it.index] : o.reversed.filter((x) => x !== it.index) })} />
+          {it.label}
+        </label>
+      ))}
+      <p class="hint">{S.stats.reversedHelp}</p>
+    </div>
+  );
+}
+
+/** 意見調查的統計設定：量表題可以標成反向題（Issue #365）。 */
+function OpinionSettings({ qs }: { qs: Question[] }) {
+  const items = qs.filter((q) => q.kind === 'score').map((q) => ({ index: q.col.index, label: q.col.label }));
+  if (items.length === 0) return null;
+  return (
+    <section class="card" data-testid="opinion-settings">
+      <h3>{S.stats.settingsTitle}</h3>
+      <ReversedField items={items} />
     </section>
   );
 }
@@ -810,6 +828,7 @@ export function StatsView() {
   const selT = fb?.targets.find((t) => t.key === sel);
   const blanks = qs ? blankColumnsMemo(s) : [];
   const hasComments = commentItems.length > 0;
+  const hasScoreQ = qs?.some((q) => q.kind === 'score') ?? false;
   const showBanner = !bannerOff && st.review !== null && hasComments;
 
   const o = st.stats;
@@ -821,10 +840,11 @@ export function StatsView() {
       ].join('・')
     : vote
       ? `${ui().advRules}：${[S.stats.ruleMultiOpts[o.voteRules.multi], S.stats.ruleSelfOpts[o.voteRules.self], S.stats.ruleTimeOpts[o.voteRules.time]].join('・')}`
-      : hasComments
-        ? `${ui().advWords}：${ui().advWordsN(st.review?.keywords.length ?? 0)}`
-        : '';
-  const hasAdvanced = fb !== null || vote !== null || (qs !== null && hasComments);
+      : [
+          ...(hasScoreQ ? [`${ui().advReversed}：${ui().advReversedN(o.reversed.length)}`] : []),
+          ...(hasComments ? [`${ui().advWords}：${ui().advWordsN(st.review?.keywords.length ?? 0)}`] : []),
+        ].join('・');
+  const hasAdvanced = fb !== null || vote !== null || (qs !== null && (hasComments || hasScoreQ));
   // 審稿卡在右欄（報告回饋）；意見調查的留言題把審稿卡當成結果放在主欄
   const hasSide = fb !== null && st.review !== null;
 
@@ -887,6 +907,7 @@ export function StatsView() {
       {hasAdvanced && (
         <Advanced summary={advSummary}>
           {fb && <FeedbackSettings summary={fb} />}
+          {qs && <OpinionSettings qs={qs} />}
           {vote && <VoteRulesCard v={vote} />}
           {hasComments && <Keywords />}
         </Advanced>

@@ -133,7 +133,8 @@ export function runFeedback(s: AnalysisInput, o: StatsOpts): FeedbackSummary {
 /* ───────── 意見調查 ───────── */
 
 export type Question =
-  | { kind: 'score'; col: ColumnInfo; stat: LikertSummary }
+  /** reversed：老師勾成反向題，平均與分布已換算（Issue #365）。 */
+  | { kind: 'score'; col: ColumnInfo; stat: LikertSummary; reversed: boolean }
   | { kind: 'choice'; col: ColumnInfo; multi: boolean; options: string[]; stat: ChoiceSummary }
   | { kind: 'comment'; col: ColumnInfo; stat: ReturnType<typeof summarizeOpen> & { rows: number[] } };
 
@@ -210,7 +211,10 @@ export function opinionQuestions(s: Session, o: StatsOpts): Question[] {
   const out: Question[] = [];
   for (const col of s.cols) {
     const cells = colCells(s, col, rows);
-    if (col.role === 'score') out.push({ kind: 'score', col, stat: summarizeLikert(cells, s.scale, s.scaleLabels) });
+    if (col.role === 'score') {
+      const reversed = o.reversed.includes(col.index);
+      out.push({ kind: 'score', col, stat: summarizeLikert(cells, s.scale, s.scaleLabels, reversed), reversed });
+    }
     else if (col.role === 'choice') {
       const manual = o.multi[col.index];
       const sep = manual === true ? WIDE_MULTI_SEP : manual === false ? null : autoMultiSep(s, col, cells);
@@ -317,8 +321,8 @@ export function crossGroupCols(s: Session, o: StatsOpts): ColumnInfo[] {
   return s.cols.filter((c) => c.role === 'choice' && !(o.multi[c.index] ?? autoMultiSep(s, c, colCells(s, c, rows)) !== null));
 }
 
-/** 依 groupCol 分組，各組在每一題量表（score）的平均。 */
-export function crossMeans(s: Session, groupCol: ColumnInfo): { scoreCols: ColumnInfo[]; result: GroupMeans } {
+/** 依 groupCol 分組，各組在每一題量表（score）的平均；reversed 是反向題的欄位（Issue #365）。 */
+export function crossMeans(s: Session, groupCol: ColumnInfo, reversed: readonly number[] = []): { scoreCols: ColumnInfo[]; result: GroupMeans } {
   const rows = activeRows(s);
   const scoreCols = colsOf(s, 'score');
   const result = groupMeans(
@@ -326,6 +330,7 @@ export function crossMeans(s: Session, groupCol: ColumnInfo): { scoreCols: Colum
     scoreCols.map((c) => colCells(s, c, rows)),
     s.scale,
     s.scaleLabels,
+    scoreCols.map((c) => reversed.includes(c.index)),
   );
   return { scoreCols, result };
 }

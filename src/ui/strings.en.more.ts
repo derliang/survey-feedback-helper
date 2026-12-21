@@ -418,6 +418,7 @@ export const enMore: DeepPartial<Strings> = {
     trimOne: 'Drop 1 highest and 1 lowest score per question',
     trimHelp: 'For each question, drop the highest and lowest score once, then average the remaining valid scores. Nothing is dropped when a question has 2k or fewer valid ratings (k is how many highest and lowest scores are dropped per question; with "Drop 1 highest and 1 lowest", k = 1, so nothing is dropped with 2 or fewer). This only changes the average; the original responses are not deleted.',
     reversedTitle: 'Reverse-scored questions',
+    reversedOn: 'This question is reverse-scored: the mean and distribution use "scale minimum + maximum − original score".',
     reversedHelp: 'If a higher score means something more negative, tick the question as reverse-scored; it is converted to "scale minimum + maximum − score" before the statistics.',
     multi: 'Multi-select question',
     multiHelp: 'Tick this when one cell holds several options separated by commas. Check the original data format first, so that ordinary text containing commas is not split into several options.',
