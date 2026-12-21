@@ -150,6 +150,18 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
   );
 }
 
+/**
+ * 讀屏用的一行狀態（#319）：切換題目／子步驟時只播報「已切換到：名稱」，
+ * 不把含大量內容與輸入框的容器設成 aria-live（那樣每次互動都會整區重唸）。
+ */
+export function LiveStatus({ text }: { text: string }) {
+  return (
+    <p class="sr" role="status" data-testid="live-status">
+      {text}
+    </p>
+  );
+}
+
 /** 視窗寬度 ≥ 600 時為 true（平板與桌機）。 */
 export function useWide(): boolean {
   const q = '(min-width: 600px)';

@@ -2,7 +2,7 @@ import { TEMPLATE_ID_PREFIX } from '../../app/quick-templates';
 import { type PrepItem, canGoStats, doneCount, prepItems } from '../../app/progress';
 import { type Sub, acceptRecognition, go, rejectRecognition, requestSheetChange, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Icon, Notice, Sheet, useWide } from '../parts/parts';
+import { ActBar, Icon, LiveStatus, Notice, Sheet, useWide } from '../parts/parts';
 import { CheckView } from './CheckView';
 import { CompareView } from './CompareView';
 import { MappingView } from './MappingView';
@@ -92,7 +92,8 @@ export function Prepare() {
           <p class="hint rail-foot">{S.prep.footer}</p>
         </nav>
 
-        <section class="panel" aria-live="polite">
+        <LiveStatus text={activeItem ? extra().nowShowing(S.prep.items[activeItem]) : ''} />
+        <section class="panel">
           {active === 'type' && <TypeView />}
           {active === 'mapping' && <MappingView />}
           {active === 'roster' && <RosterView />}

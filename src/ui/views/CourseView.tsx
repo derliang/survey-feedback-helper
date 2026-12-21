@@ -24,7 +24,8 @@ import { downloadBytes } from '../../storage';
 import { loadXlsx } from '../../export';
 import { courseXlsxName, oneCourseSheets } from '../../app/course-out';
 import { strings as S } from '../strings';
-import { ActBar, Notice, Sheet, useWide } from '../parts/parts';
+import { ActBar, LiveStatus, Notice, Sheet, useWide } from '../parts/parts';
+import { extra } from '../strings-extra';
 import { moveEnterConfirms } from '../keys';
 
 const C = () => S.course;
@@ -769,7 +770,8 @@ function Result(props: { onRules: () => void }) {
           </ul>
         </nav>
         {wide && (
-          <section class="wb-main" aria-live="polite">
+          <section class="wb-main">
+            <LiveStatus text={extra().nowShowing(selName ?? C().pending)} />
             <Roster {...rosterProps(selName)} />
           </section>
         )}

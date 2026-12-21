@@ -24,7 +24,7 @@ import { svgToJpg } from '../chart-png';
 import { downloadBytes } from '../../storage';
 import { TrendCard } from './TrendCard';
 import { strings as S } from '../strings';
-import { ActBar, Icon, Notice, OptionGroup, useWide } from '../parts/parts';
+import { ActBar, Icon, LiveStatus, Notice, OptionGroup, useWide } from '../parts/parts';
 import { CommentList, Keywords } from './ReviewParts';
 import { TeacherComment } from './Phrases';
 import { extra } from '../strings-extra';
@@ -829,7 +829,8 @@ export function StatsView() {
       {(!qs || view === 'q') && (
       <div class={`wb${hasSide ? '' : ' wb-noside'}`}>
         <WorkList title={listTitle} entries={entries} sel={sel} />
-        <section class="wb-main" aria-live="polite">
+        <LiveStatus text={extra().nowShowing(entries.find((e) => e.key === sel)?.name ?? '')} />
+        <section class="wb-main">
           {blanks.length > 0 && <Notice kind="info">{ui().blankCols(blanks.map((c) => c.label))}</Notice>}
           {fb && <FeedbackMain summary={fb} sel={sel} wide={wide} />}
           {fb && sel === '' && <TrendCard current={fb} label={s.name} max={s.scale.max} wide={wide} />}

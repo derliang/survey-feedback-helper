@@ -6,6 +6,7 @@ import { currentLang } from './locale';
 export const extraZh = {
   skip: '跳到主要內容',
   dropHomeOnly: '要開啟問卷檔，請回首頁再把檔案拖進來。',
+  nowShowing: (name: string) => `已切換到：${name}`,
   chrome: { steps: '步驟', templateAria: '範本與版面', templateLabel: '範本', brand: '問卷回饋小幫手', stepNames: ['開啟問卷', '準備資料', '統計', '輸出'], courseStep: '名額與分配', restart: '重新開始' },
   update: { title: '有新版本', body: '更新會重新載入頁面，目前載入的問卷資料與還沒保存的內容會清掉。', exportFirst: '先輸出，再更新', later: '稍後再說', now: '現在更新（資料會清掉）', banner: '有新版本可以更新。', bannerAction: '看更新選項' },
   loadError: { repick: '重新選擇', howExport: '看匯出教學' },
@@ -217,6 +218,7 @@ export type Extra = Widen<typeof extraZh>;
 export const extraEn: Extra = {
   skip: 'Skip to main content',
   dropHomeOnly: 'To open a survey file, go back to Home and drop it there.',
+  nowShowing: (name) => `Now showing: ${name}`,
   chrome: { steps: 'Steps', templateAria: 'Templates and layout', templateLabel: 'Templates', brand: 'Feedback Helper', stepNames: ['Open', 'Prepare', 'Stats', 'Output'], courseStep: 'Quota', restart: 'Restart' },
   update: { title: 'A new version is available', body: 'Updating reloads the page, so the survey data loaded now and anything not yet saved will be cleared.', exportFirst: 'Export first, then update', later: 'Later', now: 'Update now (clears data)', banner: 'A new version is available.', bannerAction: 'See options' },
   loadError: { repick: 'Choose again', howExport: 'How to export' },

@@ -177,3 +177,22 @@ describe('#318 「移到…」面板：在 ✕ 上按 Enter 是關閉，不是�
     expect(moveEnterConfirms('Space', opt, true)).toBe(false);
   });
 });
+
+describe('#319 工作區不再整區設成 aria-live', () => {
+  it('統計頁、準備資料、選課結果的主容器沒有 aria-live，改用一行狀態', () => {
+    for (const [f, re] of [
+      ['views/StatsView.tsx', /<section class="wb-main" aria-live/],
+      ['views/Prepare.tsx', /<section class="panel" aria-live/],
+      ['views/CourseView.tsx', /<section class="wb-main" aria-live/],
+    ] as const) {
+      const s = src(join(UI, f));
+      expect(s).not.toMatch(re);
+      expect(s).toMatch(/<LiveStatus /);
+    }
+  });
+  it('狀態文字有中英文', async () => {
+    const { extraZh, extraEn } = await import('./strings-extra');
+    expect(extraZh.nowShowing('第 1 題')).toBe('已切換到：第 1 題');
+    expect(extraEn.nowShowing('Q1')).toBe('Now showing: Q1');
+  });
+});
