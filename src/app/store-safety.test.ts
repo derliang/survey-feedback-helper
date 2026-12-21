@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { courseFileName, parseCourse, serializeCourse, emptyCourseState } from './course-app';
 import { parseReview, reviewFileName, setComment, setTeacher, emptyReview, serializeReview } from './review';
-import { getState, loadCourse, loadReview, persist, reauthorize, restart, set, updateCourse, updateReview } from './store';
+import { getState, loadCourse, loadReview, persist, reauthorize, restart, set, setSettingsKeywords, updateCourse, updateReview } from './store';
 import { SETTINGS_FILE, emptyFolderData, mergePhrases, parseFolderData, serializeFolderData } from '../storage/folder-data';
 import * as fsa from '../storage/fsa';
 import { memStore, testSession } from './test-support';
@@ -161,5 +161,31 @@ describe('重新授權不蓋掉記憶體中的修改（#272）與評語庫合併
     expect(m[0]!.phrases.map((p) => p.text)).toEqual(['二', '三', '一']);
     expect(mergePhrases(undefined, b)).toBe(b);
     expect(mergePhrases(a, undefined)).toBe(a);
+  });
+});
+
+describe('設定頁的關鍵字提醒併進新建的審稿（#273）', () => {
+  afterEach(() => setSettingsKeywords(() => []));
+  it('資料夾沒有審稿檔：新建時併入；已有檔案的不動', async () => {
+    setSettingsKeywords((kind) => (kind === 'feedback' ? ['遲到'] : []));
+    const store = memStore({});
+    set({ folder: { state: 'ready', store }, session: testSession(CSV, ROLES, 'feedback', { surveyId: 'kw1' }) });
+    await loadReview();
+    expect(getState().review!.keywords).toContain('遲到');
+    expect(getState().review!.keywords).toContain('白痴');
+    restart();
+    const store2 = memStore({ [reviewFileName('kw2')]: serializeReview({ ...emptyReview('kw2'), keywords: ['只用這個'] }) });
+    set({ folder: { state: 'ready', store: store2 }, session: testSession(CSV, ROLES, 'feedback', { surveyId: 'kw2' }) });
+    await loadReview();
+    expect(getState().review!.keywords).toEqual(['只用這個']);
+  });
+  it('設定晚於審稿載入：只補進這次新建、還沒動過的審稿', async () => {
+    set({ session: testSession(CSV, ROLES, 'feedback', { surveyId: 'kw3' }) });
+    await loadReview();
+    setSettingsKeywords(() => ['遲到']);
+    expect(getState().review!.keywords).toContain('遲到');
+    updateReview((r) => ({ ...r, keywords: r.keywords.filter((k) => k !== '遲到') }));
+    setSettingsKeywords(() => ['遲到']);
+    expect(getState().review!.keywords).not.toContain('遲到');
   });
 });

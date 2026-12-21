@@ -40,7 +40,7 @@ async function docTools() {
   await ed.load();
   const data = ed.es().data;
   const picks = ed.pickedTemplates();
-  const school = resolveSettings({ global: data.settings.global, byKind: data.settings.byKind, run: {} }, 'feedback').school;
+  const school = resolveSettings(ed.layers(), 'feedback').school;
   const overrides = ed.currentOverrides();
   return {
     /** plain：不套這位學生的個別版本（預覽用來找出個別版本多出的文字）。 */
@@ -186,7 +186,15 @@ export function OutputView() {
   const st = useApp();
   const s = st.session;
   const ok = s !== null && canGoStats(s);
-  const [audience, setAudience] = useState<Audience>('teacher');
+  const [audience, setAudienceRaw] = useState<Audience>('teacher');
+  /** 老師自己點過版本後，就不再用設定頁的「預設版本」蓋掉（#273）。 */
+  const audienceTouched = useRef(false);
+  const setAudience = (a: Audience) => {
+    audienceTouched.current = true;
+    setAudienceRaw(a);
+  };
+  /** 設定頁的「檔名規則」（#273）；設定還沒讀到前用預設規則。 */
+  const [fileRule, setFileRule] = useState<string | undefined>(undefined);
   const [who, setWho] = useState<string>('');
   const [busy, setBusy] = useState<string | null>(null);
   /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
@@ -212,6 +220,24 @@ export function OutputView() {
     void registerAssetCache();
     void loadReview();
   }, [ok]);
+  // 設定頁的「預設版本」與「檔名規則」（三層合併後的結果，含這次輸出的單次覆寫）
+  const kindNow = s?.kind;
+  useEffect(() => {
+    if (!ok || !kindNow) return;
+    let alive = true;
+    import('../editor/state')
+      .then(async (ed) => {
+        await ed.load();
+        if (!alive) return;
+        const set = resolveSettings(ed.layers(), kindNow);
+        if (!audienceTouched.current) setAudienceRaw(set.version);
+        setFileRule(set.filenameRule);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [ok, kindNow]);
   useEffect(() => {
     if (msg?.kind !== 'ok') return;
     const t = setTimeout(() => setMsg(null), 8000);
@@ -221,7 +247,7 @@ export function OutputView() {
   const review = st.review ?? emptyReview(s?.surveyId ?? '');
   const summary = useMemo(() => (ok && s.kind === 'feedback' ? runFeedback(s, st.stats) : null), [ok, s, st.stats]);
   const raters = useMemo(() => (ok && s.kind === 'feedback' ? feedbackRecords(s).map((r) => r.rater) : []), [ok, s]);
-  const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters) : []), [ok, s, summary, review, audience, raters]);
+  const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters, { fileNameRule: fileRule }) : []), [ok, s, summary, review, audience, raters, fileRule]);
   const qs = useMemo(() => (ok && s.kind === 'opinion' ? opinionQuestions(s, st.stats) : null), [ok, s, st.stats]);
   const vote = useMemo(() => (ok && s.kind === 'vote' ? runVote(s, st.stats) : null), [ok, s, st.stats]);
   const people = useMemo(() => (ok && summary ? allPeople(s, summary, raters) : []), [ok, s, summary, raters]);
@@ -315,7 +341,7 @@ export function OutputView() {
   const base = s.name;
   /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
   const withCharts = async () => {
-    const list = personalInputs(s, summary!, review, audience, raters);
+    const list = personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule });
     if (audience === 'parent') return list;
     const tools = await docTools();
     const { buildChart } = await import('../chart-types');

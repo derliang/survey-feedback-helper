@@ -1,7 +1,7 @@
 // 2026-12-21 全面檢視（app 線）的修正測試：個別學生版本鍵、審稿指紋、設定接線等。全部是虛構資料。
 import { describe, expect, it } from 'vitest';
 import { defaultStatsOpts, runFeedback } from './analysis';
-import { personalInputs } from './output';
+import { personalFileName, personalInputs } from './output';
 import { adoptClean, commentState, commentTextAt, emptyReview, finalText, reviewCounts, setComment, stampReview, staleReviews, undoAdoptClean } from './review';
 import { studentKey } from './student-key';
 import { testSession } from './test-support';
@@ -116,5 +116,26 @@ describe('批次採用沒有提醒詞的留言（#286）', () => {
     r = undoAdoptClean(setComment(res.review, 'f2', 'adopt'), res.keys);
     expect(commentState(r, 'f0')).toBe('pending');
     expect(commentState(r, 'f2')).toBe('adopt');
+  });
+});
+
+describe('設定頁的檔名規則接到個人回饋單（#273）', () => {
+  const CSV3 = ['班級,填寫者,被評者,被評座號,內容,意見', '101,王大明,林雅婷,3,4,很好', '101,林雅婷,王大明,12,5,很棒'].join('\n');
+  const ROLES3 = { 班級: 'respondentClass', 填寫者: 'respondentName', 被評者: 'targetName', 被評座號: 'targetSeat', 內容: 'score', 意見: 'comment' };
+  it('規則 {座號}_{姓名}', () => {
+    const s = session(CSV3, ROLES3, 'feedback');
+    const sum = runFeedback(s, defaultStatsOpts());
+    const names = personalInputs(s, sum, emptyReview('s1'), 'teacher', [], { fileNameRule: '{座號}_{姓名}' }).map((p) => p.fileName);
+    expect(names).toEqual(['03_林雅婷', '12_王大明']);
+  });
+  it('沒設定時與舊版相同（座號補兩位＋空格＋姓名）', () => {
+    const s = session(CSV3, ROLES3, 'feedback');
+    const sum = runFeedback(s, defaultStatsOpts());
+    expect(personalInputs(s, sum, emptyReview('s1'), 'teacher', []).map((p) => p.fileName)).toEqual(['03 林雅婷', '12 王大明']);
+  });
+  it('空的變數不留多餘分隔；不能當檔名的字元換掉', () => {
+    expect(personalFileName('{班級}_{座號}_{姓名}_回饋單', { 班級: '', 座號: '', 姓名: '林雅婷', 事項: '報告' })).toBe('林雅婷_回饋單');
+    expect(personalFileName('{事項}/{姓名}', { 班級: '', 座號: '5', 姓名: '王大明', 事項: 'A:B' })).toBe('A_B_王大明');
+    expect(personalFileName('{班級}', { 班級: '', 座號: '', 姓名: '王大明', 事項: '' })).toBe('王大明');
   });
 });

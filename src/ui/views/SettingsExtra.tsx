@@ -61,18 +61,6 @@ export function DefaultsCard() {
       <input id={`def-${k}`} class="input" type="text" value={mine[k] ?? value[k]} onInput={(e) => setLayerValue(layer, kind, k, (e.target as HTMLInputElement).value)} />
     </div>
   );
-  const toggle = (k: 'deidentify' | 'showOthersNames' | 'showRawComments' | 'showClassCompare') => (
-    <div class="field" key={k}>
-      <label class="check">
-        <input type="checkbox" checked={value[k]} onChange={(e) => setLayerValue(layer, kind, k, (e.target as HTMLInputElement).checked)} />
-        <span>
-          {D.toggles[k]}
-        </span>
-      </label>
-      <Tag k={k} />
-    </div>
-  );
-
   return (
     <section class="card" data-testid="defaults-card">
       <h2>{D.title}</h2>
@@ -114,10 +102,7 @@ export function DefaultsCard() {
           </div>
         </div>
         {text('filenameRule')}
-        {toggle('deidentify')}
-        {toggle('showOthersNames')}
-        {toggle('showRawComments')}
-        {toggle('showClassCompare')}
+        {/* 「姓名換代號」「顯示他人姓名」「附上原始留言」「顯示班級比較」四個開關輸出還沒接上，先不顯示，免得說明與功能不一致（#273）。 */}
         <div class="field">
           <div class="label-row">
             <label class="label" for="def-keywords">

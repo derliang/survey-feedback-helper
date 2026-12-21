@@ -19,6 +19,7 @@ import { finalText, type Review } from './review';
 import type { Session } from './store';
 import { fillName } from './phrases';
 import { overrideKeyFor } from './student-key';
+import { fillVars } from '../export/model';
 
 export type Audience = ViewKind;
 
@@ -83,6 +84,23 @@ export interface PersonalOutput {
   overrideKey: string;
 }
 
+/** 設定頁的預設檔名規則：與原本的「座號 姓名」相同（座號補成兩位）。 */
+export const DEFAULT_FILENAME_RULE = '{座號} {姓名}';
+
+/**
+ * 依設定頁「檔名規則」組出個人回饋單檔名（#273）。座號補成兩位；空的變數留下的多餘分隔符號會去掉；
+ * 檔名不能用的字元換成「_」；組不出東西時退回姓名。
+ */
+export function personalFileName(rule: string | undefined, v: { 班級: string; 座號: string; 姓名: string; 事項: string }): string {
+  const seat = v.座號 === '' ? '' : v.座號.padStart(2, '0');
+  const raw = fillVars(rule && rule.trim() !== '' ? rule : DEFAULT_FILENAME_RULE, { ...v, 座號: seat });
+  const out = raw
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/([_\-\s])[_\-\s]+/g, '$1')
+    .replace(/^[_\-\s.]+|[_\-\s.]+$/g, '');
+  return out === '' ? v.姓名 || '回饋單' : out;
+}
+
 /** 每位被評對象一份個人回饋單的輸入。 */
 export function personalInputs(
   s: Session,
@@ -90,6 +108,7 @@ export function personalInputs(
   review: Review,
   audience: Audience,
   raters: PersonRef[],
+  opts: { fileNameRule?: string } = {},
 ): PersonalOutput[] {
   const map: PseudonymMap = pseudonymize(allPeople(s, summary, raters));
   const sorted = [...summary.targets].sort((a, b) => Number(seatText(a.person)) - Number(seatText(b.person)) || nameText(a.person).localeCompare(nameText(b.person), 'zh-Hant'));
@@ -121,10 +140,9 @@ export function personalInputs(
         .filter((g) => g.self !== null && g.others !== null)
         .map((g) => ({ item: summary.items.find((i) => i.id === g.itemId)?.label ?? g.itemId, others: g.others as number, self: g.self as number })),
     };
-    const prefix = seat === '' ? '' : `${seat.padStart(2, '0')} `;
     const commentKeys = reviewed.comments.slice(0, comments.length).map((c) => feedbackKey(c.recordId));
     const overrideKey = overrideKeyFor(t.person, s.rosterRows ?? []);
-    return { key: t.key, chart: chartData(summary, t, s.scale), fileName: `${prefix}${nameText(t.person)}`, input, comments, commentKeys, overrideKey };
+    return { key: t.key, chart: chartData(summary, t, s.scale), fileName: personalFileName(opts.fileNameRule, { 班級: classText(t.person), 座號: seat, 姓名: nameText(t.person), 事項: s.name }), input, comments, commentKeys, overrideKey };
   });
 }
 

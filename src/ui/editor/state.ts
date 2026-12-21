@@ -1,7 +1,7 @@
 // 編輯器的畫面狀態：自己一個小 store，不碰 app 的 store（只讀資料夾狀態、用它的提示訊息）。
 // 編輯器資料（我的範本、學生覆寫、圖片）寫進資料夾的 EDITOR_FILE；沒有資料夾時只留在記憶體並提示下載。
 import { useEffect, useReducer } from 'preact/hooks';
-import { getState as appState, onFolderChange, set as appSet } from '../../app/store';
+import { getState as appState, onFolderChange, set as appSet, setSettingsKeywords } from '../../app/store';
 import type { FolderStore } from '../../storage';
 import { createDebouncedFile } from '../../storage/debounced-file';
 import { addUnsavedCheck } from '../../app/update';
@@ -15,7 +15,7 @@ import { pickTemplates, type TemplatePick } from '../../app/render';
 import { migrateStudentKeys } from '../../app/student-key';
 import { EDITOR_FILE, type EditorData, emptyEditorData, mergeEditorData, parseEditorData, serializeEditorData } from '../../editor/project';
 import type { EBlock, EBlockKind, EditorTemplate, PageSpec } from '../../editor/types';
-import { type Layer, type ReportSettings, emptyLayers } from '../../editor/settings';
+import { type Layer, type ReportSettings, emptyLayers, resolveSettings } from '../../editor/settings';
 import { extra } from '../strings-extra';
 
 export type Screen = 'library' | 'edit';
@@ -119,6 +119,12 @@ export async function load(): Promise<void> {
   }
   if (st.loaded) return; // 讀檔期間已由別的呼叫載入
   put({ loaded: true, data, unsaved, useId: data.settings.global.templateId || null });
+  shareKeywords();
+}
+
+/** 把設定頁的「關鍵字提醒」交給審稿（新建的審稿會併進去，#273）。 */
+function shareKeywords(): void {
+  setSettingsKeywords((kind) => (st.loaded ? resolveSettings(layers(), kind).keywords : []));
 }
 
 /**
@@ -374,9 +380,10 @@ export function setLayerValue<K extends keyof ReportSettings>(layer: Layer, kind
     else n[key] = value;
     return n;
   };
-  if (layer === 'run') return put({ run: strip(st.run) });
-  if (layer === 'global') return save({ ...st.data, settings: { ...st.data.settings, global: strip(st.data.settings.global) } });
-  save({ ...st.data, settings: { ...st.data.settings, byKind: { ...st.data.settings.byKind, [kind]: strip(st.data.settings.byKind[kind] ?? {}) } } });
+  if (layer === 'run') put({ run: strip(st.run) });
+  else if (layer === 'global') save({ ...st.data, settings: { ...st.data.settings, global: strip(st.data.settings.global) } });
+  else save({ ...st.data, settings: { ...st.data.settings, byKind: { ...st.data.settings.byKind, [kind]: strip(st.data.settings.byKind[kind] ?? {}) } } });
+  if (key === 'keywords') shareKeywords();
 }
 
 // ---- 備份與還原 ----
