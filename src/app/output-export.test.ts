@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { tableFromCsv } from '../core';
 import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
 import { analyzeColumns, detectScale } from './columns';
-import { classSummaryInput, displayTopic, opinionReport, opinionSheets, voteReport, voteSheets } from './output';
+import { classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from './output';
+import { classDocFromTemplate } from './render';
+import { builtinTemplates } from '../editor/builtin';
 import { emptyReview } from './review';
 import type { Session } from './store';
 import { emptyCourseState } from './course-app';
@@ -110,5 +112,55 @@ describe('標題與檔名不帶「(回覆)」（#298）', () => {
     const { classSummaryXlsx } = await import('../export/xlsx');
     const { strFromU8, unzipSync } = await import('fflate');
     expect(strFromU8(unzipSync(classSummaryXlsx(c))['xl/worksheets/sheet1.xml']!)).not.toContain('(回覆)');
+  });
+});
+
+describe('班級總表：評分人數欄、混班（#294）與表格只有一份實作（#309）', () => {
+  const MIX = ['填寫者,被評者班級,被評者座號,被評者,內容,台風', 'A,102,1,李二,8,9', 'B,101,2,王一,7,8', 'C,101,1,陳三,6,7', 'D,102,2,林四,5,6', 'E,101,1,陳三,9,9'].join('\n');
+  const MIX_ROLES = { 填寫者: 'respondentName', 被評者班級: 'targetClass', 被評者座號: 'targetSeat', 被評者: 'targetName', 內容: 'score', 台風: 'score' };
+  it('兩班：標題含兩班、依班級再依座號排序，表格多一欄「班級」', async () => {
+    const s = session(MIX, MIX_ROLES, 'feedback');
+    const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
+    expect(c.className).toBe('101、102');
+    expect(c.students.map((x) => `${x.class}-${x.seat}`)).toEqual(['101-1', '101-2', '102-1', '102-2']);
+    const d = classDocFromTemplate(builtinTemplates()[1]!, c, { version: 'teacher' });
+    const t = d.blocks.find((b) => b.type === 'table');
+    if (t?.type !== 'table') throw new Error('應有表格');
+    expect(t.header.slice(0, 3)).toEqual(['班級', '座號', '姓名']);
+    expect(t.rows[0]!.slice(0, 3)).toEqual(['101', '1', '陳三']);
+    const { xlsxSource } = await import('../core/xlsx');
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    const rows = (await xlsxSource(classSummaryXlsx(c)).sheets())[0]!.rows;
+    expect(rows[0]![0]).toContain('101、102');
+    expect(rows[2]).toEqual(t.header);
+  });
+  it('單一班級不加班級欄；Word／PDF 與 Excel 表頭相同，都有「評分人數」與註記', async () => {
+    const s = session(FB, FB_ROLES, 'feedback');
+    const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
+    const d = classDocFromTemplate(builtinTemplates()[1]!, c, { version: 'teacher' });
+    const t = d.blocks.find((b) => b.type === 'table');
+    if (t?.type !== 'table') throw new Error('應有表格');
+    expect(t.header).not.toContain('班級');
+    expect(t.header.at(-1)).toBe('評分人數');
+    expect(JSON.stringify(d.blocks)).toContain('評分人數很少');
+    expect(t.widths.reduce((a, x) => a + x, 0)).toBeCloseTo(d.page!.w - d.page!.mx * 2, 3);
+    const { xlsxSource } = await import('../core/xlsx');
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    expect((await xlsxSource(classSummaryXlsx(c)).sheets())[0]!.rows[2]).toEqual(t.header);
+  });
+  it('座號不是數字時排序仍穩定（數字在前、文字依字典序）', () => {
+    const s = session(['填寫者,被評者座號,被評者,內容', 'A,B2,甲,5', 'B,10,乙,6', 'C,2,丙,7', 'D,A1,丁,8'].join('\n'), { 填寫者: 'respondentName', 被評者座號: 'targetSeat', 被評者: 'targetName', 內容: 'score' }, 'feedback');
+    const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
+    expect(c.students.map((x) => x.seat)).toEqual(['2', '10', 'A1', 'B2']);
+  });
+
+  it('混班時個人回饋單依班級排序，檔名帶班級，兩班同座號同名不需要「(2)」（#305）', () => {
+    const csv = ['填寫者,被評者班級,被評者座號,被評者,內容', 'A,乙班,5,王小明,8', 'B,甲班,5,王小明,7', 'C,甲班,6,陳大同,6'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 被評者班級: 'targetClass', 被評者座號: 'targetSeat', 被評者: 'targetName', 內容: 'score' }, 'feedback');
+    const sum = runFeedback(s, defaultStatsOpts());
+    const list = personalInputs(s, sum, emptyReview('s1'), 'teacher', []);
+    expect(list.map((p) => p.fileName)).toEqual(['甲班-05 王小明', '甲班-06 陳大同', '乙班-05 王小明']);
+    const one = session(FB, FB_ROLES, 'feedback');
+    expect(personalInputs(one, runFeedback(one, defaultStatsOpts()), emptyReview('s1'), 'teacher', []).every((p) => !p.fileName.includes('-'))).toBe(true);
   });
 });

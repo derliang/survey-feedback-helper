@@ -5,7 +5,8 @@ import type { StudentOverride } from '../editor/overrides';
 import { walk } from '../editor/ops';
 import { chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
 import * as advanced from '../export/advanced';
-import { cleanTopic, contentWidth, diffText, tidyFilled, type Block, type DocModel } from '../export/model';
+import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel } from '../export/model';
+import { classSummaryTable, scoreTable } from '../export/templates';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 
 const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toFixed(1));
@@ -62,41 +63,6 @@ interface CommonCtx {
 }
 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
-function scoreTable(inp: PersonalFeedbackInput, width: number): Block {
-  const rows = inp.items.map((it) => [it.label, fmt1(it.mine), fmt1(it.classMean), it.mine !== null && it.classMean !== null ? diffText(it.mine, it.classMean) : '—']);
-  rows.push(['平均', fmt1(inp.average.mine), fmt1(inp.average.classMean), inp.average.mine !== null && inp.average.classMean !== null ? diffText(inp.average.mine, inp.average.classMean) : '—']);
-  const w1 = Math.min(100, width / 4);
-  return {
-    type: 'table',
-    widths: [width - w1 * 2 - 57.58, w1, w1, 57.58],
-    header: ['向度', '你的平均', '班級平均', '差距'],
-    rows,
-    emphasisRows: [rows.length - 1],
-    align: ['left', 'center', 'center', 'center'],
-    rowH: 24,
-    size: 10.5,
-  };
-}
-
-function classTable(inp: ClassSummaryInput, width: number): Block {
-  const seatW = 40,
-    nameW = 70,
-    meanW = 56;
-  const itemW = (width - seatW - nameW - meanW) / Math.max(1, inp.items.length);
-  const rows = inp.students.map((s) => [String(s.seat), s.name, ...s.values.map(fmt1), fmt1(s.mean)]);
-  rows.push(['', '班級平均', ...inp.classMeans.map(fmt1), fmt1(inp.classOverall)]);
-  return {
-    type: 'table',
-    widths: [seatW, nameW, ...inp.items.map(() => itemW), meanW],
-    header: ['座號', '姓名', ...inp.items, '平均'],
-    rows,
-    emphasisRows: [rows.length - 1],
-    align: ['center', 'left', ...inp.items.map(() => 'center' as const), 'center'],
-    rowH: 22,
-    size: 10,
-  };
-}
 
 const finish = (doc: DocModel): DocModel => ({ ...doc, footerText: clean(doc.footerText) });
 
@@ -166,7 +132,7 @@ export function classDocFromTemplate(t: EditorTemplate, inp: ClassSummaryInput, 
     compile(t, {
       version: ctx.version,
       vars,
-      slot: (name) => (name === SLOTS.classTable ? [classTable(inp, width)] : []),
+      slot: (name) => (name === SLOTS.classTable ? classSummaryTable(inp, width) : []),
       image: (src) => dataUrlToPng(ctx.images?.[src]),
       title: tidyFilled(`${inp.className} ${cleanTopic(inp.topic)} 班級總表`),
     }),

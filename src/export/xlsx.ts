@@ -3,7 +3,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { normalizeText } from './model';
 import { seatCell } from './seatcell';
-import type { ClassSummaryInput } from './templates';
+import { classSummaryColumns, classSummaryTitle, LOW_SAMPLE_NOTE, type ClassSummaryInput } from './templates';
 
 export type XStyle = 'title' | 'header' | 'text' | 'num' | 'emphText' | 'emphNum' | 'pct';
 export type XValue = string | number | null;
@@ -160,19 +160,25 @@ export function buildXlsx(sheets: XSheet[]): Uint8Array {
   return zipSync(files, { level: 6 });
 }
 
-/** 班級總表的 xlsx（數字存成數字，可再計算；平均列強調）。 */
+/** 班級總表的 xlsx（數字存成數字，可再計算；平均列強調）。欄位與 Word／PDF 共用 classSummaryColumns（#294）。 */
 export function classSummaryXlsx(inp: ClassSummaryInput): Uint8Array {
   const n = (v: number | null): XCell => ({ v, s: 'num' });
   const en = (v: number | null): XCell => ({ v, s: 'emphNum' });
-  const withN = inp.students.some((s) => s.raters !== undefined);
-  const lowAny = inp.students.some((s) => s.lowSample);
+  const { header, mixed, withN, lowAny } = classSummaryColumns(inp);
   const rows: XCell[][] = [
-    [{ v: `${inp.className} ${inp.topic} 班級總表`, s: 'title' }],
+    [{ v: classSummaryTitle(inp), s: 'title' }],
     [],
-    ['座號', '姓名', ...inp.items, '平均', ...(withN ? ['評分人數'] : [])].map((v) => ({ v, s: 'header' as const })),
-    ...inp.students.map((s) => [seatCell(s.seat), { v: s.name, s: 'text' as const }, ...s.values.map(n), n(s.mean), ...(withN ? [s.raters === undefined ? '' : s.lowSample ? { v: `${s.raters}＊`, s: 'text' as const } : { v: s.raters, s: 'text' as const }] : [])]),
-    [{ v: '', s: 'emphText' as const }, { v: '班級平均', s: 'emphText' as const }, ...inp.classMeans.map(en), en(inp.classOverall)],
-    ...(lowAny ? [[], ['＊評分人數很少，名次與平均僅供參考。']] : []),
+    header.map((v) => ({ v, s: 'header' as const })),
+    ...inp.students.map((s) => [
+      ...(mixed ? [{ v: s.class ?? '', s: 'text' as const }] : []),
+      seatCell(s.seat),
+      { v: s.name, s: 'text' as const },
+      ...s.values.map(n),
+      n(s.mean),
+      ...(withN ? [s.raters === undefined ? '' : s.lowSample ? { v: `${s.raters}＊`, s: 'text' as const } : { v: s.raters, s: 'text' as const }] : []),
+    ]),
+    [...(mixed ? [{ v: '', s: 'emphText' as const }] : []), { v: '', s: 'emphText' as const }, { v: '班級平均', s: 'emphText' as const }, ...inp.classMeans.map(en), en(inp.classOverall)],
+    ...(lowAny ? [[], [LOW_SAMPLE_NOTE]] : []),
   ];
-  return buildXlsx([{ name: '班級總表', rows, colWidths: [8, 14, ...inp.items.map(() => 14), 10, ...(withN ? [10] : [])], freezeRows: 3, printTitleRows: [3, 3] }]);
+  return buildXlsx([{ name: '班級總表', rows, colWidths: [...(mixed ? [10] : []), 8, 14, ...inp.items.map(() => 14), 10, ...(withN ? [10] : [])], freezeRows: 3, printTitleRows: [3, 3] }]);
 }

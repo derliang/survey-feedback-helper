@@ -32,8 +32,6 @@ export const AUDIENCE_NAMES: Record<Audience, string> = { teacher: '教師版', 
 export const feedbackKey = (recordId: number): string => `f${recordId}`;
 export const openKey = (col: number, row: number): string => `o${col}:${row}`;
 
-const ref = (name: string): PersonRef => ({ class: null, seat: null, name });
-
 /** 名單與資料裡出現過的所有人，用來遮蔽留言裡的姓名（名單外的人名無法辨識）。 */
 export function allPeople(s: Session, summary: FeedbackSummary, raters: PersonRef[]): PersonRef[] {
   return [...rosterStudents(s).map((st) => ({ class: st.class, seat: st.seat, name: st.name })), ...summary.targets.map((t) => t.person), ...raters];
@@ -49,6 +47,39 @@ export function reviewedTarget(t: TargetResult, review: Review, audience: Audien
 const seatText = (p: PersonRef): string => cellText(p.seat);
 const classText = (p: PersonRef): string => cellText(p.class);
 const nameText = (p: PersonRef): string => cellText(p.name);
+
+/** 班級排序鍵：中文數字（一～九十九）與天干（甲乙丙…）換成數字，讓「八年四班」排在「八年五班」前、「甲班」在「乙班」前。 */
+const STEMS = '甲乙丙丁戊己庚辛壬癸';
+const CN = '〇一二三四五六七八九';
+function classKey(s: string): string {
+  return s
+    .replace(/[〇零一二三四五六七八九十]+/g, (m) => {
+      const d = (c: string) => (c === '零' ? 0 : CN.indexOf(c));
+      if (!m.includes('十')) return [...m].map(d).join('');
+      const [hi, lo] = m.split('十');
+      return String((hi ? d(hi.at(-1)!) : 1) * 10 + (lo ? d(lo[0]!) : 0));
+    })
+    .replace(/[甲乙丙丁戊己庚辛壬癸]/g, (c) => String(STEMS.indexOf(c) + 1));
+}
+/** 座號排序：數字在前（依大小）、不是數字的依字典序；比較結果一定是數字（不會因 NaN 依瀏覽器而定）。 */
+function seatOrder(a: string, b: string): number {
+  const na = a.trim() === '' ? NaN : Number(a);
+  const nb = b.trim() === '' ? NaN : Number(b);
+  const ia = Number.isFinite(na),
+    ib = Number.isFinite(nb);
+  if (ia && ib) return na - nb;
+  if (ia !== ib) return ia ? -1 : 1;
+  return a.localeCompare(b, 'zh-Hant', { numeric: true });
+}
+/** 被評者排序：班級 → 座號 → 姓名（#294、#305：混班時不再兩班交錯）。 */
+export function personOrder(a: PersonRef, b: PersonRef): number {
+  return classKey(classText(a)).localeCompare(classKey(classText(b)), 'zh-Hant', { numeric: true }) || seatOrder(seatText(a), seatText(b)) || nameText(a).localeCompare(nameText(b), 'zh-Hant');
+}
+/** 多個班級時的總稱：三班以內列出（「101、102」），更多就寫「混班」。 */
+function classesLabel(classes: string[]): string {
+  const list = [...new Set(classes.filter((c) => c !== ''))].sort((a, b) => classKey(a).localeCompare(classKey(b), 'zh-Hant', { numeric: true }));
+  return list.length <= 3 ? list.join('、') : '混班';
+}
 
 /** 圖表要畫的資料（這位被評者＋全班）。純資料，由 ui/chart-types 畫成 SVG。 */
 export interface ChartData {
@@ -94,7 +125,8 @@ export function personalInputs(
   raters: PersonRef[],
 ): PersonalOutput[] {
   const map: PseudonymMap = pseudonymize(allPeople(s, summary, raters));
-  const sorted = [...summary.targets].sort((a, b) => Number(seatText(a.person)) - Number(seatText(b.person)) || nameText(a.person).localeCompare(nameText(b.person), 'zh-Hant'));
+  const sorted = [...summary.targets].sort((a, b) => personOrder(a.person, b.person));
+  const mixed = new Set(summary.targets.map((t) => classText(t.person))).size > 1;
   const itemLabels = summary.items.map((i) => i.label);
   const totals = summary.targets.map((t) => t.total).filter((x): x is number => x !== null);
   const classMedian = median(totals);
@@ -123,7 +155,9 @@ export function personalInputs(
         .filter((g) => g.self !== null && g.others !== null)
         .map((g) => ({ item: summary.items.find((i) => i.id === g.itemId)?.label ?? g.itemId, others: g.others as number, self: g.self as number })),
     };
-    const prefix = seat === '' ? '' : `${seat.padStart(2, '0')} `;
+    // 混班時檔名前面加班級，兩班同座號同名也分得出來（#305）
+    const cls = mixed && classText(t.person) ? `${classText(t.person)}-` : '';
+    const prefix = cls + (seat === '' ? '' : `${seat.padStart(2, '0')} `);
     const commentKeys = reviewed.comments.slice(0, comments.length).map((c) => feedbackKey(c.recordId));
     return { key: t.key, chart: chartData(summary, t, s.scale), fileName: `${prefix}${nameText(t.person)}`, input, comments, commentKeys };
   });
@@ -135,12 +169,12 @@ export function batchItems(list: { fileName: string; doc: DocModel }[]): BatchIt
 
 /** 班級總表（教師用）。 */
 export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSummaryInput {
-  const sorted = [...summary.targets].sort((a, b) => Number(seatText(a.person)) - Number(seatText(b.person)));
+  const sorted = [...summary.targets].sort((a, b) => personOrder(a.person, b.person));
   return {
-    className: classText(sorted[0]?.person ?? ref('')),
+    className: classesLabel(sorted.map((t) => classText(t.person))),
     topic: displayTopic(s),
     items: summary.items.map((i) => i.label),
-    students: sorted.map((t) => ({ seat: seatText(t.person), name: nameText(t.person), values: t.averageRow, mean: t.total, raters: t.raters, lowSample: isLowSample(t.raters) })),
+    students: sorted.map((t) => ({ class: classText(t.person), seat: seatText(t.person), name: nameText(t.person), values: t.averageRow, mean: t.total, raters: t.raters, lowSample: isLowSample(t.raters) })),
     classMeans: summary.classItemMeans,
     classOverall: summary.classMean.value,
   };
