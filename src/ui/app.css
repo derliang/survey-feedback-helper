@@ -7,6 +7,16 @@
 html {
   color-scheme: light dark;
 }
+/* 疊放順序統一表（#325）：數字越大越上層。新的浮層一律從這裡挑，不再各寫各的數字。 */
+:root {
+  --z-actbar: 15;
+  --z-topbar: 20;
+  --z-status: 40;
+  --z-scrim: 50;
+  --z-toast: 60;
+  --z-offline: 70;
+  --z-skip: 100;
+}
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -57,7 +67,7 @@ select {
 .skip:focus {
   left: var(--sp-2);
   top: var(--sp-2);
-  z-index: 100;
+  z-index: var(--z-skip);
   background: var(--card);
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-sm);
@@ -128,7 +138,7 @@ select {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 70;
+  z-index: var(--z-offline);
 }
 .offline-banner .ic {
   color: var(--ink3);
@@ -163,7 +173,7 @@ select {
   border-bottom: 1px solid var(--line-soft);
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: var(--z-topbar);
 }
 .folder-strip {
   display: none;
@@ -983,7 +993,7 @@ button.tile {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 15;
+  z-index: var(--z-actbar);
   display: flex;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));
@@ -1000,7 +1010,7 @@ body:has(.scrim) {
 .scrim {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-scrim);
   background: var(--scrim);
   display: flex;
   align-items: flex-end;
@@ -1071,11 +1081,11 @@ body:has(.scrim) {
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(96px + env(safe-area-inset-bottom));
-  z-index: 55;
+  z-index: var(--z-status);
   width: min(32rem, calc(100vw - 32px));
   display: grid;
   gap: var(--sp-2);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  box-shadow: 0 4px 16px var(--shadow);
 }
 .out-prog {
   display: block;
@@ -1102,7 +1112,7 @@ body:has(.scrim) {
   margin-inline: auto;
   width: fit-content;
   bottom: calc(96px + env(safe-area-inset-bottom));
-  z-index: 60;
+  z-index: var(--z-toast);
   background: var(--ink);
   color: var(--paper);
   padding: var(--sp-3) var(--sp-4);
@@ -3129,7 +3139,7 @@ details[open] > :not(summary) {
     right: 0;
     bottom: 0;
     margin: 0;
-    z-index: 15;
+    z-index: var(--z-actbar);
     justify-content: flex-end;
     background: var(--card);
     border-top: 1px solid var(--line-soft);
@@ -3256,7 +3266,7 @@ details[open] > :not(summary) {
   left: var(--sp-4);
   right: var(--sp-4);
   bottom: calc(88px + env(safe-area-inset-bottom));
-  z-index: 40;
+  z-index: var(--z-status);
   max-width: 640px;
   margin-inline: auto;
   box-shadow: var(--shadow);
@@ -3576,7 +3586,7 @@ ul.chips {
 .tally-full {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-skip);
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);

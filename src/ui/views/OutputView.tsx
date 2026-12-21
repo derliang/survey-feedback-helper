@@ -1,4 +1,4 @@
-import type { ComponentType } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { feedbackRecords, multiElected, opinionQuestions, runFeedback, runVote, voteGuardPending } from '../../app/analysis';
 import {
@@ -181,6 +181,51 @@ function ProgressNotice(props: { stage: Stage; progN: { d: number; t: number } |
   );
 }
 
+/**
+ * 「⋯」更多選單（#325）：開啟時焦點進第一項；點選單外、按 Esc 都會關閉，Esc 把焦點還給「⋯」。
+ */
+function MoreMenu(props: { disabled: boolean; label: string; children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const ac = new AbortController();
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!box.current?.contains(e.target as Node)) setOpen(false);
+      },
+      { signal: ac.signal },
+    );
+    return () => ac.abort();
+  }, [open]);
+  const shown = open && !props.disabled;
+  return (
+    <div
+      class="out-more"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        btn.current?.focus();
+      }}
+    >
+      <button class="btn secondary" type="button" ref={btn} aria-label={props.label} aria-haspopup="menu" aria-expanded={shown} disabled={props.disabled} onClick={() => setOpen((v) => !v)}>
+        ⋯
+      </button>
+      {shown && (
+        // 選了一項就收起選單
+        <div class="out-pop" role="menu" aria-label={props.label} onClick={() => setOpen(false)}>
+          {props.children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 輸出檔名的片段（依介面語言，#324）。 */
 const FN = () => S.output.fileNames;
 
@@ -193,7 +238,6 @@ export function OutputView() {
   const [busy, setBusy] = useState<string | null>(null);
   /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
   const [prog, setProg] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; n: number } } | null>(null);
   /** 輸出進度（D27）：目前階段、第幾份／共幾份、開始時間；取消旗標。 */
   const [stage, setStage] = useState<Stage>('prepare');
@@ -398,7 +442,6 @@ export function OutputView() {
       staleOrFail(e, S.output.printFail);
     } finally {
       setBusy(null);
-      setMoreOpen(false);
     }
   };
 
@@ -521,7 +564,7 @@ export function OutputView() {
                 kind="warn"
                 title={S.output.warnTitle}
                 actions={
-                  <button class="btn secondary small" type="button" onClick={() => { setConfirmed(false); setPreviewOpen(true); }}>
+                  <button class="btn secondary small" type="button" onClick={() => { setConfirmed(false); setMsg(null); setPreviewOpen(true); }}>
                     {previewed ? S.output.previewDone : extra().output.previewFirst(S.output.audiences[audience])}
                   </button>
                 }
@@ -572,18 +615,11 @@ export function OutputView() {
                   {lbl('one-pdf', S.output.pdf)}
                 </button>
                 {!isTouchDevice() && (
-                  <div class="out-more">
-                    <button class="btn secondary" type="button" aria-label={S.output.more} aria-haspopup="true" aria-expanded={moreOpen} disabled={personalDis} onClick={() => setMoreOpen((v) => !v)} onKeyDown={(e) => e.key === 'Escape' && setMoreOpen(false)}>
-                      ⋯
+                  <MoreMenu disabled={personalDis} label={S.output.more}>
+                    <button class="btn secondary" type="button" role="menuitem" onClick={() => void printOne()}>
+                      {lbl('print', S.output.print)}
                     </button>
-                    {moreOpen && !personalDis && (
-                      <div class="out-pop">
-                        <button class="btn secondary" type="button" onClick={() => void printOne()}>
-                          {lbl('print', S.output.print)}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  </MoreMenu>
                 )}
               </div>
               {!previewed && (

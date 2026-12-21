@@ -348,3 +348,25 @@ describe('#324 英文介面不再出現寫死的中文', () => {
     expect(src(join(UI, 'views/StatsView.tsx'))).not.toMatch(/includes\('重複'\)/);
   });
 });
+
+describe('#325 輸出頁的下載提示不再壓在預覽視窗上；「⋯」選單點外面會關', () => {
+  const z = (name: string): number => Number(new RegExp(`--z-${name}: (\\d+);`).exec(CSS)?.[1]);
+  const zOf = (sel: string): string => {
+    const i = CSS.indexOf(`${sel} {`);
+    return /z-index: ([^;]+);/.exec(CSS.slice(i, CSS.indexOf('}', i)))?.[1] ?? '';
+  };
+  it('疊放順序表：提示在遮罩之下，toast 在遮罩之上', () => {
+    expect(z('status')).toBeLessThan(z('scrim'));
+    expect(z('toast')).toBeGreaterThan(z('scrim'));
+    expect(zOf('.out-status')).toBe('var(--z-status)');
+    expect(zOf('.scrim')).toBe('var(--z-scrim)');
+    expect(CSS).not.toMatch(/rgb\(0 0 0 \/ 18%\)/);
+  });
+  it('開預覽時清掉舊訊息；選單是 menu／menuitem 並處理外部點擊', () => {
+    const out = src(join(UI, 'views/OutputView.tsx'));
+    expect(out).toMatch(/setMsg\(null\); setPreviewOpen\(true\)/);
+    expect(out).toMatch(/aria-haspopup="menu"/);
+    expect(out).toMatch(/role="menuitem"/);
+    expect(out).toMatch(/addEventListener\(\s*'pointerdown'/);
+  });
+});
