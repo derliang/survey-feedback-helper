@@ -16,7 +16,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
   const [extras, setExtras] = useState<ExtraWave[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const session = useApp().session;
-  const trend = useMemo(() => trendOf(extras, { label: `${label}（${S.trend.current}）`, summary: current }), [extras, current, label]);
+  const trend = useMemo(() => trendOf(extras, { label: `${label}${S.paren(S.trend.current)}`, summary: current }), [extras, current, label]);
   const enough = trend.labels.length >= 2;
 
   const onFiles = async (files: FileList | null) => {

@@ -2,7 +2,6 @@ import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { feedbackRecords, multiElected, opinionQuestions, runFeedback, runVote, voteGuardPending } from '../../app/analysis';
 import {
-  AUDIENCE_NAMES,
   type Audience,
   classSummaryInput,
   opinionReport,
@@ -182,6 +181,9 @@ function ProgressNotice(props: { stage: Stage; progN: { d: number; t: number } |
   );
 }
 
+/** 輸出檔名的片段（依介面語言，#324）。 */
+const FN = () => S.output.fileNames;
+
 export function OutputView() {
   const st = useApp();
   const s = st.session;
@@ -317,9 +319,9 @@ export function OutputView() {
         const X = extra().output;
         const at = failedAtText(progRef.current?.get() ?? null, X.failedAt);
         const pz = (e as { partialZip?: Uint8Array | null; done?: number; cause?: unknown }) ?? {};
-        const partial = pz.partialZip ? { name: `${base} 個人回饋單 ${AUDIENCE_NAMES[audience]}（已完成 ${pz.done} 份）.zip`, bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
+        const partial = pz.partialZip ? { name: `${base} ${FN().personal} ${FN().audience[audience]}${FN().partial(pz.done ?? 0)}.zip`, bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
         const why = partial ? failReason(pz.cause) : failReason(e);
-        setMsg({ kind: 'bad', text: `${S.output.failed.replace('，請再試一次。', '。')}${at} ${X.reasons[why]} ${X.alt}`, retry: () => void run(label, job), partial });
+        setMsg({ kind: 'bad', text: `${S.output.failedShort}${at} ${X.reasons[why]} ${X.alt}`, retry: () => void run(label, job), partial });
       }
     } finally {
       setBusy(null);
@@ -357,7 +359,7 @@ export function OutputView() {
   const classTable = (fmt: Fmt) =>
     run(`class-${fmt}`, async () => {
       const input = classSummaryInput(s, summary!);
-      const name = `${base} 班級總表.${fmt}`;
+      const name = `${base} ${FN().classTable}.${fmt}`;
       if (fmt === 'xlsx') return { name, bytes: (await loadXlsx()).classSummaryXlsx(input), mime: MIME.xlsx };
       const doc = (await docTools()).summary(input);
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
@@ -374,7 +376,7 @@ export function OutputView() {
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
       const doc = (await docTools()).personal(pick.input, audience);
       guard(pick.key, doc);
-      const name = `${pick.fileName} ${AUDIENCE_NAMES[audience]}.${fmt}`;
+      const name = `${pick.fileName} ${FN().audience[audience]}.${fmt}`;
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
       const { renderPdf, loadFonts } = await loadPdf();
       {
@@ -409,7 +411,7 @@ export function OutputView() {
       const items = list.map((p) => {
         const doc = tools.personal(p.input, audience);
         guard(p.key, doc);
-        return { name: `${p.fileName} ${AUDIENCE_NAMES[audience]}`, doc };
+        return { name: `${p.fileName} ${FN().audience[audience]}`, doc };
       });
       const missing = new Set<string>();
       const fonts = await loadFonts();
@@ -427,12 +429,12 @@ export function OutputView() {
         },
         (cs) => cs.forEach((c) => missing.add(c)),
       );
-      return { name: `${base} 個人回饋單 ${AUDIENCE_NAMES[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };
+      return { name: `${base} ${FN().personal} ${FN().audience[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };
     });
 
   const report = (fmt: Fmt) =>
     run(`report-${fmt}`, async () => {
-      const name = `${base} ${vote ? '票選結果' : '統計報告'}.${fmt}`;
+      const name = `${base} ${vote ? FN().vote : FN().report}.${fmt}`;
       if (fmt === 'xlsx') {
         const { buildXlsx } = await loadXlsx();
         const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min);
@@ -617,7 +619,7 @@ export function OutputView() {
                 </Notice>
               )}
               {voteGate === 0 && multiElected(vote.positions).length > 0 && (
-                <Notice kind="warn">{vt().multiElected(multiElected(vote.positions).map((m) => `${m.name}（${m.positions.join('、')}）`).join('；'))}</Notice>
+                <Notice kind="warn">{vt().multiElected(multiElected(vote.positions).map((m) => `${m.name}${S.paren(m.positions.join(S.listSep))}`).join(S.clauseSep))}</Notice>
               )}
               <div class="table-wrap" hidden={voteGate > 0}>
                 <table class="roster-table vote-sum">
@@ -635,9 +637,9 @@ export function OutputView() {
                         <tr key={p.col.index}>
                           <td>{p.col.label}</td>
                           <td>
-                            <strong>{p.election.elected.join('、') || '—'}</strong>
+                            <strong>{p.election.elected.join(S.listSep) || '—'}</strong>
                           </td>
-                          <td>{top.map((r) => r.votes).join('、') || '—'}</td>
+                          <td>{top.map((r) => r.votes).join(S.listSep) || '—'}</td>
                           <td>{p.election.draw ? <span class="tag warn">{S.output.voteTied}</span> : '—'}</td>
                         </tr>
                       );
@@ -687,7 +689,7 @@ export function OutputView() {
                       const answered = q.kind === 'score' ? q.stat.n : q.kind === 'choice' ? q.stat.answered : q.stat.answers.length;
                       const top = q.kind === 'choice' ? [...q.stat.counts].sort((x, y) => y.count - x.count)[0] : undefined;
                       const gist =
-                        q.kind === 'score' ? (q.stat.mean === null ? '—' : S.output.opinionMean(q.stat.mean.toFixed(2))) : q.kind === 'choice' ? (top ? `${top.option}（${top.count}）` : '—') : '—';
+                        q.kind === 'score' ? (q.stat.mean === null ? '—' : S.output.opinionMean(q.stat.mean.toFixed(2))) : q.kind === 'choice' ? (top ? `${top.option}${S.paren(top.count)}` : '—') : '—';
                       return (
                         <tr key={q.col.index}>
                           <td>{q.col.label}</td>

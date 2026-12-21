@@ -143,7 +143,7 @@ export function RosterView() {
                   setSession({ rosterMixed: isMixedClasses(r.students), rosterName: r.name });
                 }}
               >
-                {r.name}（{r.students.length}）
+                {r.name}{S.paren(r.students.length)}
               </button>
             ))}
           </div>

@@ -15,6 +15,8 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 const TSX = walk(UI).filter((f) => f.endsWith('.tsx'));
 const src = (f: string): string => readFileSync(f, 'utf8');
+/** 去掉註解的原始碼（掃描寫死的文字時不算註解）。 */
+const code = (f: string): string => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 const CSS = readFileSync(join(UI, 'app.css'), 'utf8');
 
 describe('#311 選檔按鈕可以用鍵盤操作', () => {
@@ -301,5 +303,48 @@ describe('#322 統計頁、輸出頁重繪時不重掃整份資料', () => {
     expect(out).toMatch(/const review = useMemo\(/);
     expect(out).toMatch(/const sig = useMemo\(/);
     expect(out).toMatch(/const nameFlags = useMemo\(/);
+  });
+});
+
+describe('#324 英文介面不再出現寫死的中文', () => {
+  it('分隔符、括號、輸出檔名、失敗訊息有英文版', async () => {
+    const { strings } = await import('./strings');
+    const { applyLang } = await import('./locale');
+    expect([strings.listSep, strings.clauseSep, strings.paren(3)]).toEqual(['、', '；', '（3）']);
+    expect(strings.output.fileNames.classTable).toBe('班級總表');
+    await applyLang('en');
+    try {
+      expect([strings.listSep, strings.clauseSep, strings.paren(3)]).toEqual([', ', '; ', ' (3)']);
+      const fn = strings.output.fileNames;
+      const cjk = /[\u3000-\u9fff\uff00-\uffef]/;
+      for (const v of [fn.classTable, fn.personal, fn.vote, fn.report, fn.partial(3), ...Object.values(fn.audience), strings.output.failedShort]) expect(v).not.toMatch(cjk);
+    } finally {
+      await applyLang('zh');
+    }
+  });
+  it('核心的主題與量表標籤檢查回傳代碼，畫面用字串表組句', async () => {
+    const { validateThemes, validateLabels } = await import('../core');
+    expect(validateThemes([{ name: '', keywords: [] }])).toEqual([{ code: 'noName', n: 1 }, { code: 'noWords', name: '', n: 1 }]);
+    expect(validateLabels([{ value: 1, label: 'a' }, { value: 2, label: 'a' }])).toEqual([{ code: 'dupLabel', label: 'a' }]);
+    const { extraEn } = await import('./strings-extra');
+    expect(extraEn.opinionTabs.themeProblem.dupName('Fun')).toBe('Theme "Fun" is listed twice');
+  });
+  it('編輯器新加入區塊的名稱、範例學生與範例資料有英文版', async () => {
+    const { edEn, edZh } = await import('./strings-editor');
+    const cjk = /[\u3000-\u9fff\uff00-\uffef]/;
+    for (const v of [edEn.blkTable, edEn.blkChart, edEn.blkPraise, edEn.blkTeacher, edEn.studentLabel('Alex', '6'), ...edEn.sampleItems, ...edEn.sampleStudents.flat(), ...Object.values(edEn.sampleVars)]) expect(v).not.toMatch(cjk);
+    expect(Object.keys(edEn.sampleVars)).toEqual(Object.keys(edZh.sampleVars)); // 變數名稱是範本的鍵，不翻譯
+    expect(edZh.studentLabel('林小宇', '6')).toBe('林小宇（6 號）');
+  });
+  it('原本寫死的地方改用字串表', () => {
+    const panels = src(join(UI, 'editor/Panels.tsx'));
+    expect(panels).not.toMatch(/label: '(評分表|圖表|同學的話|老師評語)'/);
+    const out = code(join(UI, 'views/OutputView.tsx'));
+    expect(out).not.toMatch(/班級總表|個人回饋單|票選結果|統計報告|已完成 \$\{/);
+    expect(out).not.toMatch(/failed\.replace\(/);
+    for (const f of ['views/StatsView.tsx', 'views/OutputView.tsx', 'views/VoteGuard.tsx', 'views/CourseView.tsx', 'views/CourseOutput.tsx', 'views/TallyProjector.tsx']) {
+      expect(src(join(UI, f)), f).not.toMatch(/\.join\('[、；]'\)|（\$\{/);
+    }
+    expect(src(join(UI, 'views/StatsView.tsx'))).not.toMatch(/includes\('重複'\)/);
   });
 });

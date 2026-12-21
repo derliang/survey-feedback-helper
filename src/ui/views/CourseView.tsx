@@ -307,7 +307,7 @@ function PrioritySheet({ onClose }: { onClose: () => void }) {
       {c.priority.length > 0 && (
         <p class="chosen" data-testid="prio-chosen">
           {C().chosen}
-          {c.priority.map((id) => personLabel(people.get(id))).filter(Boolean).join('、')}
+          {c.priority.map((id) => personLabel(people.get(id))).filter(Boolean).join(S.listSep)}
         </p>
       )}
       <ul class="plain-ul prio-list">
@@ -786,7 +786,7 @@ function Result(props: { onRules: () => void }) {
             <p class="hint">{C().rulesSummary(sum.courses.reduce((a, x) => a + x.capacity, 0), list.length)}</p>
             <div class="side-btns">
               <button class="btn secondary small" type="button" onClick={() => setPrioOpen(true)}>
-                {C().priority}（{c.priority.length}）
+                {C().priority}{S.paren(c.priority.length)}
               </button>
               <button class="btn secondary small" type="button" onClick={props.onRules}>
                 {C().editRules}

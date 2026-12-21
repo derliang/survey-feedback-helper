@@ -147,7 +147,7 @@ const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** 主題管理的一列（#312）：列用穩定 key；關鍵詞欄是受控的本地草稿，離開欄位才寫回。 */
 function ThemeRow(props: { theme: Theme; onName: (v: string) => void; onWords: (v: string[]) => void; onDel: () => void }) {
   const th = props.theme;
-  const saved = th.keywords.join('、');
+  const saved = th.keywords.join(S.listSep);
   const [words, setWords] = useState(saved);
   // 資料從別處改變（讀檔、離開欄位後整理成不重複的關鍵詞）時，草稿跟著更新
   useEffect(() => setWords(saved), [saved]);
@@ -234,7 +234,7 @@ export function CommentsView({ qs, items }: { qs: Question[]; items: { key: stri
           ))}
           {problems.length > 0 && (
             <p class="hint" role="status">
-              {problems.join('；')}
+              {problems.map((p) => (p.code === 'noName' ? T().themeProblem.noName(p.n) : p.code === 'dupName' ? T().themeProblem.dupName(p.name) : T().themeProblem.noWords(p.name || String(p.n)))).join(S.clauseSep)}
             </p>
           )}
           <button class="btn secondary small" type="button" onClick={() => setThemes([...themes, { name: '', keywords: [] }])}>

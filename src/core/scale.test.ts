@@ -44,9 +44,9 @@ describe('量表標籤', () => {
   it('validateLabels：重複分數、空白標籤、重複標籤', () => {
     expect(validateLabels(LIKERT5_AGREE)).toEqual([]);
     expect(validateLabels([])).toEqual([]);
-    expect(validateLabels([{ value: 1, label: 'a' }, { value: 1, label: 'b' }])).toEqual(['分數 1 重複']);
-    expect(validateLabels([{ value: 1, label: ' ' }])).toEqual(['分數 1 的標籤是空白']);
-    expect(validateLabels([{ value: 1, label: '好' }, { value: 2, label: '好 ' }])).toEqual(['標籤「好 」重複']);
+    expect(validateLabels([{ value: 1, label: 'a' }, { value: 1, label: 'b' }])).toEqual([{ code: 'dupScore', value: 1 }]);
+    expect(validateLabels([{ value: 1, label: ' ' }])).toEqual([{ code: 'blankLabel', value: 1 }]);
+    expect(validateLabels([{ value: 1, label: '好' }, { value: 2, label: '好 ' }])).toEqual([{ code: 'dupLabel', label: '好 ' }]);
   });
 });
 

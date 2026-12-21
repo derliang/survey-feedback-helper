@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { vt } from '../strings-vote';
+import { strings as S } from '../strings';
 import { tallyEscape, tallyKeyIndex, tallyKeyLabel } from '../keys';
 
 /**
@@ -111,7 +112,7 @@ export function TallyProjector({ title, names, expected, total, onClose }: { tit
         </button>
         <button type="button" class="btn secondary" onClick={() => add(-1)}>
           {T.blank}
-          {blanks > 0 && `（${blanks}）`}
+          {blanks > 0 && `${S.paren(blanks)}`}
         </button>
         {done && (
           <p class="tally-done" data-testid="tally-done" role="status">

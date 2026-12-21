@@ -82,7 +82,7 @@ export default function CourseOutput() {
         downloadBytes(name, buildXlsx(d.build()), XLSX);
         names.push(name);
       }
-      setMsg({ kind: 'ok', text: S.output.done(names.join('、')) });
+      setMsg({ kind: 'ok', text: S.output.done(names.join(S.listSep)) });
     } catch {
       setMsg({ kind: 'bad', text: S.output.failed });
     } finally {

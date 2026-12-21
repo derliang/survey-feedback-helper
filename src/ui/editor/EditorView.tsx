@@ -20,16 +20,11 @@ import {
 } from './state';
 import { canRedo, canUndo } from '../../editor/history';
 
-const SAMPLE_STUDENTS = [
-  { key: '範例-6', name: '林小宇（6 號）' },
-  { key: '範例-12', name: '陳怡君（12 號）' },
-  { key: '範例-23', name: '張志豪（23 號）' },
-];
-
-function students(): { key: string; name: string }[] {
+/** 預覽用的學生：有名單用名單，沒有就用範例學生（依介面語言，#324）。name 是顯示文字，plain 是姓名本身。 */
+function students(): { key: string; name: string; plain: string }[] {
   const rows = getState().session?.rosterRows;
-  if (rows?.length) return rows.map((r) => ({ key: `${r.class}-${r.seat}`, name: `${r.name}（${r.seat} 號）` }));
-  return SAMPLE_STUDENTS;
+  if (rows?.length) return rows.map((r) => ({ key: `${r.class}-${r.seat}`, name: ed().studentLabel(r.name, r.seat), plain: r.name }));
+  return ed().sampleStudents.map(([name = '', seat = '']) => ({ key: `範例-${seat}`, name: ed().studentLabel(name, seat), plain: name }));
 }
 
 export default function EditorView() {
@@ -215,7 +210,7 @@ function Edit({ e }: { e: ES }) {
   const ov = e.student ? ovs[e.student] : undefined;
   const t = e.student ? applyOverrides(t0, ov) : t0;
   const stu = students().find((s) => s.key === e.student);
-  const vars = stu ? { 姓名: stu.name.replace(/（.*/, '') } : undefined;
+  const vars = stu ? { 姓名: stu.plain } : undefined;
   const sel = e.sel && findBlock(t0, e.sel) ? e.sel : null;
   const selBlock = sel ? findBlock(t0, sel) : null;
   const canEdit = wide || e.editMode;

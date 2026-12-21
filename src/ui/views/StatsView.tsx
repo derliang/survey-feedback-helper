@@ -77,7 +77,7 @@ function ScaleLabelsEditor() {
   const same = (a: readonly ScaleLabel[]) => a.length === cur.length && a.every((x) => cur.find((c) => c.value === x.value)?.label === x.label);
   const presetKey = five ? (['agree', 'satisfy', 'freq'] as const).find((k) => same(SCALE_PRESETS[k])) ?? 'custom' : 'custom';
   const values = Array.from({ length: s.scale.max - s.scale.min + 1 }, (_, i) => s.scale.min + i);
-  const dup = validateLabels(cur.filter((l) => l.label.trim() !== '')).some((m) => m.includes('重複') && !m.includes('分數'));
+  const dup = validateLabels(cur.filter((l) => l.label.trim() !== '')).some((m) => m.code === 'dupLabel');
   const setLabel = (v: number, text: string) => {
     const next = values.map((x) => ({ value: x, label: x === v ? text : cur.find((c) => c.value === x)?.label ?? '' }));
     setSession({ scaleLabels: next });
@@ -337,14 +337,14 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
           {S.stats.multi}
           <span class="hint">{S.stats.multiHelp}</span>
         </label>
-        <Chart svg={barsSvg(x.counts.map((c) => ({ label: c.option, value: c.count, note: `${c.count}（${pct(c.share)}）` })), { title: q.col.label, max: Math.max(1, x.answered), w })} />
+        <Chart svg={barsSvg(x.counts.map((c) => ({ label: c.option, value: c.count, note: `${c.count}${S.paren(pct(c.share))}` })), { title: q.col.label, max: Math.max(1, x.answered), w })} />
         {x.others.length > 0 && (
           <section class="card">
             <h3>{S.stats.others}</h3>
             <ul class="plain-list">
               {x.others.map((o) => (
                 <li key={o.text}>
-                  {o.text}（{o.count}）
+                  {o.text}{S.paren(o.count)}
                 </li>
               ))}
             </ul>
@@ -422,7 +422,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
   const pct = (n: number) => (total === 0 ? 0 : Math.round((n / total) * 100));
   // 唱票的候選人用姓名順序排，不用票數排，避免一開場就洩漏名次
   const tallyNames = p.tally.rows.filter((r) => r.votes > 0).map((r) => r.name).sort((a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true }));
-  const electedText = p.election.elected.join('、') || '—';
+  const electedText = p.election.elected.join(S.listSep) || '—';
   const imgSvg = barsSvg(
     rows.map((r) => ({ label: r.name, value: r.votes, note: S.stats.votes(r.votes), strong: elected.has(r.name) })),
     { title: p.col.label, w: 560, emphasis: true },
@@ -430,7 +430,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
   return (
     <>
       {any && <VoteGuard v={v} />}
-      {!gated && multi.length > 0 && <Notice kind="warn">{vt().multiElected(multi.map((m) => `${m.name}（${m.positions.join('、')}）`).join('；'))}</Notice>}
+      {!gated && multi.length > 0 && <Notice kind="warn">{vt().multiElected(multi.map((m) => `${m.name}${S.paren(m.positions.join(S.listSep))}`).join(S.clauseSep))}</Notice>}
       {gated ? (
         <section class="card guard-gate" data-testid="vote-gate">
           <Notice kind="warn" title={vt().guard.gateTitle(pendingGuard.length)}>
@@ -472,7 +472,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
             );
           })}
         </div>
-        {p.election.alternates.length > 0 && <p class="hint">{vt().rules.alternatesLine(p.election.alternates.join('、'))}</p>}
+        {p.election.alternates.length > 0 && <p class="hint">{vt().rules.alternatesLine(p.election.alternates.join(S.listSep))}</p>}
         {p.election.tied.length > 0 && st.stats.voteRules.tie === 'manual' && <ManualTie p={p} />}
         {p.election.tied.length > 0 && p.election.draw && (
           <Notice
@@ -484,7 +484,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
               </button>
             }
           >
-            {S.stats.drawn(p.election.tied.join('、'), tiedVotes, p.election.tied.filter((n) => elected.has(n)).join('、'))}
+            {S.stats.drawn(p.election.tied.join(S.listSep), tiedVotes, p.election.tied.filter((n) => elected.has(n)).join(S.listSep))}
             <br />
             {S.stats.drawnNote}
           </Notice>
@@ -594,7 +594,7 @@ function VoteRulesCard({ v }: { v: VoteResult }) {
         <select class="input" value={r.tie} onChange={(e) => set1('tie', (e.target as HTMLSelectElement).value as 'draw' | 'manual')}>
           {(['draw', 'manual'] as const).map((k) => (
             <option key={k} value={k}>
-              {`${R.tieOpts[k]}（${R.tieHelp[k]}）`}
+              {`${R.tieOpts[k]}${S.paren(R.tieHelp[k])}`}
             </option>
           ))}
         </select>
@@ -606,8 +606,8 @@ function VoteRulesCard({ v }: { v: VoteResult }) {
           <ul class="plain-list">
             {v.positions.map((p) => (
               <li key={p.col.index}>
-                {p.col.label}：{R.previewElected} {p.election.elected.join('、') || R.none}
-                {p.election.alternates.length > 0 && `；${R.previewAlt} ${p.election.alternates.join('、')}`}
+                {p.col.label}：{R.previewElected} {p.election.elected.join(S.listSep) || R.none}
+                {p.election.alternates.length > 0 && `${S.clauseSep}${R.previewAlt} ${p.election.alternates.join(S.listSep)}`}
               </li>
             ))}
           </ul>
@@ -705,10 +705,10 @@ function TopBanner({ pending, flagged, onClose }: { pending: number; flagged: nu
   const st = useApp();
   const unsaved = st.reviewUnsaved;
   if (pending === 0 && !unsaved) return null;
-  const parts = [pending > 0 ? `${ui().bannerPending(pending)}${flagged > 0 ? `（${ui().bannerFlagged(flagged)}）` : ''}` : '', unsaved ? ui().bannerUnsaved : ''].filter(Boolean);
+  const parts = [pending > 0 ? `${ui().bannerPending(pending)}${flagged > 0 ? `${S.paren(ui().bannerFlagged(flagged))}` : ''}` : '', unsaved ? ui().bannerUnsaved : ''].filter(Boolean);
   return (
     <div class={`strip ${flagged > 0 || unsaved ? 'warn' : 'info'}`} role="status" data-testid="top-banner">
-      <span class="strip-text">{parts.join('；')}</span>
+      <span class="strip-text">{parts.join(S.clauseSep)}</span>
       {unsaved && (
         <button class="btn secondary small" type="button" onClick={() => void downloadReview()}>
           {isTouchDevice() ? S.folder.saveToFiles : S.review.downloadReview}
@@ -786,7 +786,7 @@ export function StatsView() {
   } else if (vote) {
     listTitle = S.stats.listTitle.vote;
     const guardPending = voteGuardPending(vote, st.stats).length > 0;
-    entries = vote.positions.map((p) => ({ key: String(p.col.index), name: p.col.label, note: guardPending ? '' : p.election.elected.join('、') }));
+    entries = vote.positions.map((p) => ({ key: String(p.col.index), name: p.col.label, note: guardPending ? '' : p.election.elected.join(S.listSep) }));
     if (!entries.some((e) => e.key === sel)) sel = entries[0]?.key ?? '';
   }
   const counts = st.review ? reviewCounts(st.review, commentItems) : null;

@@ -82,6 +82,11 @@ export const extraZh = {
     dup: '有標籤重複，圖表上會看不出差別。',
   },
   opinionTabs: {
+    themeProblem: {
+      noName: (n: number) => `第 ${n} 個主題沒有名稱`,
+      dupName: (name: string) => `主題「${name}」重複`,
+      noWords: (name: string) => `主題「${name}」還沒有關鍵詞`,
+    },
     label: '檢視',
     questions: '題目',
     cross: '交叉',
@@ -298,6 +303,11 @@ export const extraEn: Extra = {
     dup: 'Some labels repeat, so bars cannot be told apart.',
   },
   opinionTabs: {
+    themeProblem: {
+      noName: (n) => `Theme ${n} has no name`,
+      dupName: (name) => `Theme "${name}" is listed twice`,
+      noWords: (name) => `Theme "${name}" has no keywords yet`,
+    },
     label: 'View',
     questions: 'Questions',
     cross: 'Cross',
