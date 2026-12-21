@@ -37,6 +37,11 @@ export interface ChoiceSummary {
   others: { text: string; count: number }[];
 }
 
+/** 單選答案的比對鍵：全半形統一、大小寫不分、去空白（Issue #260）。不去標點，「A-」與「A」仍是不同選項。 */
+function choiceKey(t: string): string {
+  return t.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
+
 /**
  * 單選或複選題統計。share = 該選項人數 ÷ 有作答人數（複選時總和可超過 1）。
  * options 給定時 0 人的選項也列出，順序依清單；否則依出現次數排序。
@@ -45,6 +50,8 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
   const counts = new Map<string, number>();
   const others = new Map<string, number>();
   const optionKeys = new Map((opts.options ?? []).map((o) => [normalizeTitle(o), o] as const));
+  /** 沒給選項清單時：比對鍵 → 第一次出現的原文（只差全半形、大小寫、空白的答案併成一項）。 */
+  const firstSeen = new Map<string, string>();
   for (const o of opts.options ?? []) counts.set(o, 0);
   let answered = 0;
   let blank = 0;
@@ -57,7 +64,13 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
     const { selected, others: extra } = opts.multi
       ? splitMulti(cell, opts.options)
       : { selected: [cellText(cell)], others: [] as string[] };
-    for (const s of selected) {
+    for (const raw of selected) {
+      let s = raw;
+      if (!opts.options) {
+        const k = choiceKey(raw);
+        s = firstSeen.get(k) ?? raw;
+        firstSeen.set(k, s);
+      }
       const canon = optionKeys.get(normalizeTitle(s));
       if (opts.options && canon === undefined) others.set(s, (others.get(s) ?? 0) + 1);
       else counts.set(canon ?? s, (counts.get(canon ?? s) ?? 0) + 1);

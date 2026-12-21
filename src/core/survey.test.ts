@@ -111,3 +111,13 @@ describe('groupMeans（交叉分析：各組平均）', () => {
     expect(r.counts[1]).toEqual([0]);
   });
 });
+
+describe('單選答案正規化（Issue #260）', () => {
+  it('只差全半形、大小寫、空白的答案併成同一項，顯示第一次出現的原文', () => {
+    const r = summarizeChoice([' A', 'a', 'Ａ', 'B']);
+    expect(r.counts.map((c) => [c.option, c.count])).toEqual([['A', 3], ['B', 1]]);
+  });
+  it('標點不同仍是不同選項', () => {
+    expect(summarizeChoice(['A-', 'A']).counts).toHaveLength(2);
+  });
+});
