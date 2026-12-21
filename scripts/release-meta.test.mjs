@@ -5,6 +5,9 @@ import {
   changelogHint,
   changelogSection,
   isValidVersion,
+  nodeVersionProblem,
+  RELEASE_AUTHOR,
+  releaseBlockers,
   releaseNotes,
   tagName,
   taipeiDate,
@@ -57,5 +60,35 @@ describe('release.mjs dry-run 不動遠端', () => {
     for (const needle of ["'push'", "'tag'", "'release', 'create'"]) {
       expect(src.indexOf(needle)).toBeGreaterThan(idx);
     }
+  });
+});
+
+describe('發布前的阻擋條件（#354）', () => {
+  const text = '## [Unreleased]\n- a\n\n## [0.2.0] - 2026-11-02\n- new\n';
+  it('CHANGELOG 沒有這個版本的區段時擋下', () => {
+    expect(releaseBlockers({ changelog: text, version: '0.3.0' })).toHaveLength(1);
+    expect(releaseBlockers({ changelog: text, version: '0.3.0' })[0]).toContain('## [0.3.0]');
+    expect(releaseBlockers({ changelog: text, version: '0.2.0' })).toEqual([]);
+  });
+  it('release.mjs 在 --yes 時對 releaseBlockers 的結果 fail()', () => {
+    const src = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
+    expect(src).toMatch(/releaseBlockers\(/);
+    expect(src).toMatch(/for \(const p of blockers\)[\s\S]{0,80}if \(publish\) fail\(p\)/);
+  });
+  it('Node 主版號', () => {
+    expect(nodeVersionProblem('24.3.0')).toBeNull();
+    expect(nodeVersionProblem('v24.0.0')).toBeNull();
+    expect(nodeVersionProblem('22.24.0')).toContain('Node 24');
+    expect(nodeVersionProblem('26.0.0')).toContain('Node 24');
+  });
+  it('署名一律用 derliang，release.mjs 不再依電腦名稱決定', () => {
+    expect(RELEASE_AUTHOR.name).toBe('derliang');
+    expect(RELEASE_AUTHOR.email).toMatch(/derliang@users\.noreply\.github\.com$/);
+    const src = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/hostname|Claude-laptop|Claude-desktop|noreply@anthropic/);
+  });
+  it('package.json 宣告 engines（Node 24、npm 11）', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    expect(pkg.engines).toEqual({ node: '>=24 <25', npm: '>=11' });
   });
 });
