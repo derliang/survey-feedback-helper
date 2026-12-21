@@ -1,6 +1,8 @@
+import type { FieldRole } from '../core';
 import type { Session } from './store';
 
-const ROLE_NAMES: Record<string, string> = {
+/** 每種欄位用途的說明名稱；型別要求列出全部用途（#285），新增用途沒補名稱會直接編譯失敗。 */
+const ROLE_NAMES: Record<Exclude<FieldRole, 'ignore'>, string> = {
   timestamp: '時間戳記',
   respondentClass: '填寫者班級',
   respondentSeat: '填寫者座號',
@@ -12,6 +14,7 @@ const ROLE_NAMES: Record<string, string> = {
   score: '評分',
   choice: '選擇題',
   comment: '開放意見',
+  preference: '志願（依序）',
 };
 
 /** 統計方法說明用：每種用途對到哪幾欄（被忽略的欄不列）。 */

@@ -3,6 +3,7 @@ import { builtinTemplates } from './builtin';
 import { newId, walk } from './ops';
 import type { EBlock, EBlockKind, EditorTemplate, StatKey } from './types';
 import { PAGE_SIZES, STAT_KEYS, isBlockKind, isHexColor } from './types';
+import { parseJsonText } from '../storage/json';
 
 export const TEMPLATE_FORMAT = 'sfh-template';
 
@@ -121,7 +122,7 @@ function cleanBlock(v: unknown, seen: Set<string>, keepIds = false): EBlock | nu
 export function importTemplate(text: string, existing: EditorTemplate[], opts: { keepIds?: boolean } = {}): EditorTemplate {
   let raw: unknown;
   try {
-    raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    raw = parseJsonText(text);
   } catch {
     throw new TemplateImportError('這不是範本檔');
   }

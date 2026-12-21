@@ -1,5 +1,6 @@
 import { type Student, sanitizeScaleLabels, sanitizeThemes } from '../core';
 import type { FolderData, PhraseCategory, SavedRoster, SavedSurvey, SurveyKind } from './types';
+import { parseJsonText } from './json';
 
 /** 資料夾裡存設定與名單的檔名；副檔名 .sfh 為「設定檔」，內容是 JSON。 */
 export const SETTINGS_FILE = '問卷小幫手設定.sfh';
@@ -63,7 +64,7 @@ function parseRoster(v: unknown): SavedRoster | null {
 
 /** 讀設定檔文字；格式不對時丟出錯誤（呼叫端顯示「這不是設定檔」）。 */
 export function parseFolderData(text: string): FolderData {
-  const raw: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  const raw: unknown = parseJsonText(text);
   if (typeof raw !== 'object' || raw === null || (raw as { version?: unknown }).version !== 1) {
     throw new Error('not a settings file');
   }

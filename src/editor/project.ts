@@ -4,6 +4,7 @@ import { importTemplate } from './library';
 import type { OverrideMap } from './overrides';
 import { emptyLayers, persistable, type SettingsLayers } from './settings';
 import { isHexColor, type EditorTemplate } from './types';
+import { parseJsonText } from '../storage/json';
 
 export const EDITOR_FILE = '問卷小幫手範本與版面.sfh';
 export const EDITOR_VERSION = 2;
@@ -64,7 +65,7 @@ function cleanOverrides(raw: Record<string, unknown>): EditorData['overrides'] {
 export function parseEditorData(text: string): { data: EditorData; skipped: number; migratedFrom?: number } {
   let raw: unknown;
   try {
-    raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    raw = parseJsonText(text);
   } catch {
     throw new EditorDataError('這不是設定檔');
   }

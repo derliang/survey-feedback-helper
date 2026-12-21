@@ -17,6 +17,7 @@ import { newSeed } from './analysis';
 import { rosterComparison } from './progress';
 import type { Session } from './store';
 import { extra } from '../ui/strings-extra';
+import { parseJsonText } from '../storage/json';
 
 /** 名額頁與結果的狀態；只屬於目前這份問卷，存在使用者選的資料夾（不進 repo）。 */
 export interface CourseState {
@@ -53,7 +54,9 @@ export function serializeCourse(c: CourseState): string {
 
 export function parseCourse(text: string): CourseState {
   const base = emptyCourseState();
-  const o = JSON.parse(text) as Partial<CourseState>;
+  const raw = parseJsonText(text);
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('not a course file');
+  const o = raw as Partial<CourseState>;
   const rec = (v: unknown): Record<string, string> =>
     v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'string')) as Record<string, string> : {};
   const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

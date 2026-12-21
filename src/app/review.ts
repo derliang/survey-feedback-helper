@@ -1,5 +1,7 @@
 // 老師審稿：學生留言要不要放進輸出（採用／隱藏／改寫）、給每位學生的老師評語、關鍵字提醒。
 // 審稿進度存在使用者選的資料夾（硬規則 6），不寫入瀏覽器儲存空間。
+import { parseJsonText } from '../storage/json';
+
 export type CommentState = 'pending' | 'adopt' | 'hide' | 'rewrite';
 
 export interface Review {
@@ -114,7 +116,7 @@ function strMap(v: unknown): Record<string, string> {
 }
 
 export function parseReview(text: string, surveyId: string): Review {
-  const raw: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  const raw: unknown = parseJsonText(text);
   if (typeof raw !== 'object' || raw === null) throw new Error('not a review file');
   const o = raw as Record<string, unknown>;
   const status: Record<string, 'adopt' | 'hide'> = {};

@@ -9,6 +9,8 @@ import { tableFromCsv } from '../core';
 import { QUICK_TEMPLATES, templateHeaders } from './quick-templates';
 import { acceptRecognition, getState, openSurveyTable, restart, set } from './store';
 import { emptyFolderData } from '../storage/folder-data';
+import { emptyCourseState, parseCourse, serializeCourse } from './course-app';
+import { roleLabelsOf } from './method';
 
 const session = testSession;
 
@@ -42,5 +44,16 @@ describe('快速範本建的表單第一次開啟（#282）', () => {
     expect(s.previousRows).toBeNull();
     expect(s.name).toBe('某問卷');
     expect(s.surveyId.startsWith('tpl-')).toBe(false);
+  });
+});
+
+describe('選課檔 BOM 與統計方法的志願欄（#285）', () => {
+  it('記事本加了 BOM 的選課檔照樣讀得到', () => {
+    const text = '\ufeff' + serializeCourse({ ...emptyCourseState(), capacity: { 美術: '30' } });
+    expect(parseCourse(text).capacity).toEqual({ 美術: '30' });
+  });
+  it('統計方法說明列出志願欄', () => {
+    const s = session(['座號,姓名,第一志願,第二志願', '1,王大明,美術,音樂'].join('\n'), { 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference', 第二志願: 'preference' }, 'course');
+    expect(roleLabelsOf(s).join('；')).toContain('志願（依序）＝第一志願、第二志願');
   });
 });
