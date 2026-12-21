@@ -109,3 +109,28 @@ describe('#315 批次輸出失敗時顯示「在第 N 份失敗」；離開輸�
     expect(s).toMatch(/\(\) => \(\) => \{\s*cancelRef\.current = true;/);
   });
 });
+
+describe('#316 檔案拖到拖放框以外的地方，不會讓瀏覽器把整個程式換掉', () => {
+  it('首頁整頁可放；其他頁擋掉並提示；不是檔案或拖放框已處理就不管', async () => {
+    const { dropAction, leftBox } = await import('./drop');
+    expect(dropAction(['Files'], 'home', false)).toBe('open');
+    expect(dropAction(['Files'], 'stats', false)).toBe('block');
+    expect(dropAction(['Files'], 'home', true)).toBe('ignore');
+    expect(dropAction(['text/plain'], 'stats', false)).toBe('ignore');
+    expect(dropAction(undefined, 'stats', false)).toBe('ignore');
+    const child = {};
+    const box = { contains: (n: unknown) => n === child };
+    expect(leftBox(box, child)).toBe(false); // 移到框內子元素：不算離開
+    expect(leftBox(box, null)).toBe(true);
+  });
+  it('App 掛了 window 層級的 dragover／drop', () => {
+    const s = src(join(UI, 'App.tsx'));
+    expect(s).toMatch(/window\.addEventListener\('dragover'/);
+    expect(s).toMatch(/window\.addEventListener\('drop'/);
+  });
+  it('提示有中英文', async () => {
+    const { extraZh, extraEn } = await import('./strings-extra');
+    expect(extraZh.dropHomeOnly).toMatch(/首頁/);
+    expect(extraEn.dropHomeOnly).toMatch(/Home/);
+  });
+});
