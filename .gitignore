@@ -43,3 +43,6 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+
+# Python 快取（.ci 的 runner 單元測試會產生）
+__pycache__/
