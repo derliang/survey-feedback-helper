@@ -1,4 +1,4 @@
-import { type Cell, diceSimilarity, isBlankCell, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
+import { type Cell, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
 
 /** 資料檢查的輸入：每份回覆一筆，id 通常是資料列索引。 */
@@ -113,7 +113,8 @@ export function findInvalidScores(records: readonly CheckRecord[], scale: ScoreS
 
 /** 時間戳記無法解析的回覆（有填但格式異常）。 */
 export function findBadTimestamps(records: readonly CheckRecord[]): number[] {
-  return records.filter((r) => !isBlankCell(r.timestamp) && parseTimestamp(r.timestamp) === null).map((r) => r.id);
+  const dayFirst = isDayFirstColumn(records.map((r) => r.timestamp));
+  return records.filter((r) => !isBlankCell(r.timestamp) && parseTimestamp(r.timestamp, dayFirst) === null).map((r) => r.id);
 }
 
 export interface TitleCluster {

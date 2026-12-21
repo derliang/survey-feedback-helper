@@ -1,4 +1,4 @@
-import { type Cell, cellText, normalizeName, parseTimestamp } from './text';
+import { type Cell, cellText, isDayFirstColumn, normalizeName, parseTimestamp } from './text';
 import { type PersonRef } from './roster';
 import { personKey } from './check';
 import { seededShuffle } from './random';
@@ -70,8 +70,9 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
   }
 
   const stamped: { id: string | number; t: number }[] = [];
+  const dayFirst = isDayFirstColumn(ballots.map((b) => b.timestamp));
   for (const b of ballots) {
-    const t = parseTimestamp(b.timestamp);
+    const t = parseTimestamp(b.timestamp, dayFirst);
     if (t === null) {
       issues.push({ kind: 'time', ballotIds: [b.id], detail: 'unparsable' });
       continue;
@@ -153,7 +154,8 @@ export function decideInclusion(
   overrides: ReadonlyMap<string | number, boolean> = new Map(),
 ): Inclusion {
   const order = new Map(ballots.map((b, i) => [b.id, i] as const));
-  const time = new Map(ballots.map((b) => [b.id, parseTimestamp(b.timestamp)] as const));
+  const dayFirst = isDayFirstColumn(ballots.map((b) => b.timestamp));
+  const time = new Map(ballots.map((b) => [b.id, parseTimestamp(b.timestamp, dayFirst)] as const));
   const byOrder = (a: string | number, b: string | number): number => (order.get(a) ?? 0) - (order.get(b) ?? 0);
   // 同人多票的先後：全部時間都能解析才以時間為準（同時間看輸入順序）；
   // 只要有一張時間缺失或無法解析，整組退回輸入順序（Issue #126），不把缺時間當成 1970 年。

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv, tableFromCsv, tableFromRows, tableFromSource } from './table';
 import { xlsxSource, parseXlsxParts, decodeXml, serialToDate } from './xlsx';
 import { FIXTURE_XLSX_BASE64 } from './xlsx.fixture';
-import { cellText, normalizeSeat, normalizeName, parseNumber, parseTimestamp, round1, diceSimilarity, levenshtein } from './text';
+import { cellText, isDayFirstColumn, normalizeSeat, normalizeName, parseNumber, parseTimestamp, round1, diceSimilarity, levenshtein } from './text';
 
 describe('parseCsv', () => {
   it('處理引號內逗號、換行與跳脫的雙引號', () => {
@@ -130,6 +130,24 @@ describe('text 工具', () => {
     expect(parseNumber(NaN)).toBeNull();
     expect(parseNumber(Infinity)).toBeNull();
     expect(parseNumber(null)).toBeNull();
+  });
+  it('parseTimestamp 認得 GMT+8、美式月/日/年、「年月日」（Issue #248）', () => {
+    const base = Date.UTC(2026, 2, 5, 14, 3, 4);
+    expect(parseTimestamp('2026/3/5 下午2:03:04')).toBe(base);
+    expect(parseTimestamp('2026/3/5 下午 2:03:04 GMT+8')).toBe(base);
+    expect(parseTimestamp('2026/03/05 2:03:04 PM GMT+8')).toBe(base);
+    expect(parseTimestamp('2026/03/05 06:03:04 GMT')).toBe(base);
+    expect(parseTimestamp('2026/03/05 01:03:04 GMT-5')).toBe(base);
+    expect(parseTimestamp('3/5/2026 14:03:04')).toBe(base);
+    expect(parseTimestamp('3/5/2026 2:03:04 PM')).toBe(base);
+    expect(parseTimestamp('2026年3月5日 下午2:03:04')).toBe(base);
+    expect(parseTimestamp('2026年3月5日')).toBe(Date.UTC(2026, 2, 5));
+    // 第一段大於 12 一定是「日/月」；整欄有這種寫法時，其他筆也改讀成日/月
+    expect(parseTimestamp('15/3/2026 08:00:00')).toBe(Date.UTC(2026, 2, 15, 8));
+    expect(parseTimestamp('5/3/2026 14:03:04', true)).toBe(base);
+    expect(isDayFirstColumn(['5/3/2026 10:00:00', '15/3/2026 10:00:00'])).toBe(true);
+    expect(isDayFirstColumn(['3/5/2026 10:00:00', '2026/3/15 10:00:00', null])).toBe(false);
+    expect(parseTimestamp('13/13/2026')).toBeNull();
   });
   it('parseTimestamp 解析 Google 表單的上午／下午格式與 ISO，壞日期為 null', () => {
     const base = Date.UTC(2026, 9, 12, 14, 3, 45);

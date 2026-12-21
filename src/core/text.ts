@@ -94,15 +94,53 @@ export function parseNumber(c: Cell | undefined): number | null {
 
 const TAIPEI_OFFSET_MS = 8 * 3600000;
 
-/** 解析時間戳記為「牆上時間」的毫秒（以 UTC 計，不受時區影響）。無法解析回傳 null。 */
-export function parseTimestamp(c: Cell | undefined): number | null {
+/**
+ * 時間字串的寫法統一（Issue #248）：「2026年3月5日」改成「2026/3/5」、美式「3/5/2026」改成年先，
+ * 結尾的「GMT+8」「UTC-05:30」改成「+08:00」。dayFirst：「月/日/年」的前兩段改讀成「日/月」。
+ * 只有一段大於 12 時不看 dayFirst，照那一段一定是「日」處理。
+ */
+function canonicalTimestamp(t: string, dayFirst: boolean): string {
+  let s = t.replace(/^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/, '$1/$2/$3');
+  s = s.replace(/\s*\(?(?:GMT|UTC)\s*(?:([+-])(\d{1,2})(?::?(\d{2}))?)?\)?$/i, (_, sign?: string, h?: string, m?: string) =>
+    sign === undefined ? 'Z' : `${sign}${(h as string).padStart(2, '0')}:${m ?? '00'}`,
+  );
+  const us = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?=$|[ T])/.exec(s);
+  if (us) {
+    const a = Number(us[1]);
+    const b = Number(us[2]);
+    const swap = a > 12 ? true : b > 12 ? false : dayFirst;
+    const [mo, d] = swap ? [us[2], us[1]] : [us[1], us[2]];
+    s = `${us[3]}/${mo}/${d}${s.slice(us[0].length)}`;
+  }
+  return s;
+}
+
+/**
+ * 一整欄時間是不是「日/月/年」（英國等地區的寫法）：任一筆「X/Y/年」的第一段大於 12 就是。
+ * 預設（沒有任何線索）採美式「月/日/年」。
+ */
+export function isDayFirstColumn(cells: readonly (Cell | undefined)[]): boolean {
+  for (const c of cells) {
+    if (typeof c !== 'string') continue;
+    const m = /^\s*(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}(?:$|[ T])/.exec(c.normalize('NFKC'));
+    if (m && Number(m[1]) > 12) return true;
+  }
+  return false;
+}
+
+/**
+ * 解析時間戳記為「牆上時間」的毫秒（以 UTC 計，不受時區影響）。無法解析回傳 null。
+ * 接受年先（2026/3/5、2026-03-05）、美式月先（3/5/2026，dayFirst 時讀成日/月）、「2026年3月5日」，
+ * 上午／下午或 AM／PM，以及結尾的 Z、+08:00、GMT+8。
+ */
+export function parseTimestamp(c: Cell | undefined, dayFirst = false): number | null {
   if (c instanceof Date) return Number.isNaN(c.getTime()) ? null : c.getTime();
   if (typeof c === 'number') {
     // Excel 序號（1900 日期系統）
     if (c > 20000 && c < 80000) return Math.round((c - 25569) * 86400000);
     return null;
   }
-  const t = cellText(c).normalize('NFKC');
+  const t = canonicalTimestamp(cellText(c).normalize('NFKC'), dayFirst);
   if (t === '') return null;
   const m =
     /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})(?:[ T]+(上午|下午|AM|PM|am|pm)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(AM|PM|am|pm)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(

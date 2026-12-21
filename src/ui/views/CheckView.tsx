@@ -5,7 +5,7 @@ import { strings as S } from '../strings';
 import { ActBar, Notice } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { vt } from '../strings-vote';
-import { cellText, isBlankCell, parseTimestamp } from '../../core';
+import { cellText, isBlankCell, isDayFirstColumn, parseTimestamp } from '../../core';
 import type { DuplicateGroup } from '../../core';
 import type { Session } from '../../app/store';
 
@@ -20,7 +20,8 @@ function VoteDup({ s, g, onApply, rowNo }: { s: Session; g: DuplicateGroup; onAp
   const timeOf = (id: number) => (ts ? s.table.rows[id]?.[ts.index] ?? null : null);
   // 先後：全部時間可解析才用時間，否則依資料列順序（與 decideInclusion 同一套）
   const ids = [...g.ids].sort((a, b) => a - b);
-  const times = ids.map((id) => parseTimestamp(timeOf(id)));
+  const dayFirst = ts ? isDayFirstColumn(s.table.rows.map((r) => r[ts.index] ?? null)) : false;
+  const times = ids.map((id) => parseTimestamp(timeOf(id), dayFirst));
   const sorted = times.every((x) => x !== null) ? [...ids].sort((a, b) => (times[ids.indexOf(a)] as number) - (times[ids.indexOf(b)] as number) || a - b) : ids;
   const keep = choice === 'last' ? sorted[sorted.length - 1] : choice === 'first' ? sorted[0] : undefined;
   const excludeIds = ids.filter((id) => id !== keep);
