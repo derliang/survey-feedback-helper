@@ -1,9 +1,8 @@
 // 歷次趨勢的接線：把另外選的問卷檔轉成一次「波」，和目前問卷並排。純函式，資料只在記憶體（不寫進資料夾）。
 import { type FeedbackSummary, type Table, compareTrend, normalizeTitle } from '../core';
 import type { TrendResult, TrendWave } from '../core/trend';
-import { defaultStatsOpts, runFeedback } from './analysis';
+import { type AnalysisInput, type StatsOpts, defaultStatsOpts, runFeedback } from './analysis';
 import { type ColumnInfo, type Scale, analyzeColumns, detectScale, inferKind } from './columns';
-import type { Session } from './store';
 
 /** 另外加進來的一次問卷；summary 為 null 表示不是報告回饋型或沒有評分欄。 */
 export interface ExtraWave {
@@ -16,6 +15,14 @@ export interface ExtraWave {
 export interface TrendRef {
   cols: readonly ColumnInfo[];
   scale: Scale;
+  /** 目前問卷的反向題與去極端值設定（#278）：較早的問卷以同題名套用同樣的設定，才不會同一份檔被畫成「有變化」。 */
+  opts?: Pick<StatsOpts, 'trim' | 'reversed'>;
+}
+
+/** 目前問卷的反向題（欄位 index）換成較早問卷裡同題名的欄位 index。 */
+export function mapReversed(reversed: readonly number[], refCols: readonly ColumnInfo[], cols: readonly ColumnInfo[]): number[] {
+  const titles = new Set(reversed.map((i) => refCols.find((c) => c.index === i)).filter((c): c is ColumnInfo => !!c).map((c) => normalizeTitle(c.header)).filter((t) => t !== ''));
+  return cols.filter((c) => titles.has(normalizeTitle(c.header))).map((c) => c.index);
 }
 
 /** 同題名（normalizeTitle）的欄沿用目前問卷的題型與顯示名稱，其餘維持自動判斷。 */
@@ -37,8 +44,9 @@ export function summaryFromTable(table: Table, ref?: TrendRef): FeedbackSummary 
   const cols = ref ? applyRef(auto, ref) : auto;
   if (inferKind(cols).kind !== 'feedback') return null;
   if (!cols.some((c) => c.role === 'score')) return null;
-  const s = { table, cols, scale: ref ? ref.scale : detectScale(table, cols), excluded: [] as number[] } as unknown as Session;
-  return runFeedback(s, defaultStatsOpts());
+  const input: AnalysisInput = { table, cols, scale: ref ? ref.scale : detectScale(table, cols), excluded: [], rosterRows: null, resolutions: {}, kind: 'feedback' };
+  const opts = ref?.opts ? { trim: ref.opts.trim, reversed: mapReversed(ref.opts.reversed, ref.cols, cols) } : {};
+  return runFeedback(input, { ...defaultStatsOpts(), ...opts });
 }
 
 /** 目前問卷放最後一個，其餘依加入順序；沒有結果的次數不列入。 */

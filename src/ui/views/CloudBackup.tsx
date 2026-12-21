@@ -1,7 +1,8 @@
 import { useState } from "preact/hooks";
 import { hasCloudToken } from "../../app/cloud";
 import { backupToDrive, disconnectGoogle, set, setCloudBackup, useApp } from "../../app/store";
-import { googleConfigured, GoogleConnectDialog } from "./GoogleConnect";
+import { googleConfigured } from "./google-on";
+import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
 import { CloudExplain, CloudSwitch, saveMessage } from "./CloudParts";
 import { SETTINGS_FILE } from "../../storage/folder-data";
 import { strings as S } from "../strings";

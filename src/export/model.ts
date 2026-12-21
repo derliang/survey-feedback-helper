@@ -128,6 +128,16 @@ export function fillVars(text: string, vars: Record<string, string | number | un
   return text.replace(/\{([^{}]+)\}/g, (_, k: string) => String(vars[k] ?? ''));
 }
 
+/**
+ * 差距文字（#297）：兩個值先四捨五入到顯示位數再相減，表上的數字自己相減才對得起來；
+ * 結果為 0 時顯示「+0.0」（不出現 -0.0，#152）。
+ */
+export function diffText(a: number, b: number, digits = 1): string {
+  const r = (n: number) => Number(n.toFixed(digits));
+  const s = (r(a) - r(b)).toFixed(digits);
+  return Number(s) === 0 ? `+${(0).toFixed(digits)}` : (Number(s) > 0 ? '+' : '') + s;
+}
+
 /** 去掉表單檔名帶來的「(回覆)」「(Responses)」「(Form Responses 1)」與多餘空白（#144）。 */
 export function cleanTopic(topic: string): string {
   return topic.replace(/\s*\((回覆|responses|form responses \d*)\)/gi, '').replace(/\s+/g, ' ').trim();
@@ -137,6 +147,51 @@ export function cleanTopic(topic: string): string {
 export function tidyFilled(text: string): string {
   const t = text.trim();
   return /回饋單.*回饋單$/.test(t) ? t.slice(0, -3) : t;
+}
+
+/**
+ * 文字正規化（#302）：Windows 換行轉 `\n`、Tab 轉空白，去掉控制字元、`\uFFFE`／`\uFFFF` 與孤立的代理字元。
+ * 輸出器各自的處理不一致（docx 套件會刪控制字元、PDF 會畫成空隙、缺字提示會列出看不見的字），所以在輸出入口統一走一次。
+ */
+export function normalizeText(s: string): string {
+  return (
+    s
+      .replace(/\r\n?/g, '\n')
+      .replace(/\t/g, ' ')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFE\uFFFF]/g, '')
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+  );
+}
+
+/** 整份文件的文字都走一次 normalizeText（不改原物件）。 */
+export function normalizeDoc(doc: DocModel): DocModel {
+  const n = normalizeText;
+  const block = (b: Block): Block => {
+    switch (b.type) {
+      case 'heading':
+      case 'text':
+        return { ...b, text: n(b.text) };
+      case 'bullets':
+        return { ...b, items: b.items.map(n) };
+      case 'table':
+        return { ...b, header: b.header.map(n), rows: b.rows.map((r) => r.map(n)) };
+      case 'hero':
+        return { ...b, title: n(b.title), ...(b.subtitle !== undefined ? { subtitle: n(b.subtitle) } : {}) };
+      case 'stats':
+        return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), value: n(c.value) })) };
+      case 'callout':
+        return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
+      case 'columns':
+        return { ...b, cols: b.cols.map((c) => c.map(block)) };
+      default:
+        return b;
+    }
+  };
+  const out: DocModel = { ...doc, blocks: doc.blocks.map(block), footerText: n(doc.footerText) };
+  if (doc.title !== undefined) out.title = n(doc.title);
+  if (doc.deco?.headerText !== undefined) out.deco = { ...doc.deco, headerText: n(doc.deco.headerText) };
+  return out;
 }
 
 /** 序列化成 JSON（圖片轉 base64）。文件模型存進設定檔、或日後預覽用。 */
@@ -162,7 +217,10 @@ function fromBase64(s: string): Uint8Array {
 }
 
 /** 進階區塊的固定尺寸（PDF 與 Word 共用，兩邊才排得一樣）。 */
-export const GEO = { heroPad: 16, heroSubLh: 18, heroSubSize: 11, calloutPad: 10, calloutBar: 4, calloutSize: 11, calloutTitleLh: 18, statsH: 64, statsGap: 8, statsValueSize: 20, statsLabelSize: 10, textPad: 6, colGap: 14, frameInset: 18 };
+export const GEO = { heroPad: 16, heroSubLh: 18, heroSubSize: 11, calloutPad: 10, calloutBar: 4, calloutSize: 11, calloutTitleLh: 18, statsH: 64, statsGap: 8, statsValueSize: 20, statsLabelSize: 10, textPad: 6, colGap: 14, frameInset: 18, cellPadX: 8, cellPadY: 3 };
+
+/** 表格儲存格換行時的行高（PDF 與 Word 共用，#290）：單行時列高仍是 rowH，多行時列高 = 行數 × 行高 ＋ 上下留白。 */
+export const cellLineH = (size: number): number => Math.round(size * 1.45);
 
 export const TONES = {
   praise: { fill: '#e3f3e6', bar: '#2f8f4e', ink: '#1d5c33' },

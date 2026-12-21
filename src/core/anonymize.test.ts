@@ -40,6 +40,17 @@ describe('scrubNames', () => {
     const one = pseudonymize([{ name: '王' }]);
     expect(scrubNames('王老師', one)).toBe('王老師');
   });
+  it('只寫名字（去姓、至少 2 字、名單中唯一）也遮；一般詞不誤遮（Issue #256）', () => {
+    const roster = pseudonymize([{ name: '王小明' }, { name: '林美玲' }, { name: '歐陽志遠' }]);
+    expect(scrubNames('小明上台很穩，美玲的投影片很漂亮，王小明加油', roster, '某同學')).toBe('某同學上台很穩，某同學的投影片很漂亮，某同學加油');
+    expect(scrubNames('志遠很認真', roster, '某同學')).toBe('某同學很認真');
+    expect(scrubNames('明天交報告，畫面很美麗', roster, '某同學')).toBe('明天交報告，畫面很美麗');
+    // 用代號時換成本人的代號
+    expect(scrubNames('小明很好', roster)).toBe(`${codeOf({ name: '王小明' }, roster)}很好`);
+    // 兩人同名：名不唯一，不遮（避免遮錯人），全名照遮
+    const twins = pseudonymize([{ name: '王小明' }, { name: '李小明' }]);
+    expect(scrubNames('小明很好，王小明也是', twins, '某同學')).toBe('小明很好，某同學也是');
+  });
 });
 
 describe('deidentifySummary 與三種版本', () => {
@@ -95,5 +106,33 @@ describe('deidentifySummary 與三種版本', () => {
     const t = s.targets[0]!;
     expect(buildView(t, s, 'parent')).toMatchObject({ total: null, classMean: null, comments: [] });
     expect(buildView(t, s, 'teacher').selfScores).toEqual({ q0: 9, q1: 9 });
+  });
+  it('自評留言只在教師版（Issue #261）', () => {
+    const s = summarizeFeedback([rec(0, '王小明', '王小明', [9, 9], '我準備不足'), rec(1, '李小華', '王小明', [8, 8], '很好')], items);
+    const t = s.targets[0]!;
+    expect(buildView(t, s, 'teacher').selfComment).toBe('我準備不足');
+    expect(buildView(t, s, 'student').selfComment).toBeUndefined();
+    expect(buildView(t, s, 'student').comments).toEqual(['很好']);
+  });
+});
+
+describe('同班同名靠座號分開時各有代號（Issue #255）', () => {
+  const twins = [
+    { class: '301', seat: 5, name: '王小明' },
+    { class: '301', seat: 12, name: '王小明' },
+  ];
+  const keyOf = (p: { class?: unknown; seat?: unknown; name?: unknown }) => `${String(p.class)}|${String(p.name)}|${String(p.seat)}`;
+  it('pseudonymize 與 codeOf 用同一個比對鍵', () => {
+    const m = pseudonymize(twins, { keyOf });
+    expect(m.table).toHaveLength(2);
+    expect(codeOf(twins[0]!, m)).not.toBe(codeOf(twins[1]!, m));
+    // 預設（班級＋姓名）仍併成一人
+    expect(pseudonymize(twins).table).toHaveLength(1);
+  });
+  it('deidentifySummary 依彙整的 key 查代號', () => {
+    const recs = twins.map((t, i) => ({ id: i, rater: { name: `評${i}` }, target: t, scores: { a: 5 } }));
+    const summary = summarizeFeedback(recs, [{ id: 'a', label: 'a' }], { keyOf });
+    const d = deidentifySummary(summary, pseudonymize(twins, { keyOf }));
+    expect(new Set(d.targets.map((t) => t.key)).size).toBe(2);
   });
 });

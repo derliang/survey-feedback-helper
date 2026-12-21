@@ -1,12 +1,14 @@
-import { useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { tableFromCsv, tableFromRows } from '../../core';
 import { xlsxSource } from '../../core/xlsx';
-import { type RosterRow, isMixedClasses, parsePastedRoster, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
+import { type RosterRow, addRosterRow, isMixedClasses, parsePastedRoster, removeRosterRow, rosterClassValue, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
 import { decodeCsv, guessDelimiter } from '../../app/load';
 import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Notice } from '../parts/parts';
+import { ActBar, Notice, OptionGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
+import { RowIds } from '../row-ids';
+import { pageSlice } from '../paging';
 
 async function rowsFromFile(file: File): Promise<RosterRow[] | null> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -26,17 +28,36 @@ export function RosterView() {
   const s = st.session;
   const [paste, setPaste] = useState('');
   const [error, setError] = useState('');
+  const [classDraft, setClassDraft] = useState('');
+  /** 剛清除的名單：可以「復原」（#332）。 */
+  const [cleared, setCleared] = useState<RosterRow[] | null>(null);
+  const rowIds = useRef(new RowIds()).current;
   const fileRef = useRef<HTMLInputElement>(null);
+  const [page, setPage] = useState(0);
+  // 名單驗證只在名單本身改變時重算（#338）；打其他欄位、toast 出現都不必重跑
+  const parsed = useMemo(() => rosterFromRows(s?.rosterRows ?? []), [s?.rosterRows]);
   if (!s) return null;
 
   const rows = s.rosterRows ?? [];
-  const { students, problems } = rosterFromRows(rows);
+  const { students, problems } = parsed;
+  // 超過 200 列時分頁（每頁 100 列），避免一次畫上千個輸入框
+  const pg = pageSlice(rows.length, page);
   const flagged = new Map<number, string>();
   for (const p of problems) for (const r of p.rows) flagged.set(r, S.roster.problem[p.kind]);
   const sameNames = problems.filter((p) => p.kind === 'duplicateName').length;
   const saved = st.data.rosters;
-  const setRows = (next: RosterRow[]) => setSession({ rosterRows: next, rosterSkipped: false });
-  const className = (rows[0]?.class ?? '') as string;
+  const setRows = (next: RosterRow[] | null) => {
+    setCleared(null);
+    setSession({ rosterRows: next, rosterSkipped: false });
+  };
+  /** 整份名單換掉（貼上、讀檔、選已存名單）：列的 key 重新配。 */
+  const replaceRows = (next: RosterRow[]) => {
+    rowIds.reset();
+    setPage(0);
+    setRows(next);
+  };
+  const ids = rowIds.sync(rows.length);
+  const className = rosterClassValue(rows, classDraft);
   const defaultClass = s.rosterMixed ? '' : className;
 
   const edit = (i: number, patch: Partial<RosterRow>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
@@ -46,13 +67,16 @@ export function RosterView() {
       <h2>{S.roster.title}</h2>
       <p class="hint">{S.roster.lead}</p>
 
-      <div class="seg" role="tablist" aria-label={S.roster.title}>
-        {([false, true] as const).map((m) => (
-          <button key={String(m)} type="button" role="tab" aria-selected={s.rosterMixed === m} class={s.rosterMixed === m ? 'on' : ''} onClick={() => setSession({ rosterMixed: m })}>
-            {m ? S.roster.mixed : S.roster.sameClass}
-          </button>
-        ))}
-      </div>
+      {/* 同一班／混班是單選，不是分頁（#329）：用單選群組，支援方向鍵 */}
+      <OptionGroup
+        label={S.roster.title}
+        value={s.rosterMixed ? 'mixed' : 'same'}
+        options={[
+          { value: 'same', label: S.roster.sameClass },
+          { value: 'mixed', label: S.roster.mixed },
+        ]}
+        onChange={(v) => setSession({ rosterMixed: v === 'mixed' })}
+      />
 
       {!s.rosterMixed && (
         <label class="field">
@@ -62,7 +86,8 @@ export function RosterView() {
             value={className}
             onInput={(e) => {
               const v = e.currentTarget.value;
-              setRows(rows.map((r) => ({ ...r, class: v })));
+              setClassDraft(v);
+              if (rows.length > 0) setRows(rows.map((r) => ({ ...r, class: v })));
             }}
           />
         </label>
@@ -87,7 +112,7 @@ export function RosterView() {
           type="button"
           disabled={paste.trim() === ''}
           onClick={() => {
-            setRows(parsePastedRoster(paste, s.rosterMixed, defaultClass));
+            replaceRows(parsePastedRoster(paste, s.rosterMixed, defaultClass));
             setSession({ rosterName: '' });
             setPaste('');
             setError('');
@@ -109,7 +134,7 @@ export function RosterView() {
               const r = await rowsFromFile(file);
               if (!r) setError(S.roster.noNameCol);
               else {
-                setRows(r);
+                replaceRows(r);
                 setSession({ rosterMixed: isMixedClasses(rosterFromRows(r).students), rosterName: file.name.replace(/\.[^.]+$/, '') });
                 setError('');
               }
@@ -137,11 +162,11 @@ export function RosterView() {
                 class="chip"
                 type="button"
                 onClick={() => {
-                  setRows(r.students.map((x) => ({ class: x.class, seat: String(x.seat), name: x.name })));
+                  replaceRows(r.students.map((x) => ({ class: x.class, seat: String(x.seat), name: x.name })));
                   setSession({ rosterMixed: isMixedClasses(r.students), rosterName: r.name });
                 }}
               >
-                {r.name}（{r.students.length}）
+                {r.name}{S.paren(r.students.length)}
               </button>
             ))}
           </div>
@@ -163,32 +188,109 @@ export function RosterView() {
                   <th scope="col" class="sr">
                     {extra().roster.status}
                   </th>
+                  <th scope="col" class="sr">
+                    {extra().roster.rowDelCol}
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i} class={flagged.has(i) ? 'flag' : ''}>
-                    <td>
-                      <input class={`cell${s.rosterMixed ? '' : ' faint'}`} aria-label={extra().roster.rowClass(i + 1)} value={r.class} onInput={(e) => edit(i, { class: e.currentTarget.value })} />
-                    </td>
-                    <td>
-                      <input class="cell narrow" inputMode="numeric" aria-label={extra().roster.rowSeat(i + 1)} value={r.seat} onInput={(e) => edit(i, { seat: e.currentTarget.value })} />
-                    </td>
-                    <td>
-                      <input class="cell" aria-label={extra().roster.rowName(i + 1)} value={r.name} onInput={(e) => edit(i, { name: e.currentTarget.value })} />
-                    </td>
-                    <td>{flagged.has(i) && <span class="tag warn">{flagged.get(i)}</span>}</td>
-                  </tr>
-                ))}
+                {rows.slice(pg.from, pg.to).map((r, k) => {
+                  const i = pg.from + k;
+                  return (
+                    <tr key={ids[i]} class={flagged.has(i) ? 'flag' : ''}>
+                      <td>
+                        <input class={`cell${s.rosterMixed ? '' : ' faint'}`} aria-label={extra().roster.rowClass(i + 1)} value={r.class} onInput={(e) => edit(i, { class: e.currentTarget.value })} />
+                      </td>
+                      <td>
+                        <input class="cell narrow" inputMode="numeric" aria-label={extra().roster.rowSeat(i + 1)} value={r.seat} onInput={(e) => edit(i, { seat: e.currentTarget.value })} />
+                      </td>
+                      <td>
+                        <input class="cell" aria-label={extra().roster.rowName(i + 1)} value={r.name} onInput={(e) => edit(i, { name: e.currentTarget.value })} />
+                      </td>
+                      <td>{flagged.has(i) && <span class="tag warn">{flagged.get(i)}</span>}</td>
+                      <td class="row-del">
+                        <button
+                          class="icbtn"
+                          type="button"
+                          aria-label={extra().roster.rowDel(i + 1)}
+                          data-testid="roster-row-del"
+                          onClick={() => {
+                            rowIds.remove(i);
+                            setRows(removeRosterRow(rows, i));
+                          }}
+                        >
+                          <span aria-hidden="true">✕</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-          <button class="btn ghost small" type="button" onClick={() => setSession({ rosterRows: null })}>
-            {S.roster.clear}
-          </button>
+          {pg.paged && (
+            <div class="btn-row" data-testid="roster-pager">
+              <button class="btn secondary small" type="button" disabled={pg.page === 0} onClick={() => setPage(pg.page - 1)}>
+                {extra().roster.prevPage}
+              </button>
+              <span class="hint" aria-live="polite">
+                {extra().roster.pageInfo(pg.from + 1, pg.to, rows.length)}
+              </span>
+              <button class="btn secondary small" type="button" disabled={pg.page >= pg.pages - 1} onClick={() => setPage(pg.page + 1)}>
+                {extra().roster.nextPage}
+              </button>
+            </div>
+          )}
+          <div class="btn-row">
+            <button
+              class="btn secondary small"
+              type="button"
+              data-testid="roster-row-add"
+              onClick={() => {
+                rowIds.insert(rows.length);
+                setRows(addRosterRow(rows, defaultClass));
+                setPage(Number.MAX_SAFE_INTEGER); // 跳到最後一頁看到新加的列（pageSlice 會夾回範圍內）
+              }}
+            >
+              {extra().roster.rowAdd}
+            </button>
+            <button
+              class="btn ghost small"
+              type="button"
+              onClick={() => {
+                const before = rows;
+                rowIds.reset();
+                setRows(null);
+                setCleared(before);
+              }}
+            >
+              {S.roster.clear}
+            </button>
+          </div>
         </>
       ) : (
-        <p class="empty">{S.roster.empty}</p>
+        <>
+          {cleared && (
+            <Notice
+              kind="info"
+              actions={
+                <button
+                  class="btn secondary small"
+                  type="button"
+                  data-testid="roster-undo-clear"
+                  onClick={() => {
+                    replaceRows(cleared);
+                  }}
+                >
+                  {extra().roster.undoClear}
+                </button>
+              }
+            >
+              {extra().roster.cleared(cleared.length)}
+            </Notice>
+          )}
+          <p class="empty">{S.roster.empty}</p>
+        </>
       )}
 
       <ActBar fixed>

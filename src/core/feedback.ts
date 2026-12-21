@@ -1,4 +1,4 @@
-import { type Cell, isBlankCell, parseNumber, round1 } from './text';
+import { type Cell, cellText, isBlankCell, normalizeClass, normalizeSeat, parseNumber, round1 } from './text';
 import { type PersonRef } from './roster';
 import { personKey } from './check';
 import { mean, trimExtremes } from './mean';
@@ -17,11 +17,11 @@ export interface FeedbackScale {
   max: number;
 }
 
-/** 量表預設 0～10（樣本結構）。 */
 /** 評分人數少於此值的被評者，名次與平均僅供參考（Issue #215：只標示，不改排名規則）。 */
 export const LOW_RATERS = 3;
 export const isLowSample = (raters: number): boolean => raters < LOW_RATERS;
 
+/** 量表預設 0～10（樣本結構）。 */
 export const DEFAULT_SCALE: FeedbackScale = { min: 0, max: 10 };
 
 /** 一份回饋：填寫者評被評對象（雙欄結構）。 */
@@ -31,6 +31,26 @@ export interface FeedbackRecord {
   target: PersonRef;
   scores: Record<string, Cell>;
   comment?: Cell;
+}
+
+/**
+ * 填寫者與被評者是不是同一人（自評）：比對鍵相同即是。
+ * 只有一邊有班級時（例如表單有「填寫者班級」、沒有被評者班級欄），改成不看班級比對（Issue #242）；
+ * 兩邊都填了座號而座號不同時不算同一人（同名不同人）。
+ */
+export function isSamePerson(rater: PersonRef, target: PersonRef, keyOf: (p: PersonRef) => string | null = personKey): boolean {
+  const rk = keyOf(rater);
+  if (rk === null) return false;
+  if (rk === keyOf(target)) return true;
+  const rc = normalizeClass(rater.class);
+  const tc = normalizeClass(target.class);
+  if ((rc === '') === (tc === '')) return false;
+  const rs = normalizeSeat(rater.seat);
+  const ts = normalizeSeat(target.seat);
+  if (rs !== null && ts !== null && rs !== ts) return false;
+  const bare = (p: PersonRef): string | null => keyOf({ ...p, class: '' });
+  const a = bare(rater);
+  return a !== null && a === bare(target);
 }
 
 /** 權重預設等重（R-014）：回傳每項的內部權重，和為 1，除不盡時內部保留完整精度。 */
@@ -80,6 +100,8 @@ export interface TargetResult {
   /** 自評（填寫者＝被評者）的各項分數，供「自評對他評」使用，不計入他評平均。 */
   selfScores: Record<string, number | null> | null;
   comments: { recordId: number; text: string }[];
+  /** 自評的留言（只給老師看；沒有自評或沒寫留言時為 null，Issue #261）。 */
+  selfComment: string | null;
   /** 平均列：各題平均到小數一位（個人回饋單最後一列）。 */
   averageRow: (number | null)[];
   rank: number | null;
@@ -123,16 +145,16 @@ export function summarizeFeedback(
   const weights = effectiveWeights(items);
   const trim = Math.max(0, Math.floor(opts.trim ?? 0));
   const problems: ScoreProblem[] = [];
-  type Acc = { person: PersonRef; vals: number[][]; raters: Set<string>; raterCount: number; self: Record<string, number | null> | null; comments: { recordId: number; text: string }[] };
+  type Acc = { person: PersonRef; vals: number[][]; raterCount: number; self: Record<string, number | null> | null; selfComment: string | null; comments: { recordId: number; text: string }[] };
   const byTarget = new Map<string, Acc>();
   const keyOf = opts.keyOf ?? personKey;
 
   for (const r of records) {
     const key = keyOf(r.target);
     if (key === null) continue;
-    const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raters: new Set(), raterCount: 0, self: null, comments: [] };
+    const acc = byTarget.get(key) ?? { person: r.target, vals: items.map(() => []), raterCount: 0, self: null, selfComment: null, comments: [] };
     byTarget.set(key, acc);
-    const isSelf = keyOf(r.rater) === key;
+    const isSelf = isSamePerson(r.rater, r.target, keyOf);
     const parsed = items.map((it) => {
       const cell = r.scores[it.id];
       if (isBlankCell(cell)) return null;
@@ -147,15 +169,17 @@ export function summarizeFeedback(
       }
       return it.reversed ? scale.min + scale.max - n : n;
     });
+    // 留言用 cellText：數字留言（如 100）也收（Issue #261）
+    const text = cellText(r.comment);
     if (isSelf) {
       acc.self = Object.fromEntries(items.map((it, i) => [it.id, parsed[i] ?? null]));
+      if (text !== '') acc.selfComment = text;
       continue;
     }
     acc.raterCount++;
     parsed.forEach((v, i) => {
       if (v !== null) acc.vals[i]?.push(v);
     });
-    const text = typeof r.comment === 'string' ? r.comment.trim() : '';
     if (text !== '') acc.comments.push({ recordId: r.id, text });
   }
 
@@ -184,6 +208,7 @@ export function summarizeFeedback(
       items: itemStats,
       total: wsum > 0 ? total / wsum : null,
       selfScores: a.self,
+      selfComment: a.selfComment,
       comments: a.comments,
       averageRow: itemStats.map((s) => (s.mean === null ? null : round1(s.mean))),
       rank: null,

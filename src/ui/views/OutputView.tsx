@@ -1,10 +1,11 @@
-import type { ComponentType } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { feedbackRecords, multiElected, opinionQuestions, runFeedback, runVote, voteGuardPending } from '../../app/analysis';
 import {
-  AUDIENCE_NAMES,
   type Audience,
+  type PersonalOutput,
   classSummaryInput,
+  displayTopic,
   opinionReport,
   opinionSheets,
   personalInputs,
@@ -30,6 +31,7 @@ import { strings as S } from '../strings';
 import { ActBar, Icon, Notice, OptionGroup, Sheet } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { vt } from '../strings-vote';
+import { type ProgN, failedAtText, progTracker } from '../output-progress';
 
 type Fmt = 'xlsx' | 'docx' | 'pdf';
 
@@ -39,17 +41,17 @@ async function docTools() {
   await ed.load();
   const data = ed.es().data;
   const picks = ed.pickedTemplates();
-  const school = resolveSettings({ global: data.settings.global, byKind: data.settings.byKind, run: {} }, 'feedback').school;
+  const school = resolveSettings(ed.layers(), 'feedback').school;
   const overrides = ed.currentOverrides();
   return {
     /** plain：不套這位學生的個別版本（預覽用來找出個別版本多出的文字）。 */
-    personal: (inp: PersonalFeedbackInput, audience: Audience, plain = false): DocModel => {
-      const ov = plain ? undefined : overrides[`${inp.className}-${inp.student.seat}`];
-      return r.personalDocFromTemplate(picks.personal, inp, { version: audience, school, images: data.images, ...(ov ? { override: ov } : {}) });
+    personal: (p: PersonalOutput, audience: Audience, plain = false): DocModel => {
+      const ov = plain ? undefined : overrides[p.overrideKey];
+      return r.personalDocFromTemplate(picks.personal, p.input, { version: audience, school, images: data.images, ...(ov ? { override: ov } : {}) });
     },
     /** 這位學生的範本裡有哪些圖表區塊（已套用個別版本），每種設定畫一張。 */
-    chartSpecs: (inp: PersonalFeedbackInput): DataEB[] => {
-      const t = applyOverrides(picks.personal, overrides[`${inp.className}-${inp.student.seat}`]);
+    chartSpecs: (p: PersonalOutput): DataEB[] => {
+      const t = applyOverrides(picks.personal, overrides[p.overrideKey]);
       const out: DataEB[] = [];
       walk(t.blocks, (b) => {
         if (b.kind === 'data' && b.dataKind === 'chart') out.push(b);
@@ -181,22 +183,88 @@ function ProgressNotice(props: { stage: Stage; progN: { d: number; t: number } |
   );
 }
 
+/**
+ * 「⋯」更多選單（#325）：開啟時焦點進第一項；點選單外、按 Esc 都會關閉，Esc 把焦點還給「⋯」。
+ */
+function MoreMenu(props: { disabled: boolean; label: string; children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const ac = new AbortController();
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!box.current?.contains(e.target as Node)) setOpen(false);
+      },
+      { signal: ac.signal },
+    );
+    return () => ac.abort();
+  }, [open]);
+  const shown = open && !props.disabled;
+  return (
+    <div
+      class="out-more"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        btn.current?.focus();
+      }}
+    >
+      <button class="btn secondary" type="button" ref={btn} aria-label={props.label} aria-haspopup="menu" aria-expanded={shown} disabled={props.disabled} onClick={() => setOpen((v) => !v)}>
+        ⋯
+      </button>
+      {shown && (
+        // 選了一項就收起選單
+        <div class="out-pop" role="menu" aria-label={props.label} onClick={() => setOpen(false)}>
+          {props.children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 輸出檔名的片段（依介面語言，#324）。 */
+const FN = () => S.output.fileNames;
+
 export function OutputView() {
   const st = useApp();
   const s = st.session;
   const ok = s !== null && canGoStats(s);
-  const [audience, setAudience] = useState<Audience>('teacher');
+  const [audience, setAudienceRaw] = useState<Audience>('teacher');
+  /** 老師自己點過版本後，就不再用設定頁的「預設版本」蓋掉（#273）。 */
+  const audienceTouched = useRef(false);
+  const setAudience = (a: Audience) => {
+    audienceTouched.current = true;
+    setAudienceRaw(a);
+  };
+  /** 設定頁的「檔名規則」（#273）；設定還沒讀到前用預設規則。 */
+  const [fileRule, setFileRule] = useState<string | undefined>(undefined);
   const [who, setWho] = useState<string>('');
   const [busy, setBusy] = useState<string | null>(null);
   /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
   const [prog, setProg] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; n: number } } | null>(null);
   /** 輸出進度（D27）：目前階段、第幾份／共幾份、開始時間；取消旗標。 */
   const [stage, setStage] = useState<Stage>('prepare');
-  const [progN, setProgN] = useState<{ d: number; t: number } | null>(null);
+  const [progN, setProgNState] = useState<ProgN | null>(null);
+  /** 進度也存一份在 ref：run 的 catch 是按下按鈕那次繪製的閉包，讀狀態值永遠是舊的（#315）。 */
+  const progRef = useRef<ReturnType<typeof progTracker> | null>(null);
+  if (!progRef.current) progRef.current = progTracker(setProgNState);
+  const setProgN = progRef.current.set;
   const startedAt = useRef(0);
   const cancelRef = useRef(false);
+  // 離開輸出頁就停止批次產生，也不再跳出下載（#315）
+  useEffect(
+    () => () => {
+      cancelRef.current = true;
+    },
+    [],
+  );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   /** 確認過的預覽：fast＝留言與老師的話（決定按鈕能不能按）；docs＝每位學生文件的全部文字（產生檔案前逐份比對）。 */
@@ -211,21 +279,45 @@ export function OutputView() {
     void registerAssetCache();
     void loadReview();
   }, [ok]);
+  // 設定頁的「預設版本」與「檔名規則」（三層合併後的結果，含這次輸出的單次覆寫）
+  const kindNow = s?.kind;
+  useEffect(() => {
+    if (!ok || !kindNow) return;
+    let alive = true;
+    import('../editor/state')
+      .then(async (ed) => {
+        await ed.load();
+        if (!alive) return;
+        const set = resolveSettings(ed.layers(), kindNow);
+        if (!audienceTouched.current) setAudienceRaw(set.version);
+        setFileRule(set.filenameRule);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [ok, kindNow]);
   useEffect(() => {
     if (msg?.kind !== 'ok') return;
     const t = setTimeout(() => setMsg(null), 8000);
     return () => clearTimeout(t);
   }, [msg]);
 
-  const review = st.review ?? emptyReview(s?.surveyId ?? '');
+  // 沒有審稿資料時也要給同一個空物件，否則每次重繪都是新物件，下面的 personal 記憶就失效（#322）
+  const reviewId = s?.surveyId ?? '';
+  const review = useMemo(() => st.review ?? emptyReview(reviewId), [st.review, reviewId]);
   const summary = useMemo(() => (ok && s.kind === 'feedback' ? runFeedback(s, st.stats) : null), [ok, s, st.stats]);
   const raters = useMemo(() => (ok && s.kind === 'feedback' ? feedbackRecords(s).map((r) => r.rater) : []), [ok, s]);
-  const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters) : []), [ok, s, summary, review, audience, raters]);
+  const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters, { fileNameRule: fileRule }) : []), [ok, s, summary, review, audience, raters, fileRule]);
   const qs = useMemo(() => (ok && s.kind === 'opinion' ? opinionQuestions(s, st.stats) : null), [ok, s, st.stats]);
   const vote = useMemo(() => (ok && s.kind === 'vote' ? runVote(s, st.stats) : null), [ok, s, st.stats]);
   const people = useMemo(() => (ok && summary ? allPeople(s, summary, raters) : []), [ok, s, summary, raters]);
   const needPreview = audience !== 'teacher' && summary !== null;
-  const sig = JSON.stringify([audience, personal.map((p) => [p.key, p.comments, p.input.teacherComment ?? ''])]);
+  const sig = useMemo(() => JSON.stringify([audience, personal.map((p) => [p.key, p.comments, p.input.teacherComment ?? ''])]), [audience, personal]);
+  const nameFlags = useMemo(
+    () => (audience !== 'teacher' ? personal.reduce((n, p) => n + p.comments.filter((c) => findPossibleNames(c, { includeLow: false }).length > 0).length, 0) : 0),
+    [audience, personal],
+  );
 
   // 預覽打開時，用和下載同一條路徑編出每位學生的文件：找出個別版本多出的文字，並記下全部文字當簽章
   useEffect(() => {
@@ -237,8 +329,8 @@ export function OutputView() {
         if (!alive) return;
         const docs: Record<string, { sig: string; extra: string[] }> = {};
         for (const p of personal) {
-          const doc = tools.personal(p.input, audience);
-          docs[p.key] = { sig: docSignature(doc), extra: overrideTexts(doc, tools.personal(p.input, audience, true)) };
+          const doc = tools.personal(p, audience);
+          docs[p.key] = { sig: docSignature(doc), extra: overrideTexts(doc, tools.personal(p, audience, true)) };
         }
         setPrep({ fast: sig, docs });
       })
@@ -263,7 +355,6 @@ export function OutputView() {
     );
   }
 
-  const nameFlags = audience !== 'teacher' ? personal.reduce((n, p) => n + p.comments.filter((c) => findPossibleNames(c, { includeLow: false }).length > 0).length, 0) : 0;
   const previewed = !needPreview || seen?.fast === sig;
   const ready = prep !== null && prep !== 'fail' && prep.fast === sig ? prep : null;
   /** 產生學生版、家長版檔案前：這份文件的全部文字必須和確認過的預覽一模一樣，否則要求重新預覽。 */
@@ -298,11 +389,11 @@ export function OutputView() {
       else if (e instanceof PreviewStale) staleOrFail(e, S.output.failed);
       else {
         const X = extra().output;
-        const at = progN && progN.d < progN.t ? ` ${X.failedAt(progN.d + 1, progN.t)}` : '';
+        const at = failedAtText(progRef.current?.get() ?? null, X.failedAt);
         const pz = (e as { partialZip?: Uint8Array | null; done?: number; cause?: unknown }) ?? {};
-        const partial = pz.partialZip ? { name: `${base} 個人回饋單 ${AUDIENCE_NAMES[audience]}（已完成 ${pz.done} 份）.zip`, bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
+        const partial = pz.partialZip ? { name: `${base} ${FN().personal} ${FN().audience[audience]}${FN().partial(pz.done ?? 0)}.zip`, bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
         const why = partial ? failReason(pz.cause) : failReason(e);
-        setMsg({ kind: 'bad', text: `${S.output.failed.replace('，請再試一次。', '。')}${at} ${X.reasons[why]} ${X.alt}`, retry: () => void run(label, job), partial });
+        setMsg({ kind: 'bad', text: `${S.output.failedShort}${at} ${X.reasons[why]} ${X.alt}`, retry: () => void run(label, job), partial });
       }
     } finally {
       setBusy(null);
@@ -311,10 +402,10 @@ export function OutputView() {
     }
   }
 
-  const base = s.name;
+  const base = displayTopic(s);
   /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
   const withCharts = async () => {
-    const list = personalInputs(s, summary!, review, audience, raters);
+    const list = personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule });
     if (audience === 'parent') return list;
     const tools = await docTools();
     const { buildChart } = await import('../chart-types');
@@ -322,7 +413,7 @@ export function OutputView() {
     const text = chartText();
     for (const p of list) {
       const out: NonNullable<PersonalFeedbackInput['charts']> = {};
-      for (const spec of tools.chartSpecs(p.input)) {
+      for (const spec of tools.chartSpecs(p)) {
         const key = chartKey(spec);
         if (out[key]) continue;
         try {
@@ -340,7 +431,7 @@ export function OutputView() {
   const classTable = (fmt: Fmt) =>
     run(`class-${fmt}`, async () => {
       const input = classSummaryInput(s, summary!);
-      const name = `${base} 班級總表.${fmt}`;
+      const name = `${base} ${FN().classTable}.${fmt}`;
       if (fmt === 'xlsx') return { name, bytes: (await loadXlsx()).classSummaryXlsx(input), mime: MIME.xlsx };
       const doc = (await docTools()).summary(input);
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
@@ -355,9 +446,9 @@ export function OutputView() {
     run(`one-${fmt}`, async () => {
       const list = await withCharts();
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
-      const doc = (await docTools()).personal(pick.input, audience);
+      const doc = (await docTools()).personal(pick, audience);
       guard(pick.key, doc);
-      const name = `${pick.fileName} ${AUDIENCE_NAMES[audience]}.${fmt}`;
+      const name = `${pick.fileName} ${FN().audience[audience]}.${fmt}`;
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
       const { renderPdf, loadFonts } = await loadPdf();
       {
@@ -372,14 +463,13 @@ export function OutputView() {
     try {
       const list = await withCharts();
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
-      const doc = (await docTools()).personal(pick.input, audience);
+      const doc = (await docTools()).personal(pick, audience);
       guard(pick.key, doc);
       await (await loadPrint()).printDoc(doc);
     } catch (e) {
       staleOrFail(e, S.output.printFail);
     } finally {
       setBusy(null);
-      setMoreOpen(false);
     }
   };
 
@@ -390,9 +480,9 @@ export function OutputView() {
       const { renderBatchZip, loadFonts } = await loadPdf();
       setStage('fonts');
       const items = list.map((p) => {
-        const doc = tools.personal(p.input, audience);
+        const doc = tools.personal(p, audience);
         guard(p.key, doc);
-        return { name: `${p.fileName} ${AUDIENCE_NAMES[audience]}`, doc };
+        return { name: `${p.fileName} ${FN().audience[audience]}`, doc };
       });
       const missing = new Set<string>();
       const fonts = await loadFonts();
@@ -410,15 +500,15 @@ export function OutputView() {
         },
         (cs) => cs.forEach((c) => missing.add(c)),
       );
-      return { name: `${base} 個人回饋單 ${AUDIENCE_NAMES[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };
+      return { name: `${base} ${FN().personal} ${FN().audience[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };
     });
 
   const report = (fmt: Fmt) =>
     run(`report-${fmt}`, async () => {
-      const name = `${base} ${vote ? '票選結果' : '統計報告'}.${fmt}`;
+      const name = `${base} ${vote ? FN().vote : FN().report}.${fmt}`;
       if (fmt === 'xlsx') {
         const { buildXlsx } = await loadXlsx();
-        const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min);
+        const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min, s.scaleLabels ?? null);
         return { name, bytes: buildXlsx(sheets), mime: MIME.xlsx };
       }
       const doc = vote ? voteReport(s, vote) : opinionReport(s, qs!, review);
@@ -502,7 +592,7 @@ export function OutputView() {
                 kind="warn"
                 title={S.output.warnTitle}
                 actions={
-                  <button class="btn secondary small" type="button" onClick={() => { setConfirmed(false); setPreviewOpen(true); }}>
+                  <button class="btn secondary small" type="button" onClick={() => { setConfirmed(false); setMsg(null); setPreviewOpen(true); }}>
                     {previewed ? S.output.previewDone : extra().output.previewFirst(S.output.audiences[audience])}
                   </button>
                 }
@@ -553,18 +643,11 @@ export function OutputView() {
                   {lbl('one-pdf', S.output.pdf)}
                 </button>
                 {!isTouchDevice() && (
-                  <div class="out-more">
-                    <button class="btn secondary" type="button" aria-label={S.output.more} aria-haspopup="true" aria-expanded={moreOpen} disabled={personalDis} onClick={() => setMoreOpen((v) => !v)} onKeyDown={(e) => e.key === 'Escape' && setMoreOpen(false)}>
-                      ⋯
+                  <MoreMenu disabled={personalDis} label={S.output.more}>
+                    <button class="btn secondary" type="button" role="menuitem" onClick={() => void printOne()}>
+                      {lbl('print', S.output.print)}
                     </button>
-                    {moreOpen && !personalDis && (
-                      <div class="out-pop">
-                        <button class="btn secondary" type="button" onClick={() => void printOne()}>
-                          {lbl('print', S.output.print)}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  </MoreMenu>
                 )}
               </div>
               {!previewed && (
@@ -600,7 +683,7 @@ export function OutputView() {
                 </Notice>
               )}
               {voteGate === 0 && multiElected(vote.positions).length > 0 && (
-                <Notice kind="warn">{vt().multiElected(multiElected(vote.positions).map((m) => `${m.name}（${m.positions.join('、')}）`).join('；'))}</Notice>
+                <Notice kind="warn">{vt().multiElected(multiElected(vote.positions).map((m) => `${m.name}${S.paren(m.positions.join(S.listSep))}`).join(S.clauseSep))}</Notice>
               )}
               <div class="table-wrap" hidden={voteGate > 0}>
                 <table class="roster-table vote-sum">
@@ -618,9 +701,9 @@ export function OutputView() {
                         <tr key={p.col.index}>
                           <td>{p.col.label}</td>
                           <td>
-                            <strong>{p.election.elected.join('、') || '—'}</strong>
+                            <strong>{p.election.elected.join(S.listSep) || '—'}</strong>
                           </td>
-                          <td>{top.map((r) => r.votes).join('、') || '—'}</td>
+                          <td>{top.map((r) => r.votes).join(S.listSep) || '—'}</td>
                           <td>{p.election.draw ? <span class="tag warn">{S.output.voteTied}</span> : '—'}</td>
                         </tr>
                       );
@@ -670,7 +753,7 @@ export function OutputView() {
                       const answered = q.kind === 'score' ? q.stat.n : q.kind === 'choice' ? q.stat.answered : q.stat.answers.length;
                       const top = q.kind === 'choice' ? [...q.stat.counts].sort((x, y) => y.count - x.count)[0] : undefined;
                       const gist =
-                        q.kind === 'score' ? (q.stat.mean === null ? '—' : S.output.opinionMean(q.stat.mean.toFixed(2))) : q.kind === 'choice' ? (top ? `${top.option}（${top.count}）` : '—') : '—';
+                        q.kind === 'score' ? (q.stat.mean === null ? '—' : S.output.opinionMean(q.stat.mean.toFixed(2))) : q.kind === 'choice' ? (top ? `${top.option}${S.paren(top.count)}` : '—') : '—';
                       return (
                         <tr key={q.col.index}>
                           <td>{q.col.label}</td>

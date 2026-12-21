@@ -3,7 +3,6 @@ import { choosePickFolder, restart, set, useApp } from '../../app/store';
 import { strings as S } from '../strings';
 import { Sheet } from '../parts/parts';
 
-export { Settings } from './SettingsPage';
 
 export function FolderDialog() {
   const st = useApp();

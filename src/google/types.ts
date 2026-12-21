@@ -35,7 +35,10 @@ export interface GoogleAuth {
 
 export interface SheetInfo {
   title: string;
+  /** 要讀的分頁：一般表格（GRID）且沒有隱藏。 */
   sheets: string[];
+  /** 不讀的分頁：圖表分頁（OBJECT 等）與隱藏的分頁（#346）。 */
+  skipped?: string[];
 }
 
 export interface SheetsApi {
@@ -46,6 +49,12 @@ export interface SheetsApi {
     spreadsheetId: string,
     sheetTitle: string,
   ): Promise<Cell[][]>;
+  /** 一次讀多個工作表（values:batchGet），依傳入順序回傳（#346）。 */
+  batchValues?(
+    token: string,
+    spreadsheetId: string,
+    sheetTitles: string[],
+  ): Promise<Cell[][][]>;
 }
 
 export interface PickedFile {

@@ -69,6 +69,14 @@ describe('summarizeFeedback（報告回饋）', () => {
     expect(yi.items[0]?.mean).toBe(6);
     expect(yi.selfScores?.q0).toBe(10);
   });
+  it('自評留言另存 selfComment；數字留言也收（Issue #261）', () => {
+    const r = [rec(0, '乙', '乙', [10, 10, 10, 10, 10], '我覺得自己準備不足'), { ...rec(1, '甲', '乙', [6, 6, 6, 6, 6]), comment: 100 }];
+    const yi = summarizeFeedback(r, items).targets[0]!;
+    expect(yi.selfComment).toBe('我覺得自己準備不足');
+    expect(yi.comments).toEqual([{ recordId: 1, text: '100' }]);
+    const none = summarizeFeedback([rec(1, '甲', '乙', [6, 6, 6, 6, 6], '很好')], items).targets[0]!;
+    expect(none.selfComment).toBeNull();
+  });
   it('只有自評 → 沒有他評平均，總分與名次為 null，不進班均', () => {
     const s = summarizeFeedback([rec(0, '乙', '乙', [9, 9, 9, 9, 9])], items);
     expect(s.targets[0]).toMatchObject({ total: null, rank: null, raters: 0 });
@@ -158,5 +166,31 @@ describe('名次並列用容差（#143）', () => {
 describe('評分人數少的標示（Issue #215）', () => {
   it('少於 3 人視為樣本很少', () => {
     expect([1, 2, 3, 10].map(isLowSample)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('自評判斷：只有填寫者有班級（Issue #242）', () => {
+  const one: FeedbackItem[] = [{ id: 'a', label: '分數' }];
+  const r = (id: number, rc: string, rater: string, target: string, score: number, extra: Partial<FeedbackRecord['target']> = {}): FeedbackRecord => ({
+    id,
+    rater: { class: rc, name: rater },
+    target: { name: target, ...extra },
+    scores: { a: score },
+  });
+  it('沒有被評者班級欄時，自評仍被認出，不計入他評', () => {
+    const s = summarizeFeedback([r(0, '301', '甲生', '甲生', 10), r(1, '301', '乙生', '甲生', 6), r(2, '301', '丙生', '甲生', 6)], one);
+    const t = s.targets[0]!;
+    expect(t.raters).toBe(2);
+    expect(t.total).toBe(6);
+    expect(t.selfScores).toEqual({ a: 10 });
+  });
+  it('兩邊座號都填且不同時，是同名的另一位同學，不當自評', () => {
+    const s = summarizeFeedback([{ id: 0, rater: { class: '301', seat: 3, name: '甲生' }, target: { name: '甲生', seat: 5 }, scores: { a: 8 } }], one);
+    expect(s.targets[0]!.raters).toBe(1);
+    expect(s.targets[0]!.selfScores).toBeNull();
+  });
+  it('兩邊都有班級且不同班：不是自評', () => {
+    const s = summarizeFeedback([{ id: 0, rater: { class: '301', name: '甲生' }, target: { class: '302', name: '甲生' }, scores: { a: 8 } }], one);
+    expect(s.targets[0]!.selfScores).toBeNull();
   });
 });

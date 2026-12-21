@@ -8,7 +8,7 @@ import { downloadBytes } from '../../storage';
 import { strings as S } from '../strings';
 import { ActBar, Notice } from '../parts/parts';
 
-const O = S.course.out;
+const O = () => S.course.out;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 type Key = 'list' | 'pending' | 'hits';
 
@@ -29,20 +29,20 @@ export default function CourseOutput() {
           kind="warn"
           actions={
             <button class="btn primary small" type="button" onClick={() => go(s && canGoStats(s) ? 'stats' : s ? 'prepare' : 'home')}>
-              {O.goStep3}
+              {O().goStep3}
             </button>
           }
         >
-          {O.needResult}
+          {O().needResult}
         </Notice>
         <section class="card">
-          <p>{O.willHave}</p>
+          <p>{O().willHave}</p>
           <ul class="plain-ul">
             {(
               [
-                [O.list, O.listNote],
-                [O.pending, O.pendingNote],
-                [O.hits, O.hitsNote],
+                [O().list, O().listNote],
+                [O().pending, O().pendingNote],
+                [O().hits, O().hitsNote],
               ] as const
             ).map(([t, n]) => (
               <li key={t}>
@@ -54,7 +54,7 @@ export default function CourseOutput() {
         </section>
         <ActBar fixed>
           <button class="btn secondary grow" type="button" onClick={() => go(s && canGoStats(s) ? 'stats' : s ? 'prepare' : 'home')}>
-            {O.goStep3}
+            {O().goStep3}
           </button>
         </ActBar>
       </main>
@@ -65,9 +65,9 @@ export default function CourseOutput() {
   const cap = courseList(s, c).reduce((a, x) => a + x.capacity, 0);
   const people = courseApplicants(s, c).list.length;
   const defs: { key: Key; title: string; note: string; build: () => ReturnType<typeof listSheets>; label: string }[] = [
-    { key: 'list', title: O.list, note: O.listNote, build: () => listSheets(s), label: O.listFile },
-    { key: 'pending', title: O.pending, note: O.pendingNote, build: () => pendingSheets(s), label: O.pendingFile },
-    { key: 'hits', title: O.hits, note: O.hitsNote, build: () => hitSheets(s), label: O.hitsFile },
+    { key: 'list', title: O().list, note: O().listNote, build: () => listSheets(s), label: O().listFile },
+    { key: 'pending', title: O().pending, note: O().pendingNote, build: () => pendingSheets(s), label: O().pendingFile },
+    { key: 'hits', title: O().hits, note: O().hitsNote, build: () => hitSheets(s), label: O().hitsFile },
   ];
   const chosen = defs.filter((d) => on[d.key]);
 
@@ -82,7 +82,7 @@ export default function CourseOutput() {
         downloadBytes(name, buildXlsx(d.build()), XLSX);
         names.push(name);
       }
-      setMsg({ kind: 'ok', text: S.output.done(names.join('、')) });
+      setMsg({ kind: 'ok', text: S.output.done(names.join(S.listSep)) });
     } catch {
       setMsg({ kind: 'bad', text: S.output.failed });
     } finally {
@@ -105,7 +105,7 @@ export default function CourseOutput() {
       )}
       <div class="out-grid">
         <section class="card">
-          <h2>{O.title}</h2>
+          <h2>{O().title}</h2>
           <ul class="plain-ul">
             {defs.map((d) => (
               <li key={d.key}>
@@ -121,19 +121,19 @@ export default function CourseOutput() {
             ))}
           </ul>
         </section>
-        <section class="card" aria-label={O.previewTitle}>
-          <h2>{O.previewTitle}</h2>
+        <section class="card" aria-label={O().previewTitle}>
+          <h2>{O().previewTitle}</h2>
           <ul class="plain-ul hit-list" data-testid="hit-preview">
             {sum.rankCounts.map((n, i) => (
               <li key={i} class="hit-rank">
-                <span>{O.rankLine(i + 1, n, pct(n))}</span>
+                <span>{O().rankLine(i + 1, n, pct(n))}</span>
                 <div class="cbar" aria-hidden="true">
                   <span style={{ width: `${pct(n)}%` }} />
                 </div>
               </li>
             ))}
             <li class="hit-rank">
-              <span>{O.pendingLine(sum.unassigned, pct(sum.unassigned))}</span>
+              <span>{O().pendingLine(sum.unassigned, pct(sum.unassigned))}</span>
               <div class="cbar bad" aria-hidden="true">
                 <span style={{ width: `${pct(sum.unassigned)}%` }} />
               </div>
@@ -143,7 +143,7 @@ export default function CourseOutput() {
             {sum.courses.map((x) => (
               <li key={x.name} class="hit-course">
                 <span>
-                  {x.name} <span class="hint">{O.applied(x.firstChoice)}</span>
+                  {x.name} <span class="hint">{O().applied(x.firstChoice)}</span>
                 </span>
                 <span class="hit-n">
                   {x.filled}／{x.capacity}
@@ -156,14 +156,14 @@ export default function CourseOutput() {
           </ul>
         </section>
       </div>
-      <Notice kind="info">{O.record(c.seed, cap, people)}</Notice>
-      <Notice kind="warn">{O.privacy}</Notice>
+      <Notice kind="info">{O().record(c.seed, cap, people)}</Notice>
+      <Notice kind="warn">{O().privacy}</Notice>
       <ActBar fixed>
         <button class="btn secondary" type="button" onClick={() => go('stats')}>
-          {O.back}
+          {O().back}
         </button>
         <button class="btn primary grow" type="button" disabled={busy || chosen.length === 0} onClick={() => void run()} data-testid="course-download">
-          {O.download}
+          {O().download}
         </button>
       </ActBar>
     </main>

@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "preact/hooks";
+import { useEffect, useReducer, useRef } from "preact/hooks";
 import { type ScaleLabel, type Table, type Theme, recognizeConfig } from "../core";
 import {
   type FolderData,
@@ -22,7 +22,9 @@ import {
   upsertRoster,
   upsertSurvey,
 } from "../storage";
-import type { PhraseCategory, SurveyKind } from "../storage";
+import type { FolderStore, PhraseCategory, SurveyKind } from "../storage";
+import { createDebouncedFile, flushAllDebounced } from "../storage/debounced-file";
+import { guardedRead, guardedWrite, type GuardedCodec } from "../storage/guarded-file";
 import { applyLang } from "../ui/locale";
 import type { SaveFailure } from "../google/quota";
 import { strings as S } from "../ui/strings";
@@ -36,7 +38,11 @@ import { templateAsSurveyEn } from "./quick-templates.en";
 import { type StatsOpts, defaultStatsOpts } from "./analysis";
 import {
   type Review,
+  commentTextAt,
   emptyReview,
+  mergeReview,
+  setKeywords,
+  stampReview,
   parseReview,
   reviewFileName,
   serializeReview,
@@ -47,6 +53,7 @@ import {
   analyzeColumns,
   applySavedMapping,
   detectScale,
+  detectScaleLabels,
   inferKind,
   toSavedLabels,
   toSavedMapping,
@@ -64,7 +71,10 @@ import {
   type CourseState,
   courseFileName,
   emptyCourseState,
+  mergeCourse,
   parseCourse,
+  reconcileCourse,
+  stampCourse,
   serializeCourse,
 } from "./course-app";
 import { extra } from "../ui/strings-extra";
@@ -103,6 +113,8 @@ export interface Session {
   sheetPool: SheetPool | null;
   /** 之前存過、欄位標題相似的設定，等老師回答「是不是之前的」。 */
   recognition: { survey: SavedSurvey; similarity: number } | null;
+  /** 老師按 Esc／點遮罩先關掉詢問面板（#333）：辨識結果還在，改在頁頭提示「套用」。 */
+  recognitionDeferred?: boolean;
   surveyId: string;
   /** 之前讀到的筆數，null 表示第一次讀。 */
   previousRows: number | null;
@@ -155,6 +167,8 @@ export interface AppState {
   folderDialog: boolean;
   confirmRestart: boolean;
   toast: string | null;
+  /** 每出現一則 toast 加 1（#334）：同樣文字連續出現也會重新計時。由 set() 自動維護。 */
+  toastSeq: number;
   /** 雲端備份失敗提示（不自動消失，可有動作鈕）。 */
   cloudAlert: SaveFailure | null;
   /** 雲端備份狀態（設定頁用）；權杖與時間都只在記憶體。 */
@@ -172,6 +186,10 @@ export interface AppState {
   statSel: string | null;
   /** 選課分組結果存不進資料夾（沒有資料夾或寫入失敗）。 */
   courseUnsaved: boolean;
+  /** 審稿進度檔讀取失敗：原檔鎖住不寫，修改改存復原檔，等老師按「重試讀取」（#270）。 */
+  reviewLocked: boolean;
+  /** 選課分組檔讀取失敗：同上。 */
+  courseLocked: boolean;
   /** Service Worker 有新版本在等待。 */
   updateReady: boolean;
   /** 使用者已按「稍後再說」。 */
@@ -193,6 +211,7 @@ const initial: AppState = {
   folderDialog: false,
   confirmRestart: false,
   toast: null,
+  toastSeq: 0,
   cloudAlert: null,
   cloud: { lastSaved: null, paused: null },
   error: null,
@@ -203,6 +222,8 @@ const initial: AppState = {
   reviewUnsaved: false,
   statSel: null,
   courseUnsaved: false,
+  reviewLocked: false,
+  courseLocked: false,
   updateReady: false,
   updateDismissed: false,
   offlineReady: false,
@@ -218,7 +239,9 @@ export function getState(): AppState {
 export function set(
   patch: Partial<AppState> | ((s: AppState) => Partial<AppState>),
 ): void {
-  state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  const p = typeof patch === "function" ? patch(state) : patch;
+  const seq = p.toast ? { toastSeq: state.toastSeq + 1 } : null;
+  state = { ...state, ...p, ...seq };
   listeners.forEach((l) => l());
 }
 
@@ -235,6 +258,27 @@ export function setSession(
         }
       : {},
   );
+}
+
+/**
+ * 只訂閱狀態的一部分（#322）：選出的值沒變（預設 Object.is）就不重繪。
+ * 例如統計頁的資料提示只看 session；打老師評語、toast 出現消失都不必讓它重繪。
+ */
+export function useAppSelector<T>(sel: (s: AppState) => T, eq: (a: T, b: T) => boolean = Object.is): T {
+  const [, force] = useReducer((n: number) => n + 1, 0);
+  const cur = sel(state);
+  const last = useRef(cur);
+  last.current = cur;
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  useEffect(() => {
+    const on = () => {
+      if (!eq(last.current, selRef.current(state))) force(undefined as never);
+    };
+    listeners.add(on);
+    return () => void listeners.delete(on);
+  }, []);
+  return cur;
 }
 
 export function useApp(): AppState {
@@ -269,6 +313,7 @@ export async function boot(): Promise<void> {
   if (folder.state === "ready") await loadFromFolder();
 }
 
+/** 開機時讀回資料夾裡的設定（只給 boot 用；重新授權走 adoptFolder 以免蓋掉記憶體中的修改，#272）。 */
 async function loadFromFolder(): Promise<void> {
   const f = getState().folder;
   if (f.state !== "ready") return;
@@ -293,6 +338,27 @@ export function dismiss(key: string): void {
   if (!dismissed.includes(key)) updatePrefs({ dismissed: [...dismissed, key] });
 }
 
+/**
+ * 寫入資料夾失敗時判斷原因（#342）：使用中途權限被收回，就把狀態改成「需要重新授權」；
+ * 資料夾被搬走或刪除，就改成「沒有資料夾」並忘記舊代號。回傳要顯示的說明；其他原因回傳 null（呼叫端顯示一般的失敗提示）。
+ */
+export async function noteFolderWriteError(e: unknown): Promise<string | null> {
+  const f = getState().folder;
+  if (f.state !== "ready" || !(e instanceof DOMException)) return null;
+  if (e.name === "NotAllowedError" || e.name === "SecurityError") {
+    const perm = await (f.store.permission?.() ?? Promise.resolve("prompt")).catch(() => "prompt");
+    if (perm === "granted") return null;
+    set({ folder: { state: "needsPermission", name: f.store.name } });
+    return extra().store.folderPermissionLost;
+  }
+  if (e.name === "NotFoundError") {
+    set({ folder: { state: "none" } });
+    await forgetFolder().catch(() => undefined);
+    return extra().store.folderGone;
+  }
+  return null;
+}
+
 /** 存設定：有資料夾就直接寫；沒有就記下「還沒下載」。 */
 export async function persist(data: FolderData): Promise<void> {
   set({ data });
@@ -302,8 +368,9 @@ export async function persist(data: FolderData): Promise<void> {
     try {
       await f.store.write(SETTINGS_FILE, serializeFolderData(data));
       set({ dirty: false });
-    } catch {
-      set({ dirty: true, toast: extra().store.folderWriteFail });
+    } catch (e) {
+      const why = await noteFolderWriteError(e);
+      set({ dirty: true, toast: why ?? extra().store.folderWriteFail });
     }
   } else {
     set({ dirty: true });
@@ -365,18 +432,37 @@ export async function downloadSettings(): Promise<void> {
   if (r !== "cancelled") set({ dirty: false });
 }
 
+const folderListeners = new Set<(store: FolderStore | null) => void>();
+/** 資料夾換了（選新資料夾、重新授權、忘記資料夾）時通知；範本編輯器靠它重新讀檔再合併（#269）。 */
+export function onFolderChange(fn: (store: FolderStore | null) => void): () => void {
+  folderListeners.add(fn);
+  return () => void folderListeners.delete(fn);
+}
+const notifyFolder = (store: FolderStore | null): void => folderListeners.forEach((fn) => fn(store));
+
+/**
+ * 開始使用一個資料夾：讀回資料夾裡的設定，與記憶體中的合併（#272）。
+ * always：選新資料夾時記憶體的內容一律併進去並寫回；重新授權時只有記憶體有未保存的修改（dirty）才合併寫回，否則直接用檔案內容。
+ */
+async function adoptFolder(store: FolderStore, always: boolean): Promise<void> {
+  set({ folder: { state: "ready", store } });
+  notifyFolder(store);
+  const text = await store.read(SETTINGS_FILE);
+  const { data, dirty } = getState();
+  if (!always && !dirty) {
+    if (text !== null) set({ data: parseFolderData(text) });
+    return;
+  }
+  // 資料夾裡已有設定：與目前記憶體中的合併，不覆蓋
+  await persist(text !== null ? mergeFolderData(parseFolderData(text), data) : data);
+}
+
 export async function choosePickFolder(): Promise<void> {
   set({ folderDialog: false });
   try {
     const store = await pickFolder();
     if (!store) return;
-    set({ folder: { state: "ready", store } });
-    const text = await store.read(SETTINGS_FILE);
-    if (text !== null) {
-      // 資料夾裡已有設定：與目前記憶體中的合併，不覆蓋
-      set((s) => ({ data: mergeFolderData(parseFolderData(text), s.data) }));
-    }
-    await persist(getState().data);
+    await adoptFolder(store, true);
   } catch {
     set({ toast: extra().store.folderUnusable });
   }
@@ -385,13 +471,17 @@ export async function choosePickFolder(): Promise<void> {
 export async function reauthorize(): Promise<void> {
   const store = await reauthorizeFolder().catch(() => null);
   if (!store) return;
-  set({ folder: { state: "ready", store } });
-  await loadFromFolder();
+  try {
+    await adoptFolder(store, false);
+  } catch {
+    set({ error: "settings" });
+  }
 }
 
 export async function forgetThisFolder(): Promise<void> {
   await forgetFolder();
   set({ folder: { state: "none" }, data: emptyFolderData() });
+  notifyFolder(null);
 }
 
 /** 開啟設定檔（.sfh）：還原之前存的欄位對應與名單。 */
@@ -401,7 +491,8 @@ export async function importSettings(
   try {
     const incoming = parseFolderData(await file.text());
     await persist(mergeFolderData(getState().data, incoming));
-    set({ toast: extra().store.configLoaded(incoming.surveys.length) });
+    const n = incoming.phrases?.length ?? 0;
+    set({ toast: extra().store.configLoaded(incoming.surveys.length) + (n > 0 ? extra().store.phrasesMerged(n) : "") });
   } catch {
     set({ error: "settings" });
   }
@@ -582,7 +673,7 @@ function startSession(
     kindConfirmed: false,
     scale: detectScale(table, cols),
     scaleConfirmed: false,
-    scaleLabels: null,
+    scaleLabels: detectScaleLabels(table, cols),
     themes: [],
     mappingConfirmed: false,
     sheetPool: opts.pool && opts.pool.sheets.length >= 2 ? opts.pool : null,
@@ -601,20 +692,33 @@ function startSession(
     checkHandled: [],
     course: emptyCourseState(),
   };
+  set({ ...sessionReset(), session, route: "prepare", sub: null });
+}
+
+/**
+ * 換問卷（含更換工作表）或重新開始時歸零的欄位（#280）。先把排程中的審稿、選課寫入送出（#279）：
+ * 寫入工作已帶著當下的內容與鎖定狀態，歸零之後才完成也不會寫錯檔。
+ */
+function sessionReset(): Partial<AppState> {
+  void flushAllDebounced();
   courseLoadedFor = null;
-  set({
-    session,
+  reviewLoaded = null;
+  reviewIsNew = false;
+  courseLoaded = null;
+  reviewRecovery = null;
+  courseRecovery = null;
+  return {
     sheetPick: null,
-    route: "prepare",
-    sub: null,
     error: null,
     pendingRecent: null,
     stats: defaultStatsOpts(),
     review: null,
     reviewUnsaved: false,
+    reviewLocked: false,
     statSel: null,
     courseUnsaved: false,
-  });
+    courseLocked: false,
+  };
 }
 
 /** 「是之前的問卷」：帶入已存的對應，跳過欄位對應精靈。 */
@@ -626,11 +730,13 @@ export function acceptRecognition(): void {
   const roster = saved.rosterId
     ? getState().data.rosters.find((r) => r.id === saved.rosterId)
     : undefined;
+  // 快速範本不是老師存過的問卷（#282）：只帶入對應、量表與題型；名稱保留檔名、不算「比上次多幾筆」，每份各用自己的編號
+  const isTpl = saved.id.startsWith(TEMPLATE_ID_PREFIX);
   setSession({
     recognition: null,
-    // 快速範本不是老師存過的問卷：每份新問卷各用自己的編號，不互相覆蓋
-    surveyId: saved.id.startsWith(TEMPLATE_ID_PREFIX) ? newId() : saved.id,
-    name: saved.name,
+    recognitionDeferred: false,
+    surveyId: isTpl ? newId() : saved.id,
+    name: isTpl ? s.name : saved.name,
     kind: saved.kind,
     kindConfirmed: true,
     kindReason: extra().store.kindReasonSaved,
@@ -640,7 +746,7 @@ export function acceptRecognition(): void {
     scaleLabels: saved.scaleLabels ?? null,
     themes: saved.themes ?? [],
     mappingConfirmed: true,
-    previousRows: saved.rowCount,
+    previousRows: isTpl ? null : saved.rowCount,
     rosterRows: roster
       ? roster.students.map((st) => ({
           class: st.class,
@@ -655,7 +761,12 @@ export function acceptRecognition(): void {
 }
 
 export function rejectRecognition(): void {
-  setSession({ recognition: null });
+  setSession({ recognition: null, recognitionDeferred: false });
+}
+
+/** 先關掉「是不是之前的問卷」面板，不回答（#333）：之後還能在頁頭按「套用」。 */
+export function deferRecognition(): void {
+  setSession({ recognitionDeferred: true });
 }
 
 /** 把目前的對應存進設定（資料夾或待下載）。不含任何作答資料。 */
@@ -695,18 +806,7 @@ export function requestRestart(): void {
 }
 
 export function restart(): void {
-  courseLoadedFor = null;
-  set({
-    confirmRestart: false,
-    session: null,
-    route: "home",
-    sub: null,
-    error: null,
-    pendingRecent: null,
-    review: null,
-    reviewUnsaved: false,
-    statSel: null,
-  });
+  set({ ...sessionReset(), confirmRestart: false, session: null, route: "home", sub: null });
 }
 
 /** 存常用評語庫（跟著設定檔：有資料夾就寫進去，沒有就等老師下載）。 */
@@ -725,50 +825,152 @@ export function setStats(patch: Partial<StatsOpts>): void {
   set((s) => ({ stats: { ...s.stats, ...patch } }));
 }
 
-/** 進統計畫面時讀回這份問卷的審稿進度（資料夾沒有就從空白開始）。 */
-export async function loadReview(): Promise<void> {
+/** 這份審稿是從哪個資料夾讀回來的（id → 資料夾）；寫檔時資料夾不同（或還沒讀完）就先讀回合併，不直接覆蓋（#269、#270）。 */
+let reviewLoaded: { id: string; store: FolderStore } | null = null;
+/** 原檔讀不到時，這次修改改存的復原檔名（#270）。 */
+let reviewRecovery: { id: string; file: string } | null = null;
+const reviewFile = createDebouncedFile();
+
+/** 復原檔名的時間戳（本機時間，到秒）。 */
+function stamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+export const recoveryFileName = (file: string, at = new Date()): string => file.replace(/\.json$/, `-復原-${stamp(at)}.json`);
+
+/**
+ * 設定頁的「關鍵字提醒」（#273）：新建的審稿進度把它併進預設提醒詞。設定存在編輯器資料裡（延遲載入），
+ * 由編輯器載入後提供；它晚於審稿建立時，只補進這次才新建、老師還沒動過的審稿。
+ */
+let settingsKeywords: (kind: string) => readonly string[] = () => [];
+/** 目前的審稿是這次新建（資料夾裡沒有檔、老師還沒動過）。 */
+let reviewIsNew = false;
+function withSettingsKeywords(r: Review, kind: string): Review {
+  const add = settingsKeywords(kind).filter((k) => !r.keywords.includes(k));
+  return add.length ? setKeywords(r, [...r.keywords, ...add]) : r;
+}
+export function setSettingsKeywords(fn: (kind: string) => readonly string[]): void {
+  settingsKeywords = fn;
+  const { review, session } = getState();
+  if (reviewIsNew && review && session && review.surveyId === session.surveyId) {
+    const next = withSettingsKeywords(review, session.kind);
+    if (next !== review) set({ review: next });
+  }
+}
+
+/**
+ * 進統計畫面時讀回這份問卷的審稿進度（資料夾沒有就從空白開始）。
+ * 讀取失敗（不是「沒有檔」）時鎖住原檔：之後的修改改存復原檔，老師按「重試讀取」（force）成功才解鎖（#270）。
+ * 示範資料不讀也不寫資料夾（#277）。
+ */
+export async function loadReview(opts: { force?: boolean } = {}): Promise<void> {
   const { session, folder, review } = getState();
-  if (!session || review?.surveyId === session.surveyId) return;
-  let loaded = emptyReview(session.surveyId);
-  if (folder.state === "ready") {
-    try {
-      const text = await folder.store.read(reviewFileName(session.surveyId));
-      if (text !== null) loaded = parseReview(text, session.surveyId);
-    } catch {
-      set({ toast: extra().store.reviewUnreadable });
+  if (!session) return;
+  if (!opts.force && review?.surveyId === session.surveyId) return;
+  const id = session.surveyId;
+  await reviewFile.flush(); // 先寫完排程中的修改再讀，避免讀到舊檔
+  let loaded = emptyReview(id);
+  let hadFile = false;
+  let locked = false;
+  let from: FolderStore | null = null;
+  if (folder.state === "ready" && !session.demo) {
+    const r = await guardedRead(folder.store, reviewFileName(id), reviewCodec(id));
+    if (r.kind === "locked") locked = true;
+    else {
+      if (r.kind === "ok") {
+        loaded = r.value;
+        hadFile = true;
+      }
+      from = folder.store;
     }
   }
-  // 剛讀進來、老師還沒動過審稿，沒有東西會遺失，所以不亮「尚未儲存」（Issue #90）；改了而存不進資料夾時 writeReview 才會亮。
-  set({ review: loaded, reviewUnsaved: false });
-}
-
-let reviewTimer: ReturnType<typeof setTimeout> | undefined;
-
-async function writeReview(): Promise<void> {
-  const { review, folder } = getState();
-  if (!review) return;
-  if (folder.state !== "ready") {
-    set({ reviewUnsaved: true });
+  // 讀檔期間換了問卷：這份結果不屬於目前的問卷（#281）
+  if (getState().session?.surveyId !== id) return;
+  if (!hadFile && !locked) loaded = withSettingsKeywords(loaded, session.kind);
+  const cur = getState().review;
+  const edited = cur?.surveyId === id && (getState().reviewUnsaved || reviewFile.pending());
+  if (locked) {
+    reviewRecovery = { id, file: recoveryFileName(reviewFileName(id)) };
+    set({ review: cur?.surveyId === id ? cur : loaded, reviewLocked: true, toast: extra().store.reviewUnreadable });
     return;
   }
-  try {
-    await folder.store.write(
-      reviewFileName(review.surveyId),
-      serializeReview(review),
-    );
-    set({ reviewUnsaved: false });
-  } catch {
-    set({ reviewUnsaved: true, toast: extra().store.reviewWriteFail });
-  }
+  if (from) reviewLoaded = { id, store: from };
+  reviewRecovery = null;
+  // 讀檔期間或鎖住期間老師已經改過：與檔案合併，記憶體中的修改為準
+  const next = edited && cur ? mergeReview(loaded, cur) : loaded;
+  reviewIsNew = !hadFile && !edited;
+  // 剛讀進來、老師還沒動過審稿，沒有東西會遺失，所以不亮「尚未儲存」（Issue #90）；改了而存不進資料夾時 writeReview 才會亮。
+  set({ review: next, reviewLocked: false, reviewUnsaved: edited ? getState().reviewUnsaved : false });
+  if (edited) scheduleReviewWrite();
 }
 
-/** 改審稿並稍後存回資料夾（連續打字時合併成一次寫入）。 */
+interface ReviewJob {
+  review: Review;
+  demo: boolean;
+  recovery: string | null;
+}
+
+async function writeReview(job: ReviewJob): Promise<void> {
+  if (job.demo) return;
+  const id = job.review.surveyId;
+  const isCurrent = () => getState().review?.surveyId === id;
+  const folder = getState().folder;
+  if (folder.state !== "ready") {
+    if (isCurrent()) set({ reviewUnsaved: true });
+    return;
+  }
+  const store = folder.store;
+  try {
+    // 原檔讀不到時只寫復原檔；讀的不是這個資料夾（或還沒讀完）時先讀回合併，不直接蓋掉
+    const res = await guardedWrite(
+      { store, file: reviewFileName(id), value: job.review, recovery: job.recovery, known: reviewLoaded?.id === id && reviewLoaded.store === store },
+      reviewCodec(id),
+    );
+    if (res.kind === "recovery") {
+      if (isCurrent()) set({ reviewUnsaved: true });
+      noticeRecovery(job.recovery!);
+      return;
+    }
+    reviewLoaded = { id, store };
+    const file = res.fromFile;
+    if (file && isCurrent()) set((st) => ({ review: st.review ? mergeReview(file, st.review) : mergeReview(file, job.review) }));
+    if (isCurrent() && !reviewFile.queued()) set({ reviewUnsaved: false });
+  } catch (e) {
+    const why = await noteFolderWriteError(e);
+    if (isCurrent()) set({ reviewUnsaved: true, toast: why ?? extra().store.reviewWriteFail });
+    else if (why) set({ toast: why });
+  }
+}
+const recoveryNoticed = new Set<string>();
+/** 同一個復原檔只提示一次。 */
+function noticeRecovery(file: string): void {
+  if (recoveryNoticed.has(file)) return;
+  recoveryNoticed.add(file);
+  set({ toast: extra().store.recoverySaved(file) });
+}
+const reviewCodec = (id: string): GuardedCodec<Review> => ({ serialize: serializeReview, parse: (t) => parseReview(t, id), merge: mergeReview });
+const courseCodec: GuardedCodec<CourseState> = { serialize: serializeCourse, parse: parseCourse, merge: mergeCourse };
+
+function scheduleReviewWrite(): void {
+  const { review, session, reviewLocked } = getState();
+  if (!review || !session || session.demo) return;
+  const job: ReviewJob = {
+    review,
+    demo: session.demo,
+    recovery: reviewLocked && reviewRecovery?.id === review.surveyId ? reviewRecovery.file : null,
+  };
+  reviewFile.schedule(() => writeReview(job));
+}
+
+/** 改審稿並稍後存回資料夾（連續打字時合併成一次寫入）。示範資料只改記憶體（#277）。 */
 export function updateReview(fn: (r: Review) => Review): void {
   const { review, session } = getState();
   if (!session) return;
-  set({ review: fn(review ?? emptyReview(session.surveyId)) });
-  clearTimeout(reviewTimer);
-  reviewTimer = setTimeout(() => void writeReview(), 500);
+  const base = review?.surveyId === session.surveyId ? review : withSettingsKeywords(emptyReview(session.surveyId), session.kind);
+  reviewIsNew = false;
+  // 審過的留言記下內容指紋，日後資料列異動時才認得出來（#271）
+  set({ review: stampReview(fn(base), (k) => commentTextAt(session, k)) });
+  scheduleReviewWrite();
 }
 
 export async function downloadReview(): Promise<void> {
@@ -785,46 +987,95 @@ export async function downloadReview(): Promise<void> {
 /* ───────── 選課分組志願 ───────── */
 
 let courseLoadedFor: string | null = null;
+/** 選課狀態是從哪個資料夾讀回來的；寫檔時不同就先讀回合併（#269 同類問題）。 */
+let courseLoaded: { id: string; store: FolderStore } | null = null;
+let courseRecovery: { id: string; file: string } | null = null;
+const courseFile = createDebouncedFile();
 
-/** 進名額與分配畫面時讀回這份問卷的名額與結果（資料夾沒有就從空白開始）。 */
-export async function loadCourse(): Promise<void> {
-  const { session, folder } = getState();
-  if (!session || courseLoadedFor === session.surveyId) return;
-  courseLoadedFor = session.surveyId;
-  if (folder.state === "ready") {
-    try {
-      const text = await folder.store.read(courseFileName(session.surveyId));
-      if (text !== null) setSession({ course: parseCourse(text) });
-    } catch {
-      set({ toast: extra().store.courseUnreadable });
-    }
-  }
-  set({ courseUnsaved: getState().folder.state !== "ready" });
-}
-
-let courseTimer: ReturnType<typeof setTimeout> | undefined;
-
-async function writeCourse(): Promise<void> {
+/**
+ * 進名額與分配畫面時讀回這份問卷的名額與結果（資料夾沒有就從空白開始）。
+ * 讀取失敗時鎖住原檔，修改改存復原檔（#270）；讀檔期間換了問卷就丟掉結果（#281）。
+ */
+export async function loadCourse(opts: { force?: boolean } = {}): Promise<void> {
   const { session, folder } = getState();
   if (!session) return;
-  if (folder.state !== "ready") {
-    set({ courseUnsaved: true });
+  if (!opts.force && courseLoadedFor === session.surveyId) return;
+  const id = session.surveyId;
+  courseLoadedFor = id;
+  if (folder.state !== "ready" || session.demo) {
+    set({ courseLocked: false });
     return;
   }
-  try {
-    await folder.store.write(courseFileName(session.surveyId), serializeCourse(session.course));
-    set({ courseUnsaved: false });
-  } catch {
-    set({ courseUnsaved: true, toast: extra().store.courseWriteFail });
+  await courseFile.flush();
+  const r = await guardedRead(folder.store, courseFileName(id), courseCodec);
+  const locked = r.kind === "locked";
+  const file = r.kind === "ok" ? r.value : null;
+  const s = getState().session;
+  if (s?.surveyId !== id) return;
+  if (locked) {
+    courseRecovery = { id, file: recoveryFileName(courseFileName(id)) };
+    set({ courseLocked: true, toast: extra().store.courseUnreadable });
+    return;
   }
+  courseLoaded = { id, store: folder.store };
+  courseRecovery = null;
+  const edited = (opts.force && getState().courseUnsaved) || courseFile.pending();
+  if (file) setSession({ course: reconcileCourse(edited ? mergeCourse(file, s.course) : file, s) });
+  set({ courseLocked: false });
+  if (edited) scheduleCourseWrite();
+}
+
+interface CourseJob {
+  id: string;
+  course: CourseState;
+  recovery: string | null;
+}
+
+async function writeCourse(job: CourseJob): Promise<void> {
+  const isCurrent = () => getState().session?.surveyId === job.id;
+  const folder = getState().folder;
+  if (folder.state !== "ready") {
+    if (isCurrent()) set({ courseUnsaved: true });
+    return;
+  }
+  const store = folder.store;
+  try {
+    const res = await guardedWrite(
+      { store, file: courseFileName(job.id), value: job.course, recovery: job.recovery, known: courseLoaded?.id === job.id && courseLoaded.store === store },
+      courseCodec,
+    );
+    if (res.kind === "recovery") {
+      if (isCurrent()) set({ courseUnsaved: true });
+      noticeRecovery(job.recovery!);
+      return;
+    }
+    courseLoaded = { id: job.id, store };
+    const file = res.fromFile;
+    if (file && isCurrent()) setSession((cur) => ({ course: mergeCourse(file, cur.course) }));
+    if (isCurrent() && !courseFile.queued()) set({ courseUnsaved: false });
+  } catch (e) {
+    const why = await noteFolderWriteError(e);
+    if (isCurrent()) set({ courseUnsaved: true, toast: why ?? extra().store.courseWriteFail });
+    else if (why) set({ toast: why });
+  }
+}
+
+function scheduleCourseWrite(): void {
+  const { session, courseLocked } = getState();
+  if (!session || session.demo) return;
+  const job: CourseJob = {
+    id: session.surveyId,
+    course: session.course,
+    recovery: courseLocked && courseRecovery?.id === session.surveyId ? courseRecovery.file : null,
+  };
+  courseFile.schedule(() => writeCourse(job));
 }
 
 /** 改名額、規則或結果，稍後存回資料夾（連續輸入時合併成一次寫入）。示範資料不寫入。 */
 export function updateCourse(fn: (c: CourseState) => CourseState): void {
   const s = getState().session;
   if (!s) return;
-  setSession({ course: fn(s.course) });
-  if (s.demo) return;
-  clearTimeout(courseTimer);
-  courseTimer = setTimeout(() => void writeCourse(), 500);
+  // 優先名單、納入名單記下每列的內容指紋，資料列異動時才認得出來（#271）
+  setSession({ course: stampCourse(reconcileCourse(fn(s.course), s), s) });
+  scheduleCourseWrite();
 }

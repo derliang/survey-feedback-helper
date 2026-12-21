@@ -1,6 +1,8 @@
 import { strings } from '../strings';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { focusTarget, isTopLayer, popLayer, pushLayer } from './sheet-stack';
+import { radioTabIndex, rovingNext } from '../keys';
 
 type IconName = 'restart' | 'gear' | 'check' | 'pencil' | 'back' | 'upload' | 'folder' | 'info' | 'warn' | 'alert' | 'lock' | 'list' | 'chevron' | 'layout';
 
@@ -80,15 +82,24 @@ export function TopBanner(props: { id: string; children: ComponentChildren; acti
   );
 }
 
-/** 彈出面板：手機由下往上、平板靠右、桌機置中；點遮罩關閉。 */
+/** 彈出面板：手機由下往上、平板靠右、桌機置中；點遮罩關閉。疊兩層時只有最上層回應 Esc 與 Tab（#317）。 */
 export function Sheet(props: { title: string; onClose: () => void; children: ComponentChildren; footer?: ComponentChildren; label?: string; wide?: boolean; confirm?: boolean; login?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // 父層傳入的 onClose 可能隨狀態改變：Esc 與 ✕ 都要呼叫最新的那一個
+  const onClose = useRef(props.onClose);
+  onClose.current = props.onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    const me = pushLayer();
+    const node = ref.current;
+    node?.focus();
     // 鍵盤：Esc 關閉；Tab 只在面板內循環（不跑到後面的頁面）
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return props.onClose();
+      if (!isTopLayer(me)) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        return onClose.current();
+      }
       if (e.key !== 'Tab' || !ref.current) return;
       const items = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')];
       if (items.length === 0) return e.preventDefault();
@@ -106,16 +117,30 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
+      popLayer(me);
+      // 等這一輪畫面更新完成再還原焦點：開啟前的元素可能隨之被移除（例如學生已移到別班、「移到…」鈕不見了），
+      // 那就改回下一層面板或主要內容，不讓焦點掉到 <body>
+      setTimeout(() => {
+        // 焦點已經被放到別處（例如接著開了另一個面板）就不搶回來；只在焦點遺失時還原
+        const at = document.activeElement;
+        if (at && at !== document.body && !(node && node.contains(at))) return;
+        const to = focusTarget(prev, () => {
+          const dialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].filter((d) => d !== node);
+          const el = dialogs[dialogs.length - 1] ?? document.getElementById('main');
+          if (el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+          return el;
+        });
+        to?.focus?.();
+      }, 0);
     };
   }, []);
   return (
-    <div class="scrim" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
+    <div class="scrim" onClick={(e) => e.target === e.currentTarget && onClose.current()}>
       <div class={props.wide ? 'sheet sheet-wide' : props.login ? 'sheet sheet-login' : props.confirm ? 'sheet sheet-confirm' : 'sheet'} role="dialog" aria-modal="true" aria-label={props.label ?? props.title} tabIndex={-1} ref={ref}>
         <div class="sheet-handle" aria-hidden="true" />
         <div class="sheet-head">
           <h2 class="sheet-title">{props.title}</h2>
-          <button class="icbtn sheet-x" type="button" aria-label={strings.close} onClick={props.onClose}>
+          <button class="icbtn sheet-x" type="button" aria-label={strings.close} onClick={() => onClose.current()}>
             <span aria-hidden="true">✕</span>
           </button>
         </div>
@@ -126,17 +151,67 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
   );
 }
 
+/**
+ * 讀屏用的一行狀態（#319）：切換題目／子步驟時只播報「已切換到：名稱」，
+ * 不把含大量內容與輸入框的容器設成 aria-live（那樣每次互動都會整區重唸）。
+ */
+export function LiveStatus({ text }: { text: string }) {
+  return (
+    <p class="sr" role="status" data-testid="live-status">
+      {text}
+    </p>
+  );
+}
+
+/**
+ * 媒體查詢的目前結果，視窗大小改變時跟著重繪（#326）。
+ * 不要在 render 裡直接讀 `matchMedia(q).matches`：那只讀一次，拉寬視窗不會更新。
+ */
+export function useMedia(q: string): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(q);
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, [q]);
+  return on;
+}
+
+/**
+ * 單選群組（role="radiogroup"）的方向鍵（#329，WAI-ARIA 單選群組模式）：←↑→↓ 移到上／下一項並選取，
+ * Home／End 到第一／最後一項。掛在群組容器的 onKeyDown；各選項的 tabIndex 用 radioTabIndex 決定。
+ */
+export function onRadioKeys(e: KeyboardEvent): void {
+  const box = e.currentTarget as HTMLElement;
+  const radios = [...box.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true' && r.closest('[role="radiogroup"]') === box);
+  const i = radios.indexOf(document.activeElement as HTMLElement);
+  if (i < 0) return;
+  const n = rovingNext(e.key, i, radios.length);
+  if (n === null) return;
+  e.preventDefault();
+  radios[n]?.focus();
+  radios[n]?.click();
+}
+
+/** 圖表容器的方向鍵：在可聚焦的長條之間移動，只保留一個 Tab 停駐點（#328）。 */
+export function onChartKeys(e: KeyboardEvent): void {
+  const box = e.currentTarget as HTMLElement;
+  const bars = [...box.querySelectorAll<SVGGElement>('.bar')];
+  const i = bars.indexOf(document.activeElement as SVGGElement);
+  if (i < 0) return;
+  const n = rovingNext(e.key, i, bars.length);
+  if (n === null) return;
+  e.preventDefault();
+  bars.forEach((b, k) => b.setAttribute('tabindex', k === n ? '0' : '-1'));
+  bars[n]?.focus();
+}
+
 /** 視窗寬度 ≥ 600 時為 true（平板與桌機）。 */
 export function useWide(): boolean {
-  const q = '(min-width: 600px)';
-  const [wide, setWide] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return wide;
+  return useMedia('(min-width: 600px)');
 }
 
 /** fixed：桌機也固定在視窗底（5.33 D3）；預設桌機是頁內靠右的一排。 */
@@ -147,15 +222,7 @@ export function ActBar(props: { children: ComponentChildren; fixed?: boolean }) 
 /** Google 選帳號畫面的示意圖（自畫、虛構帳號；「選這個」用文字加底色，不只靠顏色）。登入前提示卡與教學共用。 */
 /** ≥1024 寬（桌機版面）。 */
 export function useDesktop(): boolean {
-  const q = '(min-width: 1024px)';
-  const [on, setOn] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const f = () => setOn(m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, []);
-  return on;
+  return useMedia('(min-width: 1024px)');
 }
 
 /** 登入前示意圖（DESIGN 5.39 P8）：手機與平板收成一列、點開才展開；桌機直接展開。 */
@@ -205,11 +272,12 @@ const labelUnits = (t: string): number => [...t].reduce((n, ch) => n + (/[⺀-�
 export function OptionGroup<T extends string | number>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
   const n = props.options.length;
   const fits = n >= 2 && n <= 4 && props.options.every((o) => labelUnits(o.label) * 15 + 24 <= 300 / n);
+  const anyOn = props.options.some((o) => o.value === props.value);
   if (fits) {
     return (
-      <div class="seg" role="radiogroup" aria-label={props.label}>
-        {props.options.map((o) => (
-          <button key={String(o.value)} type="button" role="radio" aria-checked={props.value === o.value} class={props.value === o.value ? 'on' : ''} onClick={() => props.onChange(o.value)}>
+      <div class="seg" role="radiogroup" aria-label={props.label} onKeyDown={onRadioKeys}>
+        {props.options.map((o, i) => (
+          <button key={String(o.value)} type="button" role="radio" aria-checked={props.value === o.value} tabIndex={radioTabIndex(props.value === o.value, i, anyOn)} class={props.value === o.value ? 'on' : ''} onClick={() => props.onChange(o.value)}>
             {o.label}
           </button>
         ))}
@@ -217,11 +285,11 @@ export function OptionGroup<T extends string | number>(props: { label: string; v
     );
   }
   return (
-    <div class="rcards" role="radiogroup" aria-label={props.label}>
-      {props.options.map((o) => {
+    <div class="rcards" role="radiogroup" aria-label={props.label} onKeyDown={onRadioKeys}>
+      {props.options.map((o, i) => {
         const on = props.value === o.value;
         return (
-          <button key={String(o.value)} type="button" role="radio" aria-checked={on} class={`rcard${on ? ' on' : ''}`} onClick={() => props.onChange(o.value)}>
+          <button key={String(o.value)} type="button" role="radio" aria-checked={on} tabIndex={radioTabIndex(on, i, anyOn)} class={`rcard${on ? ' on' : ''}`} onClick={() => props.onChange(o.value)}>
             <span class="radio" aria-hidden="true" />
             <span class="rc-main">
               <strong>{o.label}</strong>

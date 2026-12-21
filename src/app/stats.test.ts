@@ -112,6 +112,20 @@ describe('輸出接線', () => {
 });
 
 describe('意見調查與票選', () => {
+  it('單選選項本身含全形逗號不會被判成複選（Issue #245）', () => {
+    const cells = ['有，每天', '有，偶爾', '沒有', '有，每天', '沒有', '有，偶爾'];
+    expect(looksMulti(cells)).toBe(false);
+    const csv = ['有沒有運動', ...cells].join('\n');
+    const s = session(csv, { 有沒有運動: 'choice' }, 'opinion');
+    const q = opinionQuestions(s, defaultStatsOpts())[0]!;
+    expect(q.kind === 'choice' && q.multi).toBe(false);
+    expect(q.kind === 'choice' && q.stat.counts.map((c) => [c.option, c.count])).toEqual([['有，每天', 2], ['有，偶爾', 2], ['沒有', 2]]);
+    // Google 表單的半形逗號複選照常判斷
+    expect(looksMulti(['國文, 數學', '數學', '英文'])).toBe(true);
+    // 老師手動指定複選時，全形逗號也拆
+    const manual = opinionQuestions(s, { ...defaultStatsOpts(), multi: { 0: true } })[0]!;
+    expect(manual.kind === 'choice' && manual.stat.counts.map((c) => c.option).sort()).toEqual(['偶爾', '有', '每天', '沒有'].sort());
+  });
   it('複選自動判斷與分布', () => {
     const csv = ['喜歡的科目,滿意度,想說的', '國文,4,好', '國文，數學,5,', '數學,3,太難', '英文,x,'].join('\n');
     const s = session(csv, { 喜歡的科目: 'choice', 滿意度: 'score', 想說的: 'comment' }, 'opinion');
@@ -152,6 +166,28 @@ describe('票選防弊與計票規則（#175）', () => {
     const off = runVote(s, { ...defaultStatsOpts(), voteRules: { ...DEFAULT_VOTE_RULES, oneVote: false } }).positions[0]!;
     expect(off.multiPick).toBe(0);
   });
+  it('選項寫成「1、王小明」：限投一票不會誤判成投多人（Issue #243）', () => {
+    const csv = [head, '2026/10/01 10:00:00,甲,1、王小明', '2026/10/01 10:01:00,乙,1、王小明', '2026/10/01 10:02:00,丙,2、李大華'].join('\n');
+    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
+    const p = runVote(s, defaultStatsOpts()).positions[0]!;
+    expect(p.multiPick).toBe(0);
+    expect(p.tally.rows.map((r) => [r.name, r.votes])).toEqual([['王小明', 2], ['李大華', 1]]);
+    expect(p.election.elected).toEqual(['王小明']);
+  });
+  it('關閉限投一票：複選投票逐一計票，不把整串字當成一人（Issue #249）', () => {
+    const csv = [
+      '時間戳記,填寫者,模範生',
+      '2026/10/01 10:00:00,甲,"王小明, 李大華"',
+      '2026/10/01 10:01:00,乙,"王小明, 陳美玲"',
+      '2026/10/01 10:02:00,丙,"李大華, 陳美玲"',
+    ].join('\n');
+    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 模範生: 'choice' }, 'vote');
+    const o = { ...defaultStatsOpts(), seats: { 2: 2 }, voteRules: { ...DEFAULT_VOTE_RULES, oneVote: false } };
+    const p = runVote(s, o).positions[0]!;
+    expect(p.tally.rows.map((r) => [r.name, r.votes]).sort()).toEqual([['李大華', 2], ['王小明', 2], ['陳美玲', 2]].sort());
+    expect(p.election.tied).toHaveLength(3);
+    expect(p.election.elected).toHaveLength(2);
+  });
   it('逐張覆寫與閘門：有可疑票且未確認時待決定，確認後解除', () => {
     const csv = [head, '2026/10/01 10:00:00,甲,甲', '2026/10/01 10:01:00,乙,甲'].join('\n');
     const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
@@ -188,6 +224,17 @@ describe('整欄空白的欄位提示（Issue #94）', () => {
   });
 });
 
+describe('百分制互評（Issue #246）', () => {
+  it('85／90／78 平均 84.3，不會全部超出範圍', () => {
+    const csv = ['填寫者,被評者,分數', '甲,丁,85', '乙,丁,90', '丙,丁,78'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 被評者: 'targetName', 分數: 'score' }, 'feedback');
+    expect(s.scale).toEqual({ min: 0, max: 100 });
+    const f = runFeedback(s, defaultStatsOpts());
+    expect(f.problems).toEqual([]);
+    expect(f.targets[0]!.total).toBeCloseTo(84.33, 2);
+  });
+});
+
 describe('票選小問題（#150）', () => {
   it('匯出的抽籤紀錄不露出內部「|欄位序號」後綴', () => {
     const csv = ['時間戳記,填寫者,班長', '2026/10/01 10:00:00,甲,乙', '2026/10/01 10:01:00,丙,丁'].join('\n');
@@ -197,6 +244,14 @@ describe('票選小問題（#150）', () => {
     const draw = voteSheets(v)[0]!.rows[1]![2] as string;
     expect(draw).toContain('抽籤編號「draw-abc」');
     expect(draw).not.toContain('|');
+  });
+  it('整份沒有時間欄：不列時間異常、防弊頁不擋（Issue #247）', () => {
+    const csv = ['填寫者,班長', '甲,乙', '乙,甲', '丙,甲'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
+    const o = { ...defaultStatsOpts(), voteRules: { ...DEFAULT_VOTE_RULES, time: 'exclude' as const } };
+    const v = runVote(s, o);
+    expect(voteGuardPending(v, o)).toEqual([]);
+    expect(v.positions[0]!.tally.validBallots).toBe(3);
   });
   it('時間戳記空白的票列入時間異常', () => {
     const csv = ['時間戳記,填寫者,班長', ',甲,乙', '2026/10/01 10:01:00,丙,丁'].join('\n');

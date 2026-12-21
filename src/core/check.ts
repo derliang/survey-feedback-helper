@@ -1,5 +1,7 @@
-import { type Cell, diceSimilarity, isBlankCell, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
+import { type Cell, bigramsOf, cellText, diceOfBigrams, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
+import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
+import { pushTo } from './util';
 
 /** 資料檢查的輸入：每份回覆一筆，id 通常是資料列索引。 */
 export interface CheckRecord {
@@ -26,6 +28,13 @@ export function personKey(p: PersonRef | undefined): string | null {
   return `${normalizeClass(p?.class)}|${name}`;
 }
 
+/** 同一位填寫者的比對鍵：有電子郵件就用信箱（大小寫不分），否則用班級＋姓名（Issue #257）。 */
+export function respondentKey(p: PersonRef | undefined): string | null {
+  const mail = cellText(p?.email).normalize('NFKC').toLowerCase();
+  if (mail !== '') return `@${mail}`;
+  return personKey(p);
+}
+
 /** 比對鍵（班級|姓名）取出姓名。 */
 function nameOfKey(k: string): string {
   return k.split('|').slice(1).join('|') || k;
@@ -47,18 +56,19 @@ export function findDuplicates(records: readonly CheckRecord[], withTarget: bool
   const seatOf = new Map<number, number | null>();
   for (const r of records) {
     seatOf.set(r.id, normalizeSeat(r.respondent?.seat));
-    const who = personKey(r.respondent);
+    const who = respondentKey(r.respondent);
     if (who === null) continue;
     let key = who;
-    let label = nameOfKey(who);
+    const nameKey = personKey(r.respondent);
+    let label = nameKey === null ? who.slice(1) : nameOfKey(nameKey);
     if (withTarget) {
       const t = personKey(r.target);
       if (t === null) continue;
       key = `${who}→${t}`;
-      label = `${nameOfKey(who)} → ${nameOfKey(t)}`;
+      label = `${label} → ${nameOfKey(t)}`;
     }
-    groups.set(key, [...(groups.get(key) ?? []), r.id]);
-    labels.set(key, label);
+    pushTo(groups, key, r.id);
+    if (!labels.has(key)) labels.set(key, label);
   }
   return [...groups]
     .filter(([, ids]) => ids.length > 1)
@@ -96,13 +106,14 @@ export interface ScoreIssue {
   value: string;
 }
 
-/** 無效分數（格式異常的一種）。 */
-export function findInvalidScores(records: readonly CheckRecord[], scale: ScoreScale): ScoreIssue[] {
+/** 無效分數（格式異常的一種）。作答剛好是量表標籤（「非常同意」）時照標籤的分數判斷（Issue #258）。 */
+export function findInvalidScores(records: readonly CheckRecord[], scale: ScoreScale, labels?: readonly ScaleLabel[] | null): ScoreIssue[] {
+  const lab = labels ?? defaultLabelsFor(scale);
   const out: ScoreIssue[] = [];
   for (const r of records) {
     for (const [field, cell] of Object.entries(r.scores ?? {})) {
       if (isBlankCell(cell)) continue;
-      const n = parseNumber(cell);
+      const n = parseNumber(cell) ?? labelValue(cell, lab);
       const value = String(cell);
       if (n === null) out.push({ id: r.id, field, kind: 'notNumber', value });
       else if (n < scale.min || n > scale.max) out.push({ id: r.id, field, kind: 'outOfRange', value });
@@ -113,7 +124,8 @@ export function findInvalidScores(records: readonly CheckRecord[], scale: ScoreS
 
 /** 時間戳記無法解析的回覆（有填但格式異常）。 */
 export function findBadTimestamps(records: readonly CheckRecord[]): number[] {
-  return records.filter((r) => !isBlankCell(r.timestamp) && parseTimestamp(r.timestamp) === null).map((r) => r.id);
+  const dayFirst = isDayFirstColumn(records.map((r) => r.timestamp));
+  return records.filter((r) => !isBlankCell(r.timestamp) && parseTimestamp(r.timestamp, dayFirst) === null).map((r) => r.id);
 }
 
 export interface TitleCluster {
@@ -139,20 +151,27 @@ export function clusterTitles(records: readonly CheckRecord[]): TitleCluster[] {
     byText.set(text, e);
   }
   const texts = [...byText.keys()];
+  // 每個書名的二字組只算一次（Issue #264：原本兩兩比較時每次都重建，1500 個書名要 3 秒多）
+  const norms = texts.map((t) => (byText.get(t) as { norm: string }).norm);
+  const grams = norms.map(bigramsOf);
   const parent = texts.map((_, i) => i);
   const find = (i: number): number => ((parent[i] as number) === i ? i : (parent[i] = find(parent[i] as number)));
   for (let i = 0; i < texts.length; i++) {
+    const a = norms[i] as string;
+    const ga = grams[i] as ReturnType<typeof bigramsOf>;
     for (let j = i + 1; j < texts.length; j++) {
-      const a = (byText.get(texts[i] as string) as { norm: string }).norm;
-      const b = (byText.get(texts[j] as string) as { norm: string }).norm;
+      const b = norms[j] as string;
+      const gb = grams[j] as ReturnType<typeof bigramsOf>;
       const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+      // Dice ≥ 0.7 時兩邊二字組數量差距有上限：2×較少÷合計 < 0.7 就不可能相似，直接跳過
+      const reachable = ga.total + gb.total > 0 && (2 * Math.min(ga.total, gb.total)) / (ga.total + gb.total) >= TITLE_SIMILARITY;
       const similar =
-        a === b || (short.length >= 4 && long.includes(short)) || diceSimilarity(a, b) >= TITLE_SIMILARITY;
+        a === b || (short.length >= 4 && long.includes(short)) || (reachable && a !== '' && b !== '' && diceOfBigrams(ga, gb) >= TITLE_SIMILARITY);
       if (similar) parent[find(i)] = find(j);
     }
   }
   const groups = new Map<number, string[]>();
-  texts.forEach((t, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), t]));
+  texts.forEach((t, i) => pushTo(groups, find(i), t));
   const out: TitleCluster[] = [];
   for (const members of groups.values()) {
     if (members.length < 2) continue;
@@ -206,6 +225,8 @@ export function findSingleReplyTargets(records: readonly CheckRecord[]): SingleT
 export interface CheckOptions {
   withTarget?: boolean;
   scale?: ScoreScale;
+  /** 量表標籤（老師自訂）；沒給時 1～5 分認得常用標籤組。 */
+  scaleLabels?: readonly ScaleLabel[] | null;
 }
 
 export interface CheckReport {
@@ -225,7 +246,7 @@ export function runChecks(records: readonly CheckRecord[], opts: CheckOptions = 
     total: records.length,
     duplicates: findDuplicates(records, opts.withTarget ?? false),
     blanks: findBlanks(records),
-    invalidScores: opts.scale ? findInvalidScores(records, opts.scale) : [],
+    invalidScores: opts.scale ? findInvalidScores(records, opts.scale, opts.scaleLabels) : [],
     badTimestamps: findBadTimestamps(records),
     titleClusters: clusterTitles(records),
     singleTargets: opts.withTarget ? findSingleReplyTargets(records) : [],

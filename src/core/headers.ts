@@ -22,9 +22,14 @@ export type FieldRole =
   | 'timestamp'
   | 'respondentClass'
   | 'respondentSeat'
+  /** 「班級座號」合成一欄（如 30105）：前段是班級、末兩碼是座號（Issue #357）。 */
+  | 'respondentClassSeat'
   | 'respondentName'
+  /** 表單「收集電子郵件地址」的信箱欄：當身分鍵用（重複填答、同人多票），不進統計與輸出（Issue #257）。 */
+  | 'respondentEmail'
   | 'targetClass'
   | 'targetSeat'
+  | 'targetClassSeat'
   | 'targetName'
   | 'bookTitle'
   | 'score'
@@ -127,22 +132,35 @@ export interface RoleSuggestion {
   confidence: 'high' | 'low';
 }
 
-const TARGET = /她的|他的|被回饋|被評|對象|被觀察|被推薦/;
+const TARGET = /她的|他的|被回饋|被評|對象|被觀察|被推薦|報告者|報告人|發表者|上台|受評|組別名稱|講者/;
+/** 明確寫出是填寫者自己（「你的姓名」「填寫者」）。 */
+const SELF = /你的|妳的|我的|填寫|本人/;
 
 /**
  * 依標題猜欄位用途（智慧判斷）。只猜身分、時間、書名、意見；評分欄交給老師勾選。
- * 填寫者與被評對象的區分靠「她的／他的／被回饋」等字樣。
+ * 填寫者與被評對象的區分靠「她的／他的／被回饋／報告者／上台」等字樣（Issue #259）；
+ * 已經有填寫者姓名欄時，第二個沒寫「你的／填寫」的姓名欄改猜被評對象（信心低，請老師確認）。
  */
 export function suggestRoles(headers: readonly string[]): RoleSuggestion[] {
+  let haveRespondentName = false;
   return headers.map((raw, index) => {
     const h = normalizeHeader(raw);
     const isTarget = TARGET.test(h);
     const hit = (role: FieldRole, confidence: 'high' | 'low' = 'high'): RoleSuggestion => ({ index, role, confidence });
     if (/時間戳|timestamp/.test(h)) return hit('timestamp');
+    if (/電子郵件|email|e-mail|郵件地址|信箱地址|^信箱$/.test(h)) return hit('respondentEmail');
+    if (/班級|班別/.test(h) && /座號/.test(h)) return hit(isTarget ? 'targetClassSeat' : 'respondentClassSeat');
     if (/班級|班別/.test(h)) return hit(isTarget ? 'targetClass' : 'respondentClass');
     if (/座號/.test(h)) return hit(isTarget ? 'targetSeat' : 'respondentSeat');
     if (/書名|書籍|書目/.test(h)) return hit('bookTitle');
-    if (/姓名|名字|填寫者|被回饋者/.test(h)) return hit(isTarget ? 'targetName' : 'respondentName');
+    // 被評對象的欄名常不含「姓名」：「上台同學」「評分對象」「報告者」「講者」「組別名稱」
+    const targetOnly = isTarget && /同學$|對象$|者$|人$|名稱$/.test(h);
+    if (/姓名|名字|填寫者|被回饋者/.test(h) || targetOnly) {
+      if (isTarget) return hit('targetName');
+      if (haveRespondentName && !SELF.test(h)) return hit('targetName', 'low');
+      haveRespondentName = true;
+      return hit('respondentName');
+    }
     if (/志願/.test(h)) return hit('preference', 'low');
     if (/意見|回饋|建議|心得|留言|想法/.test(h)) return hit('comment', 'low');
     return { index, role: null, confidence: 'low' };

@@ -2,6 +2,7 @@
   "name": "問卷回饋小幫手",
   "short_name": "問卷小幫手",
   "description": "把 Google 表單的問卷結果，變成統計、圖表和給學生的回饋單。純網頁、免安裝、資料不離開你的電腦。",
+  "id": "./",
   "lang": "zh-Hant",
   "start_url": "./",
   "scope": "./",

@@ -9,7 +9,7 @@ import { blockSummary } from '../../editor/ops';
 import type { EBlock, EditorTemplate } from '../../editor/types';
 import { pinchZoom } from '../../editor/pinch';
 import { wordNotes } from '../../editor/word';
-import { Icon, Notice, Sheet, TopBanner, useWide } from '../parts/parts';
+import { Icon, Notice, Sheet, TopBanner, useMedia } from '../parts/parts';
 import './editor.css';
 import { useDragSort } from './drag';
 import { AddPanel, BlockProps, KIND_GLYPH, PagePanel, StudentPanel } from './Panels';
@@ -19,17 +19,14 @@ import {
   openEditor, patchBlock, removeTemplate, renameTemplate, resetTemplate, select, setConfirm, setEditMode, setMenuFor, setPanel, setView, setZoom, useEditor, useTemplate,
 } from './state';
 import { canRedo, canUndo } from '../../editor/history';
+import { studentKey } from '../../app/student-key';
 
-const SAMPLE_STUDENTS = [
-  { key: '範例-6', name: '林小宇（6 號）' },
-  { key: '範例-12', name: '陳怡君（12 號）' },
-  { key: '範例-23', name: '張志豪（23 號）' },
-];
-
-function students(): { key: string; name: string }[] {
+/** 預覽用的學生：有名單用名單，沒有就用範例學生（依介面語言，#324）。name 是顯示文字，plain 是姓名本身。 */
+function students(): { key: string; name: string; plain: string }[] {
   const rows = getState().session?.rosterRows;
-  if (rows?.length) return rows.map((r) => ({ key: `${r.class}-${r.seat}`, name: `${r.name}（${r.seat} 號）` }));
-  return SAMPLE_STUDENTS;
+  // 鍵與輸出頁同一個組法（#268），座號正規化、沒有班級時用姓名
+  if (rows?.length) return rows.map((r) => ({ key: studentKey(r), name: ed().studentLabel(r.name, r.seat), plain: r.name }));
+  return ed().sampleStudents.map(([name = '', seat = '']) => ({ key: `範例-${seat}`, name: ed().studentLabel(name, seat), plain: name }));
 }
 
 export default function EditorView() {
@@ -208,14 +205,15 @@ function SaveNote({ e, hasFolder }: { e: ES; hasFolder: boolean }) {
 // ---- 編輯 ----
 
 function Edit({ e }: { e: ES }) {
-  const wide = useWide() && window.matchMedia('(min-width: 900px)').matches;
+  // 三欄版面的斷點 900px：用 useMedia 監聽，拉寬或縮窄視窗時立刻切換（#326）
+  const wide = useMedia('(min-width: 900px)');
   const st = useApp();
   const t0 = e.hist!.present;
   const ovs = currentOverrides();
   const ov = e.student ? ovs[e.student] : undefined;
   const t = e.student ? applyOverrides(t0, ov) : t0;
   const stu = students().find((s) => s.key === e.student);
-  const vars = stu ? { 姓名: stu.name.replace(/（.*/, '') } : undefined;
+  const vars = stu ? { 姓名: stu.plain } : undefined;
   const sel = e.sel && findBlock(t0, e.sel) ? e.sel : null;
   const selBlock = sel ? findBlock(t0, sel) : null;
   const canEdit = wide || e.editMode;

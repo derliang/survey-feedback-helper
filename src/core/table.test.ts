@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv, tableFromCsv, tableFromRows, tableFromSource } from './table';
+import { parseCsv, tableFromCsv, tableFromRows } from './table';
 import { xlsxSource, parseXlsxParts, decodeXml, serialToDate } from './xlsx';
 import { FIXTURE_XLSX_BASE64 } from './xlsx.fixture';
-import { cellText, normalizeSeat, normalizeName, parseNumber, parseTimestamp, round1, diceSimilarity, levenshtein } from './text';
+import { cellText, isDayFirstColumn, normalizeSeat, normalizeName, parseNumber, parseTimestamp, round1, diceSimilarity, levenshtein } from './text';
 
 describe('parseCsv', () => {
   it('處理引號內逗號、換行與跳脫的雙引號', () => {
@@ -20,6 +20,13 @@ describe('parseCsv', () => {
   });
   it('空字串得到空陣列；保留空欄位', () => {
     expect(parseCsv('')).toEqual([]);
+  });
+  it('分隔逗號後有空白時，引號照樣有效（Issue #254）', () => {
+    expect(parseCsv('a, "b,c", d')).toEqual([['a', 'b,c', ' d']]);
+    expect(parseCsv('a, "b,c" ,d\n')).toEqual([['a', 'b,c', 'd']]);
+    expect(tableFromCsv('x,y,z\na, "b,c", d').rows).toEqual([['a', 'b,c', 'd']]);
+    // 欄位中間的引號仍是內容
+    expect(parseCsv('a,b "c" d')).toEqual([['a', 'b "c" d']]);
     expect(parseCsv('a,,c')).toEqual([['a', '', 'c']]);
   });
   it('最後一列沒有換行也要收進來', () => {
@@ -43,10 +50,6 @@ describe('tableFromRows', () => {
   it('只有標題沒有資料', () => {
     expect(tableFromCsv('a,b\n')).toEqual({ headers: ['a', 'b'], rows: [] });
   });
-  it('tableFromSource：沒有工作表時回空表，工作表索引超出也回空表', async () => {
-    expect(await tableFromSource({ sheets: async () => [] })).toEqual({ headers: [], rows: [] });
-    expect(await tableFromSource({ sheets: async () => [{ name: 's', rows: [['x']] }] }, 3)).toEqual({ headers: [], rows: [] });
-  });
 });
 
 describe('xlsx 讀取（ExcelJS 產生的虛構檔）', () => {
@@ -56,7 +59,7 @@ describe('xlsx 讀取（ExcelJS 產生的虛構檔）', () => {
     expect(sheets.map((s) => s.name)).toEqual(['回覆 & 資料', '第二頁']);
   });
   it('字串、日期、數字、小數、布林、公式結果與空格都對', async () => {
-    const t = await tableFromSource(xlsxSource(bytes), 0);
+    const t = tableFromRows((await xlsxSource(bytes).sheets())[0]!.rows);
     expect(t.headers).toEqual(['時間戳記', '我的名字', '分數（0～10）：', '備註', '已讀']);
     expect(t.rows).toHaveLength(3);
     const [a, b, c] = t.rows;
@@ -66,7 +69,7 @@ describe('xlsx 讀取（ExcelJS 產生的虛構檔）', () => {
     expect(c).toEqual([null, '陳大文', 9, '末列', null]);
   });
   it('第二個工作表', async () => {
-    expect(await tableFromSource(xlsxSource(bytes.buffer.slice(0) as ArrayBuffer), 1)).toEqual({ headers: ['a', 'b'], rows: [['x', 1]] });
+    expect(tableFromRows((await xlsxSource(bytes.buffer.slice(0) as ArrayBuffer).sheets())[1]!.rows)).toEqual({ headers: ['a', 'b'], rows: [['x', 1]] });
   });
   it('壞檔（不是 zip）會丟錯而不是回傳假資料', async () => {
     await expect(xlsxSource(new Uint8Array([1, 2, 3, 4])).sheets()).rejects.toThrow();
@@ -91,6 +94,10 @@ describe('parseXlsxParts 邊界', () => {
   });
   it('xml 實體與序號轉日期', () => {
     expect(decodeXml('&lt;a&gt; &amp;amp; &#x4e2d;&#25991;')).toBe('<a> &amp; 中文');
+    // Issue #253：數字實體寫成的「&」不可再被當成實體開頭多解一次
+    expect(decodeXml('&#38;amp;')).toBe('&amp;');
+    expect(decodeXml('&#x26;lt;')).toBe('&lt;');
+    expect(decodeXml('沒有實體')).toBe('沒有實體');
     expect(serialToDate(25569, false).toISOString()).toBe('1970-01-01T00:00:00.000Z');
   });
 });
@@ -120,6 +127,24 @@ describe('text 工具', () => {
     expect(parseNumber(Infinity)).toBeNull();
     expect(parseNumber(null)).toBeNull();
   });
+  it('parseTimestamp 認得 GMT+8、美式月/日/年、「年月日」（Issue #248）', () => {
+    const base = Date.UTC(2026, 2, 5, 14, 3, 4);
+    expect(parseTimestamp('2026/3/5 下午2:03:04')).toBe(base);
+    expect(parseTimestamp('2026/3/5 下午 2:03:04 GMT+8')).toBe(base);
+    expect(parseTimestamp('2026/03/05 2:03:04 PM GMT+8')).toBe(base);
+    expect(parseTimestamp('2026/03/05 06:03:04 GMT')).toBe(base);
+    expect(parseTimestamp('2026/03/05 01:03:04 GMT-5')).toBe(base);
+    expect(parseTimestamp('3/5/2026 14:03:04')).toBe(base);
+    expect(parseTimestamp('3/5/2026 2:03:04 PM')).toBe(base);
+    expect(parseTimestamp('2026年3月5日 下午2:03:04')).toBe(base);
+    expect(parseTimestamp('2026年3月5日')).toBe(Date.UTC(2026, 2, 5));
+    // 第一段大於 12 一定是「日/月」；整欄有這種寫法時，其他筆也改讀成日/月
+    expect(parseTimestamp('15/3/2026 08:00:00')).toBe(Date.UTC(2026, 2, 15, 8));
+    expect(parseTimestamp('5/3/2026 14:03:04', true)).toBe(base);
+    expect(isDayFirstColumn(['5/3/2026 10:00:00', '15/3/2026 10:00:00'])).toBe(true);
+    expect(isDayFirstColumn(['3/5/2026 10:00:00', '2026/3/15 10:00:00', null])).toBe(false);
+    expect(parseTimestamp('13/13/2026')).toBeNull();
+  });
   it('parseTimestamp 解析 Google 表單的上午／下午格式與 ISO，壞日期為 null', () => {
     const base = Date.UTC(2026, 9, 12, 14, 3, 45);
     expect(parseTimestamp('2026/10/12 下午 2:03:45')).toBe(base);
@@ -141,6 +166,10 @@ describe('text 工具', () => {
     expect(diceSimilarity('a', 'a')).toBe(1);
     expect(cellText(new Date('x'))).toBe('');
   });
+  it('日期儲存格顯示成牆上時間，不是 ISO（Issue #261）', () => {
+    expect(cellText(new Date(Date.UTC(2026, 2, 5)))).toBe('2026/3/5');
+    expect(cellText(new Date(Date.UTC(2026, 2, 5, 8, 5, 9)))).toBe('2026/3/5 08:05:09');
+  });
 });
 
 describe('欄名列偵測（#209）', () => {
@@ -154,6 +183,23 @@ describe('欄名列偵測（#209）', () => {
     ]);
     expect(t.headers).toEqual(['班級', '報告者', '簡報內容', '台風']);
     expect(t.rows).toHaveLength(2);
+  });
+  it('欄名列尾端空白（#124）不被誤當成標題文字，第一筆回覆不會變成欄名（Issue #250）', () => {
+    const t = tableFromRows([
+      ['時間戳記', '姓名', '分數', '', '', '', '', ''],
+      ['2026/3/5 10:00:00', '甲', '5', 'x', 'y', 'z', 'w', 'v'],
+      ['2026/3/5 10:01:00', '乙', '4', 'x', 'y', 'z', 'w', 'v'],
+    ]);
+    expect(t.headers.slice(0, 3)).toEqual(['時間戳記', '姓名', '分數']);
+    expect(t.headers[3]).toBe('未命名欄 D');
+    expect(t.rows).toHaveLength(2);
+    // 只有兩欄有名字、回覆列有八欄時也一樣
+    const two = tableFromRows([
+      ['姓名', '分數', '', '', '', ''],
+      ['甲', 5, 'a', 'b', 'c', 'd'],
+    ]);
+    expect(two.headers.slice(0, 2)).toEqual(['姓名', '分數']);
+    expect(two.rows).toHaveLength(1);
   });
   it('一般檔案（第一列就是欄名）不受影響', () => {
     const t = tableFromRows([['a', 'b', 'c'], [1, 2, 3], [4, 5, 6]]);

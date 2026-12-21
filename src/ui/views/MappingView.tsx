@@ -4,6 +4,7 @@ import {
   type Role,
   countToConfirm,
   detectScale,
+  detectScaleLabels,
   gridGroup,
   defaultLabel,
   isPending,
@@ -11,6 +12,7 @@ import {
   movePref,
   pendingCols,
   prefColumns,
+  scaleChoices,
   scaleDoubt,
   scoreSignature,
   withRank,
@@ -23,8 +25,8 @@ import { extra } from '../strings-extra';
 import { PendingCard, ScaleCard } from './MappingParts';
 
 function rolesFor(kind: string): Role[] {
-  const base: Role[] = ['timestamp', 'respondentClass', 'respondentSeat', 'respondentName'];
-  const target: Role[] = ['targetClass', 'targetSeat', 'targetName'];
+  const base: Role[] = ['timestamp', 'respondentClass', 'respondentSeat', 'respondentClassSeat', 'respondentName', 'respondentEmail'];
+  const target: Role[] = ['targetClass', 'targetSeat', 'targetClassSeat', 'targetName'];
   const rest: Role[] = kind === 'course' ? ['preference', 'comment', 'ignore'] : ['bookTitle', 'score', 'choice', 'comment', 'ignore'];
   return [...base, ...(kind === 'feedback' ? target : []), ...rest];
 }
@@ -101,6 +103,8 @@ export function MappingView() {
       cols: cur.cols.map((c) => ({ ...c, confirm: c.uncertain === true })), // 拿不準的欄保留「請確認」（Issue #226）
       // 老師確認或手動選過的量表不重算
       scale: cur.scaleConfirmed ? cur.scale : detectScale(cur.table, cur.cols),
+      // 評分欄用文字標籤作答（非常滿意…）時帶入那一組標籤；老師自訂過的不動（Issue #258）
+      scaleLabels: cur.scaleLabels ?? detectScaleLabels(cur.table, cur.cols),
       mappingConfirmed: true,
     }));
     void saveSurvey();
@@ -190,12 +194,11 @@ export function MappingView() {
             {S.mapping.scale}
           </span>
           <div class="seg" role="radiogroup" aria-labelledby="scale-l">
-            {(['1-5', '0-10'] as const).map((k) => {
-              const [min, max] = k.split('-').map(Number) as [number, number];
+            {scaleChoices(s.scale).map(({ min, max }) => {
               const on = s.scale.min === min && s.scale.max === max;
               return (
-                <button key={k} type="button" role="radio" aria-checked={on} class={on ? 'on' : ''} onClick={() => setSession({ scale: { min, max }, scaleConfirmed: true })}>
-                  {S.mapping.scaleOptions[k]}
+                <button key={`${min}-${max}`} type="button" role="radio" aria-checked={on} class={on ? 'on' : ''} onClick={() => setSession({ scale: { min, max }, scaleConfirmed: true })}>
+                  {S.mapping.scaleRange(min, max)}
                 </button>
               );
             })}

@@ -129,7 +129,7 @@ test('資料夾「怎麼手動存取」：手機平板 3 張圖、桌機 2 張�
   });
   await page.goto('./');
   await page.getByRole('button', { name: '設定', exact: true }).click();
-  const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 1);
+  const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches); // 與 isTouchDevice() 相同（#344）
   await expect(page.getByText('怎麼手動存取')).toBeVisible();
   await figuresOk(page, 'main .dsteps', touch ? 3 : 2);
   await expect(page.locator('main .dsteps .dstep')).toHaveCount(touch ? 3 : 2);

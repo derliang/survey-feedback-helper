@@ -56,6 +56,8 @@ export interface FolderStore {
   name: string;
   read(file: string): Promise<string | null>;
   write(file: string, text: string): Promise<void>;
+  /** 目前的讀寫權限（寫入失敗時用來判斷是不是權限被收回，#342）。 */
+  permission?(): Promise<'granted' | 'denied' | 'prompt'>;
 }
 
 export type FolderStatus =

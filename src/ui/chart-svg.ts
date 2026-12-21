@@ -48,10 +48,17 @@ export const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g,
 export const f1 = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const FONT = `font-family="'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif"`;
 
-export function wrapSvg(w: number, h: number, title: string, p: Palette, body: string): string {
+/**
+ * role：一般圖表整張是一張圖（img）；長條可逐一聚焦的圖表用 group，
+ * 否則 img 的子元素在無障礙樹裡被當成裝飾，讀屏讀不到長條的名稱（#328）。
+ */
+export function wrapSvg(w: number, h: number, title: string, p: Palette, body: string, role: 'img' | 'group' = 'img'): string {
   const bg = p.bg === 'transparent' ? '' : `<rect width="${w}" height="${h}" style="fill:${p.bg}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(title)}" ${FONT}>${bg}${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="${role}" aria-label="${esc(title)}" ${FONT}>${bg}${body}</svg>`;
 }
+
+/** 長條的 Tab 停駐點：只有第一根是 0，其餘 -1，用方向鍵在長條間移動（#328）。 */
+const barTab = (i: number): string => (i === 0 ? '0' : '-1');
 
 /** 文字太長時截短（SVG 不會自動換行）。 */
 export function clip(text: string, max: number): string {
@@ -88,12 +95,12 @@ export function barsSvg(rows: readonly BarRow[], o: { title: string; max?: numbe
       return (
         `<text x="${labelW - 8}" y="${y + 20}" text-anchor="end" font-size="14" style="fill:${p.ink}">${esc(clip(r.label, narrow ? 6 : 9))}</text>` +
         `<rect x="${labelW}" y="${y + 6}" width="${f1(barW)}" height="18" rx="3" style="fill:${p.grid}"/>` +
-        `<g class="bar" tabindex="0" role="img" aria-label="${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}"><title>${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}</title><rect x="${labelW}" y="${y + 6}" width="${f1(len)}" height="18" rx="3" style="fill:${fill}"/></g>` +
+        `<g class="bar" tabindex="${barTab(i)}" role="img" aria-label="${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}"><title>${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}</title><rect x="${labelW}" y="${y + 6}" width="${f1(len)}" height="18" rx="3" style="fill:${fill}"/></g>` +
         `<text x="${labelW + barW + 8}" y="${y + 20}" font-size="14" style="fill:${p.ink}">${esc(r.note ?? f1(r.value))}</text>`
       );
     })
     .join('');
-  return wrapSvg(w, h, o.title, p, body);
+  return wrapSvg(w, h, o.title, p, body, 'group');
 }
 
 export interface PairRow {
@@ -153,13 +160,13 @@ export function columnsSvg(values: readonly number[], labels: readonly string[],
       const bh = (v / max) * (h - top - bottom);
       const x = 8 + i * slot + (slot - bw) / 2;
       return (
-        `<g class="bar" tabindex="0" role="img" aria-label="${esc(labels[i] ?? '')}\u3000${v}"><title>${esc(labels[i] ?? '')}\u3000${v}</title><rect x="${f1(x)}" y="${f1(h - bottom - bh)}" width="${f1(bw)}" height="${f1(bh)}" rx="2" style="fill:${p.a}"/></g>` +
+        `<g class="bar" tabindex="${barTab(i)}" role="img" aria-label="${esc(labels[i] ?? '')}\u3000${v}"><title>${esc(labels[i] ?? '')}\u3000${v}</title><rect x="${f1(x)}" y="${f1(h - bottom - bh)}" width="${f1(bw)}" height="${f1(bh)}" rx="2" style="fill:${p.a}"/></g>` +
         `<text x="${f1(x + bw / 2)}" y="${f1(h - bottom - bh - 5)}" text-anchor="middle" font-size="12" style="fill:${p.ink}">${v}</text>` +
         `<text x="${f1(x + bw / 2)}" y="${h - 9}" text-anchor="middle" font-size="12" style="fill:${p.muted}">${esc(labels[i] ?? '')}</text>`
       );
     })
     .join('');
-  return wrapSvg(w, h, o.title, p, `<line x1="8" y1="${h - bottom}" x2="${w - 8}" y2="${h - bottom}" style="stroke:${p.grid}" stroke-width="1"/>${body}`);
+  return wrapSvg(w, h, o.title, p, `<line x1="8" y1="${h - bottom}" x2="${w - 8}" y2="${h - bottom}" style="stroke:${p.grid}" stroke-width="1"/>${body}`, 'group');
 }
 
 export interface LineSeries {

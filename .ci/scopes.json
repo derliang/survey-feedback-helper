@@ -25,7 +25,7 @@
       ],
       "run": [
         "node --check public/sw.js",
-        "npx vitest run src/app/update.test.ts"
+        "npx vitest run src/app/update.test.ts src/fonts/sw.test.ts"
       ]
     },
     {

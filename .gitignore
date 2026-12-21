@@ -4,6 +4,17 @@
 *.docx
 *.pdf
 !docs/**/*.pdf
+# Google 表單下載的其他格式
+*.xls
+*.xlsm
+*.tsv
+*.ods
+# 程式自己產生、含學生名單或評語的檔案（#348）：設定檔、審稿進度、選課分組、個人回饋單打包
+*.sfh
+!docs/samples/*.sfh
+審稿進度-*.json
+選課分組-*.json
+*.zip
 sample-data/private/
 output/
 
@@ -32,3 +43,6 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+
+# Python 快取（.ci 的 runner 單元測試會產生）
+__pycache__/

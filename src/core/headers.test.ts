@@ -75,6 +75,17 @@ describe('suggestRoles（樣本結構）', () => {
     const roles = suggestRoles(SAMPLE_HEADERS).map((s) => s.role);
     expect(roles).toEqual(['timestamp', 'respondentName', 'respondentSeat', 'targetName', 'targetSeat', 'bookTitle', null, null, 'comment']);
   });
+  it('被評者欄名：「報告者姓名」「上台同學」「評分對象」（Issue #259）', () => {
+    expect(suggestRoles(['你的姓名', '報告者姓名', '上台同學', '評分對象']).map((s) => s.role)).toEqual(['respondentName', 'targetName', 'targetName', 'targetName']);
+    expect(suggestRoles(['講者', '組別名稱']).map((s) => s.role)).toEqual(['targetName', 'targetName']);
+    // 第二個沒寫「你的」的姓名欄改猜被評對象，信心低
+    expect(suggestRoles(['姓名', '同學姓名'])).toEqual([
+      { index: 0, role: 'respondentName', confidence: 'high' },
+      { index: 1, role: 'targetName', confidence: 'low' },
+    ]);
+    // 一般問卷的「你最欣賞的同學」不是填寫者姓名
+    expect(suggestRoles(['你最欣賞的同學'])[0]!.role).toBeNull();
+  });
   it('班級欄與英文 Timestamp', () => {
     expect(suggestRoles(['Timestamp', '班級', '被評班級']).map((s) => s.role)).toEqual(['timestamp', 'respondentClass', 'targetClass']);
   });

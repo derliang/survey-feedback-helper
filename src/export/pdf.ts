@@ -3,7 +3,7 @@
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { wrap } from './layout';
-import { collectChars, contentWidth, GEO, HERO_FILL, pageOf, TONES, type Block, type DocModel } from './model';
+import { cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel, type TableBlock } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -34,7 +34,8 @@ export function dropBlankBullets(blocks: Block[], missing: Set<string>): Block[]
 
 /** baseK：基線位置係數，0.5 為對照 Word 實測校準值。 */
 /** opts.embed：測試用，直接內嵌指定字型而不子集化（拿來當「完整字型」的對照組）。 */
-export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: number; embed?: { regular: Uint8Array; bold: Uint8Array } } = {}): Promise<PdfResult> {
+export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: number; embed?: { regular: Uint8Array; bold: Uint8Array } } = {}): Promise<PdfResult> {
+  const doc = normalizeDoc(rawDoc);
   const [{ PDFDocument, rgb }, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
   const color = (h: string) => rgb(...hexParts(h));
   const need = collectChars(doc);
@@ -47,7 +48,7 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
   const regular = await pdf.embedFont(fr, { subset: false });
   const bold = await pdf.embedFont(fb, { subset: false });
   const has = new Set([...regular.getCharacterSet(), ...bold.getCharacterSet()]);
-  const missingChars = [...new Set([...need.regular, ...need.bold])].filter((c) => !/\s/.test(c) && !has.has(c.codePointAt(0)!));
+  const missingChars = [...new Set([...need.regular, ...need.bold])].filter((c) => !/[\s\p{Cc}]/u.test(c) && !has.has(c.codePointAt(0)!));
   if (doc.title) pdf.setTitle(doc.title);
   pdf.setProducer('問卷回饋小幫手');
   pdf.setCreator('問卷回饋小幫手');
@@ -104,6 +105,22 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
     return Math.abs(sum - w) < 0.5 || sum === 0 ? widths : widths.map((x) => (x * w) / sum);
   };
 
+  /** 表格每一列的換行結果與列高（#290）：每格依欄寬換行，列高 = max(rowH, 行數 × 行高 ＋ 上下留白)。heightOf 與繪製共用。 */
+  type RowLayout = { lines: string[][]; h: number };
+  const rowLayout = (b: TableBlock, cells: string[], widths: number[], font: F): RowLayout => {
+    const lh = cellLineH(b.size);
+    const lines = widths.map((cw, i) => wrap(cells[i] ?? '', mw(font, b.size), Math.max(1, cw - GEO.cellPadX * 2)));
+    const n = Math.max(1, ...lines.map((l) => l.length));
+    return { lines, h: Math.max(b.rowH, n * lh + GEO.cellPadY * 2) };
+  };
+  const tableLayout = (b: TableBlock, w: number): { widths: number[]; header: RowLayout; rows: RowLayout[] } => {
+    const widths = scaled(b.widths, w);
+    return { widths, header: rowLayout(b, b.header, widths, bold), rows: b.rows.map((r, ri) => rowLayout(b, r, widths, b.emphasisRows?.includes(ri) ? bold : regular)) };
+  };
+  const pageAvail = P.h - P.mt - P.mb;
+  /** 提示卡的內文行（每則留言一行起頭，#291）。 */
+  const calloutLines = (b: Extract<Block, { type: 'callout' }>, w: number) => wrap(b.text, mw(regular, GEO.calloutSize), w - GEO.calloutBar - GEO.calloutPad * 2);
+
   /** 區塊高度（含前後間距），不分頁。多欄取最高的一欄。 */
   const heightOf = (b: Block, w: number): number => {
     const sp = (b.before ?? 0) + (b.after ?? 0);
@@ -117,8 +134,10 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
       }
       case 'bullets':
         return b.items.reduce((a, it) => a + wrap(it, mw(regular, b.size), w - 14).length * lineH + 3, 0) - 3 + sp;
-      case 'table':
-        return b.rowH * (b.rows.length + 1) + sp;
+      case 'table': {
+        const t = tableLayout(b, w);
+        return t.header.h + t.rows.reduce((a, r) => a + r.h, 0) + sp;
+      }
       case 'image':
         return Math.min(b.h, (b.h * w) / Math.max(b.w, w)) + sp;
       case 'rule':
@@ -134,9 +153,8 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
       case 'stats':
         return GEO.statsH + sp;
       case 'callout': {
-        const iw = w - GEO.calloutBar - GEO.calloutPad * 2;
         const t = b.title ? GEO.calloutTitleLh : 0;
-        return GEO.calloutPad * 2 + t + wrap(b.text, mw(regular, GEO.calloutSize), iw).length * lineH + sp;
+        return GEO.calloutPad * 2 + t + calloutLines(b, w).length * lineH + sp;
       }
       case 'columns': {
         const ws = colWidths(b, w);
@@ -149,11 +167,30 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
     if (y + h > P.h - P.mb + 0.01) newPage();
   };
 
+  /** 整塊搬頁、不在中間換頁的區塊。 */
+  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'callout' || b.type === 'columns';
+  /** 比一頁還高的提示卡改成分段畫（#291），不整塊搬頁。 */
+  const splitCallout = (b: Block, w: number): boolean => b.type === 'callout' && heightOf({ ...b, before: 0, after: 0 }, w) > pageAvail;
+  /** 標題後面至少要跟著一起放得下的高度（#300）：表格＝表頭＋第一列、圖片＝整張、整塊搬頁的區塊＝整塊（比一頁高就退回一行）。 */
+  const keepWithNext = (next: Block | undefined, w: number): number => {
+    if (!next) return lineH;
+    if (next.type === 'table') {
+      const t = tableLayout(next, w);
+      return (next.before ?? 0) + t.header.h + (t.rows[0]?.h ?? 0);
+    }
+    if (next.type === 'image') return (next.before ?? 0) + Math.min(next.h, (next.h * w) / Math.max(next.w, w));
+    if (next.type === 'callout' && splitCallout(next, w)) return (next.before ?? 0) + GEO.calloutPad + (next.title ? GEO.calloutTitleLh : 0) + lineH;
+    if (isAtomic(next)) {
+      const h = heightOf(next, w) - (next.after ?? 0);
+      return h <= pageAvail ? h : lineH;
+    }
+    return lineH;
+  };
+
   /** 畫一個區塊。paginate = true：整頁流動（可換頁）；false：在欄位或卡片內，位置固定、不換頁。 */
   const drawBlock = async (b: Block, x: number, w: number, paginate: boolean, next?: Block): Promise<void> => {
     const ens = paginate ? ensure : () => undefined;
-    const atomic = b.type === 'hero' || b.type === 'stats' || b.type === 'callout' || b.type === 'columns';
-    if (atomic) ens(heightOf(b, w));
+    if (isAtomic(b) && !(paginate && splitCallout(b, w))) ens(heightOf(b, w));
     if (b.type !== 'pagebreak') y += b.before ?? 0;
     switch (b.type) {
       case 'heading':
@@ -161,7 +198,10 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
         const font = b.type === 'heading' ? bold : regular;
         const lh = b.type === 'heading' ? Math.round(b.size * 1.5) : lineH;
         // 標題不可孤零零留在頁尾：至少要連同下一個區塊的開頭（表格兩列／一行文字）一起放得下
-        if (b.type === 'heading' && paginate) ens(lh + (b.after ?? 0) + (next?.type === 'table' ? next.rowH * 2 : next?.type === 'image' ? next.h : lineH));
+        if (b.type === 'heading' && paginate) {
+          const lines = wrap(b.text, mw(font, b.size), w - (b.bg ? GEO.textPad * 2 : 0)).length;
+          ens(lh * lines + (b.after ?? 0) + keepWithNext(next, w));
+        }
         const pad = b.bg ? GEO.textPad : 0;
         for (const ln of wrap(b.text, mw(font, b.size), w - pad * 2)) {
           ens(lh);
@@ -187,32 +227,41 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
         break;
       }
       case 'table': {
-        const widths = scaled(b.widths, w);
-        const draw = (cells: string[], topY: number, fill: string, c: string, font: F) => {
+        const { widths, header: hl, rows: rl } = tableLayout(b, w);
+        const lh = cellLineH(b.size);
+        const draw = (cells: string[], lay: RowLayout, topY: number, fill: string, c: string, font: F) => {
           let cx = x;
-          cells.forEach((cell, i) => {
+          cells.forEach((_, i) => {
             const cw = widths[i] ?? 0;
-            fillRect(cx, topY, cw, b.rowH, fill, '#c9d6e3');
-            const tw = font.widthOfTextAtSize(cell, b.size);
+            fillRect(cx, topY, cw, lay.h, fill, '#c9d6e3');
+            const lines = lay.lines[i] ?? [''];
             const align = b.align?.[i] ?? (i === 0 ? 'left' : 'center');
-            const tx = align === 'left' ? cx + 8 : align === 'right' ? cx + cw - tw - 8 : cx + (cw - tw) / 2;
-            text(cell, tx, topY, b.rowH, b.size, font, c);
+            // 多行時整段垂直置中；單行時與原本一樣在列高內置中
+            let ty = topY + (lay.h - lines.length * lh) / 2;
+            for (const ln of lines) {
+              const tw = font.widthOfTextAtSize(ln, b.size);
+              const tx = align === 'left' ? cx + GEO.cellPadX : align === 'right' ? cx + cw - tw - GEO.cellPadX : cx + (cw - tw) / 2;
+              text(ln, tx, ty, lh, b.size, font, c);
+              ty += lh;
+            }
             cx += cw;
           });
         };
-        const header = () => draw(b.header, y, '#1f4e79', '#ffffff', bold);
-        ens(b.rowH * 2);
+        const header = () => draw(b.header, hl, y, '#1f4e79', '#ffffff', bold);
+        ens(hl.h + (rl[0]?.h ?? 0));
         header();
-        y += b.rowH;
+        y += hl.h;
         b.rows.forEach((r, ri) => {
-          if (paginate && y + b.rowH > P.h - P.mb + 0.01) {
+          const lay = rl[ri]!;
+          // 換頁判斷用這一列的實際高度；表頭重複。一列比整頁還高時照畫（不會發生在正常資料）
+          if (paginate && y + lay.h > P.h - P.mb + 0.01 && y > P.mt + hl.h + 0.01) {
             newPage();
-            header(); // 跨頁時表頭重複
-            y += b.rowH;
+            header();
+            y += hl.h;
           }
           const emph = b.emphasisRows?.includes(ri);
-          draw(r, y, emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#ffffff', '#222222', emph ? bold : regular);
-          y += b.rowH;
+          draw(r, lay, y, emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#ffffff', '#222222', emph ? bold : regular);
+          y += lay.h;
         });
         y += b.after ?? 0;
         break;
@@ -273,20 +322,38 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
       }
       case 'callout': {
         const t = TONES[b.tone];
-        const h = heightOf({ ...b, before: 0, after: 0 }, w);
-        fillRect(x, y, w, h, t.fill);
-        fillRect(x, y, GEO.calloutBar, h, t.bar);
+        const lines = calloutLines(b, w);
         const tx = x + GEO.calloutBar + GEO.calloutPad;
-        let ty = y + GEO.calloutPad;
-        if (b.title) {
-          text(b.title, tx, ty, GEO.calloutTitleLh, GEO.calloutSize, bold, t.ink);
-          ty += GEO.calloutTitleLh;
-        }
-        for (const ln of wrap(b.text, mw(regular, GEO.calloutSize), w - GEO.calloutBar - GEO.calloutPad * 2)) {
-          text(ln, tx, ty, lineH, GEO.calloutSize, regular, '#222222');
-          ty += lineH;
-        }
-        y += h + (b.after ?? 0);
+        const limit = P.h - P.mb + 0.01;
+        // 一般情況整張卡片一段畫完；比一頁還高時（#291）從目前位置開始分段，每頁畫該段的底色與左色條，只有第一段有標題
+        const split = paginate && splitCallout(b, w);
+        let i = 0;
+        let first = true;
+        do {
+          const titleH = first && b.title ? GEO.calloutTitleLh : 0;
+          let n = lines.length - i;
+          if (split) {
+            if (y + GEO.calloutPad * 2 + titleH + lineH > limit) newPage();
+            n = Math.max(1, Math.min(n, Math.floor((limit - y - GEO.calloutPad * 2 - titleH) / lineH)));
+          }
+          const h = GEO.calloutPad * 2 + titleH + n * lineH;
+          fillRect(x, y, w, h, t.fill);
+          fillRect(x, y, GEO.calloutBar, h, t.bar);
+          let ty = y + GEO.calloutPad;
+          if (titleH) {
+            text(b.title!, tx, ty, GEO.calloutTitleLh, GEO.calloutSize, bold, t.ink);
+            ty += GEO.calloutTitleLh;
+          }
+          for (const ln of lines.slice(i, i + n)) {
+            text(ln, tx, ty, lineH, GEO.calloutSize, regular, '#222222');
+            ty += lineH;
+          }
+          i += n;
+          y += h;
+          first = false;
+          if (split && i < lines.length) newPage();
+        } while (i < lines.length);
+        y += b.after ?? 0;
         break;
       }
       case 'columns': {
@@ -310,8 +377,11 @@ export async function renderPdf(doc: DocModel, fonts: Fonts, opts: { baseK?: num
   const flow = async (blocks: Block[]): Promise<void> => {
     for (const [bi, b] of blocks.entries()) {
       // 多欄比一頁還高就放棄並排，改成各欄依序往下排（避免內容被切掉）
-      if (b.type === 'columns' && heightOf(b, CW) > P.h - P.mt - P.mb) {
+      if (b.type === 'columns' && heightOf(b, CW) > pageAvail) {
+        // 攤平時保留多欄區塊本身的前後間距（#309）
+        y += b.before ?? 0;
         await flow(b.cols.flat());
+        y += b.after ?? 0;
         continue;
       }
       await drawBlock(b, P.mx, CW, true, blocks[bi + 1]);

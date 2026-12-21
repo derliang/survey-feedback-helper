@@ -5,7 +5,7 @@ export interface ReportSettings {
   school: string;
   version: ReportVersion;
   templateId: string;
-  /** 檔名規則，例如 `{班級}_{座號}_{姓名}_回饋單`。 */
+  /** 個人回饋單檔名規則，例如 `{班級}_{座號}_{姓名}_回饋單`；預設與舊版相同（座號 姓名，座號補兩位）。 */
   filenameRule: string;
   /** 姓名換代號。 */
   deidentify: boolean;
@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS: ReportSettings = {
   school: '',
   version: 'teacher',
   templateId: '',
-  filenameRule: '{班級}_{座號}_{姓名}_回饋單',
+  filenameRule: '{座號} {姓名}',
   deidentify: false,
   showOthersNames: false,
   showRawComments: false,

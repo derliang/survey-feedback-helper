@@ -32,6 +32,9 @@ describe('findDuplicates', () => {
 });
 
 describe('findBlanks / findInvalidScores / findBadTimestamps', () => {
+  it('評分作答是量表標籤（非常同意）時不算格式異常（Issue #258）', () => {
+    expect(findInvalidScores([rec(0, { scores: { a: '非常同意', b: '很棒' } })], { min: 1, max: 5 })).toEqual([{ id: 0, field: 'b', kind: 'notNumber', value: '很棒' }]);
+  });
   it('必填空白列出欄位', () => {
     expect(findBlanks([rec(0, { required: { name: '王', book: ' ' } }), rec(1, { required: { name: '', book: null } }), rec(2, { required: { name: 'x' } })])).toEqual([
       { id: 0, fields: ['book'] },
@@ -47,6 +50,9 @@ describe('findBlanks / findInvalidScores / findBadTimestamps', () => {
   });
   it('時間格式異常只抓「有填但解析不了」', () => {
     expect(findBadTimestamps([rec(0, { timestamp: '2026/10/12 14:00:00' }), rec(1, { timestamp: '昨天' }), rec(2, { timestamp: '' }), rec(3, { timestamp: '2026/13/40 1:00' })])).toEqual([1, 3]);
+    // Issue #248：Google 表單 CSV 的 GMT+8、英文地區的月/日/年、日/月/年整欄都不算異常
+    expect(findBadTimestamps([rec(0, { timestamp: '2026/3/5 下午 2:03:04 GMT+8' }), rec(1, { timestamp: '3/5/2026 14:03:04' }), rec(2, { timestamp: '2026年3月5日 下午2:03:04' })])).toEqual([]);
+    expect(findBadTimestamps([rec(0, { timestamp: '25/12/2026 10:00:00' }), rec(1, { timestamp: '5/12/2026 10:00:00' })])).toEqual([]);
   });
 });
 

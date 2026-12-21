@@ -55,6 +55,7 @@ export const backupStrings = {
   cancel: '取消',
   done: '已還原。',
   doneReplace: '已還原，並先下載了目前資料的備份。',
+  loading: '正在讀取範本，讀完才能備份或還原…',
   bad: '無法讀取備份檔。請確認檔案由本程式產生，或重新下載備份。',
 } as const;
 

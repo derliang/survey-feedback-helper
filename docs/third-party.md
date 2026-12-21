@@ -23,7 +23,7 @@
 | pdfjs-dist | 6.4.299 | 測試：把輸出的 PDF 畫成圖做視覺檢查（`src/export/visual.test.ts`，開發相依，不隨網站發布） | Apache-2.0 | 是 | 免費 | 2026-11-01 |
 | @napi-rs/canvas | 1.1.0 | 測試：Node 端畫布，供 pdfjs 渲染（開發相依，不隨網站發布） | MIT | 是 | 免費 | 2026-11-01 |
 | preact | 11.1.1 | 正式：介面框架（執行時相依） | MIT | 是 | 免費 | 2026-11-01 |
-| vite | 8.3.5 | 建置：打包與開發伺服器（不隨網站發布） | MIT | 是 | 免費 | 2026-11-01 |
+| vite | 8.3.8 | 建置：打包與開發伺服器（不隨網站發布） | MIT | 是 | 免費 | 2026-11-01 |
 | @preact/preset-vite | 2.10.6 | 建置：Vite 的 Preact 外掛 | MIT | 是 | 免費 | 2026-11-01 |
 | typescript | 6.0.3 | 建置：型別檢查 | Apache-2.0 | 是 | 免費 | 2026-11-01 |
 | vitest | 5.0.5 | 測試：單元測試 | MIT | 是 | 免費 | 2026-11-01 |
@@ -31,7 +31,7 @@
 | eslint | 10.14.0 | 建置：lint | MIT | 是 | 免費 | 2026-11-01 |
 | @eslint/js | 10.0.1 | 建置：ESLint 推薦規則 | MIT | 是 | 免費 | 2026-11-01 |
 | typescript-eslint | 8.72.1 | 建置：ESLint 的 TypeScript 支援 | MIT | 是 | 免費 | 2026-11-01 |
-| @types/node | 26.6.6 | 建置：Node 型別（設定檔與腳本用） | MIT | 是 | 免費 | 2026-11-01 |
+| @types/node | 24.19.5 | 建置：Node 型別（設定檔與腳本用） | MIT | 是 | 免費 | 2026-11-01 |
 | Google Identity Services／Google API 腳本（`accounts.google.com/gsi/client`、`apis.google.com/js/api.js`） | 執行期載入 | 正式（v0.4）：Google 登入與 Picker；只在老師按「連接 Google」後動態載入，不進首頁 bundle，不是 npm 套件 | Google 服務條款（非隨附程式碼） | 不隨附、不散布 | 免費（標準使用；超額計費預計 2026 稍晚，我們不綁帳單，見[文件重核](decisions/2026-11-01-Google登入軌文件重核.md)） | 2026-11-01 |
 
 ## 預計引入（尚未核對，引入時填入上表）

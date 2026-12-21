@@ -1,8 +1,8 @@
 // 路由畫面延遲載入：首頁 bundle 只含首頁，其餘畫面進入時才載入（硬規則 9）。
 // 載入中與載入失敗的外觀統一（DESIGN 5.34 C）：300ms 後仍未完成才顯示骨架；失敗給錯誤提示加「重新載入」「回上一步」。
-import type { ComponentType } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import { go, useApp } from '../app/store';
+import type { ComponentChildren, ComponentType } from 'preact';
+import { useEffect, useErrorBoundary, useState } from 'preact/hooks';
+import { go, useApp, type Route } from '../app/store';
 import { Notice } from './parts/parts';
 import { extra } from './strings-extra';
 
@@ -49,13 +49,62 @@ export function LoadFailedPage({ onRetry }: { onRetry: () => void }) {
             <button class="btn primary small" type="button" onClick={onRetry}>
               {L.retry}
             </button>
-            <button class="btn secondary small" type="button" onClick={() => go(st.session && st.route !== 'prepare' ? 'prepare' : 'home')}>
+            <button class="btn secondary small" type="button" onClick={() => go(backRoute(st.route, st.session != null))}>
               {L.back}
             </button>
           </>
         }
       >
         {L.failBody}
+      </Notice>
+    </main>
+  );
+}
+
+/** 「回上一步」要去哪：有載入資料且不在準備頁就回準備頁，否則回首頁。 */
+export function backRoute(route: Route, hasSession: boolean): Route {
+  return hasSession && route !== 'prepare' && route !== 'home' ? 'prepare' : 'home';
+}
+
+/**
+ * 畫面錯誤邊界（#350）：畫面在 render 時丟出例外，只把這個區塊換成錯誤提示，不讓整頁變空白；
+ * 資料留在 store 裡，「回上一步」回到準備頁或首頁，「重新整理」交給瀏覽器（有資料時瀏覽器會先問一次）。
+ * 換了畫面（resetKey 改變）就清掉錯誤重新顯示。只顯示在畫面上，不回報、不蒐集（規則 5）。
+ */
+export function ScreenBoundary({ resetKey, children }: { resetKey: string; children: ComponentChildren }) {
+  const [error, reset] = useErrorBoundary();
+  useEffect(() => {
+    if (error) reset();
+  }, [resetKey]);
+  if (error) return <CrashPage onSameRoute={reset} />;
+  return <>{children}</>;
+}
+
+function CrashPage({ onSameRoute }: { onSameRoute: () => void }) {
+  const st = useApp();
+  const C = extra().crash;
+  const back = () => {
+    const to = backRoute(st.route, st.session != null);
+    if (to === st.route) onSameRoute();
+    else go(to);
+  };
+  return (
+    <main class="page" id="main" data-testid="crash">
+      <Notice
+        kind="bad"
+        title={C.title}
+        actions={
+          <>
+            <button class="btn primary small" type="button" onClick={back}>
+              {C.back}
+            </button>
+            <button class="btn secondary small" type="button" onClick={() => location.reload()}>
+              {C.reload}
+            </button>
+          </>
+        }
+      >
+        {C.body}
       </Notice>
     </main>
   );

@@ -1,4 +1,4 @@
-import { type Cell, cellText, isBlankCell } from './text';
+import { type Cell, cellText, isBlankCell, parseNumber, parseTimestamp } from './text';
 
 /** 資料表：第一列標題，其餘為資料列。csv、xlsx、Google 試算表都先轉成這個形狀。 */
 export interface Table {
@@ -19,6 +19,8 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   let row: string[] = [];
   let field = '';
   let inQuotes = false;
+  /** 剛結束引號欄位：到分隔符之前的空白略過（`"b,c" , d`）。 */
+  let afterQuote = false;
   let touched = false;
   const endRow = () => {
     row.push(field);
@@ -34,19 +36,29 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
         if (src[i + 1] === '"') {
           field += '"';
           i++;
-        } else inQuotes = false;
+        } else {
+          inQuotes = false;
+          afterQuote = true;
+        }
       } else field += ch;
-    } else if (ch === '"' && field === '') {
+    } else if (ch === '"' && field.trim() === '' && !afterQuote) {
+      // 分隔逗號後面習慣加空白（`a, "b,c"`）：引號前的空白不算內容，照樣進入引號模式（Issue #254）
+      field = '';
       inQuotes = true;
       touched = true;
     } else if (ch === delimiter) {
       row.push(field);
       field = '';
+      afterQuote = false;
       touched = true;
     } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && src[i + 1] === '\n') i++;
+      afterQuote = false;
       endRow();
+    } else if (afterQuote && (ch === ' ' || ch === '\t')) {
+      touched = true;
     } else {
+      afterQuote = false;
       field += ch;
       touched = true;
     }
@@ -70,16 +82,28 @@ function filledCount(r: readonly Cell[]): number {
   return r.filter((c) => !isBlankCell(c)).length;
 }
 
+/** 像回覆內容的格子（數字、日期或時間）：真正的欄名列不會有這種格子。 */
+function looksLikeValue(c: Cell | undefined): boolean {
+  if (typeof c === 'number' || c instanceof Date) return true;
+  return parseNumber(c) !== null || parseTimestamp(c) !== null;
+}
+
 /**
- * 欄名列偵測（Issue #209）：老師常在表格上方加標題文字（只有一兩格有字）。
- * 第一個非空白列的有字格數不到前 10 列最大值的一半時，改取之後第一個達到六成的列當欄名；否則維持原樣。
+ * 欄名列偵測（Issue #209）：老師常在表格上方加標題文字（只有一兩格有字，而且在最左邊）。
+ * 第一個非空白列只有最左兩格內有字、又不到前 10 列最大值的一半時，改取之後第一個達到六成的列當欄名；
+ * 但那一列若含數字或時間（多半是第一筆回覆），就維持原樣——那是「欄名列尾端空白」（#124），不是標題文字（Issue #250）。
  */
 function detectHeaderRow(raw: readonly (readonly Cell[])[], first: number): number {
   const window = raw.slice(first, first + 10);
   const max = Math.max(...window.map(filledCount));
-  if (filledCount(raw[first] as readonly Cell[]) * 2 >= max) return first;
+  const top = raw[first] as readonly Cell[];
+  const filled = filledCount(top);
+  const onlyLeft = top.every((c, i) => i < 2 || isBlankCell(c));
+  if (filled > 2 || !onlyLeft || filled * 2 >= max) return first;
   const idx = window.findIndex((r) => filledCount(r) >= max * 0.6);
-  return idx < 0 ? first : first + idx;
+  if (idx < 0) return first;
+  const cand = window[idx] as readonly Cell[];
+  return cand.some(looksLikeValue) ? first : first + idx;
 }
 
 const SUMMARY_LABEL = /^(平均|合計|總計|小計|總平均)$/;
@@ -127,11 +151,4 @@ export function tableFromRows(raw: readonly (readonly Cell[])[]): Table {
 
 export function tableFromCsv(text: string, delimiter = ','): Table {
   return tableFromRows(parseCsv(text, delimiter));
-}
-
-/** 從 RowSource 取第 n 個工作表（預設第一個）；沒有工作表時回傳空表。 */
-export async function tableFromSource(src: RowSource, sheetIndex = 0): Promise<Table> {
-  const sheets = await src.sheets();
-  const s = sheets[sheetIndex];
-  return s ? tableFromRows(s.rows) : { headers: [], rows: [] };
 }

@@ -14,8 +14,13 @@ export interface FileLike {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-/** csv 解碼：先試 UTF-8，不合法再退回 Big5（舊版 Excel 另存的 csv）。 */
+/**
+ * csv 解碼：有 UTF-16 的 BOM（Excel 另存「Unicode 文字（.txt）」）就照 UTF-16 解（Issue #252）；
+ * 否則先試 UTF-8，不合法再退回 Big5（舊版 Excel 另存的 csv）。
+ */
 export function decodeCsv(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {

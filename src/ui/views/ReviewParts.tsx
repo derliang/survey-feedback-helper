@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { commentState, flaggedWords, setComment, setKeywords, setRewrite, type Review } from '../../app/review';
+import { adoptClean, commentState, flaggedWords, reviewCounts, undoAdoptClean, setComment, setKeywords, setRewrite, type Review } from '../../app/review';
 import { updateReview, useApp } from '../../app/store';
 import { strings as S } from '../strings';
 import { extra } from '../strings-extra';
@@ -26,7 +26,7 @@ function Marked({ text, mark }: { text: string; mark?: RegExp }) {
 function CommentRow({ item, review, mark }: { item: CommentItem; review: Review; mark?: RegExp }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.text);
-  const st = commentState(review, item.key);
+  const st = commentState(review, item.key, item.text);
   const words = flaggedWords(item.text, review.keywords);
   const shown = st === 'rewrite' ? (review.rewrites[item.key] as string) : item.text;
   const R = S.review;
@@ -105,6 +105,58 @@ export function CommentList({ items, mark }: { items: CommentItem[]; mark?: RegE
         <CommentRow key={`${it.key}|${it.text}`} item={it} review={review} mark={mark} />
       ))}
     </ul>
+  );
+}
+
+/** 批次採用沒有命中提醒用詞的留言（#286），按後可復原。 */
+export function BulkAdopt({ items }: { items: CommentItem[] }) {
+  const review = useApp().review;
+  const [last, setLast] = useState<string[] | null>(null);
+  if (!review) return null;
+  const c = reviewCounts(review, items);
+  const n = c.pending - c.flaggedPending;
+  const X = extra().review;
+  if (n === 0 && !last) return null;
+  return (
+    <div class="btn-row">
+      {n > 0 && (
+        <button
+          class="btn small"
+          type="button"
+          data-testid="adopt-clean"
+          onClick={() => {
+            let keys: string[] = [];
+            updateReview((r) => {
+              const res = adoptClean(r, items);
+              keys = res.keys;
+              return res.review;
+            });
+            setLast(keys);
+          }}
+        >
+          {X.adoptClean(n)}
+        </button>
+      )}
+      {last && (
+        <>
+          <span class="hint" role="status">
+            {X.adoptedClean(last.length)}
+          </span>
+          <button
+            class="btn ghost small"
+            type="button"
+            data-testid="adopt-clean-undo"
+            onClick={() => {
+              const keys = last;
+              updateReview((r) => undoAdoptClean(r, keys));
+              setLast(null);
+            }}
+          >
+            {X.undoAdopt}
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -202,9 +254,16 @@ export function PreviewActions(props: { itemKey: string; text: string; hidden: b
         </div>
       ) : (
         <div class="btn-row">
-          <button class="btn secondary small" type="button" data-testid="pv-keep" disabled={st === 'adopt' || st === 'rewrite'} aria-pressed={st === 'adopt' || st === 'rewrite'}>
-            {R.keep}
-          </button>
+          {/* 已採用／已改寫是狀態，不是按鈕（#331）；還沒採用的才給「留著」，按了等於採用 */}
+          {st === 'adopt' || st === 'rewrite' ? (
+            <span class="tag ok" data-testid="pv-kept">
+              {R.state[st]}
+            </span>
+          ) : (
+            <button class="btn secondary small" type="button" data-testid="pv-keep" onClick={() => updateReview((r) => setComment(r, props.itemKey, 'adopt'))}>
+              {R.keep}
+            </button>
+          )}
           <button
             class="btn secondary small"
             type="button"

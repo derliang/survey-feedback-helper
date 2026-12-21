@@ -2,9 +2,14 @@ import { idbDelete, idbGet, idbSet } from './idb';
 import type { FolderStatus, FolderStore } from './types';
 
 // File System Access API 的最小型別（TypeScript 內建 DOM 型別未必涵蓋）
+interface WritableLike {
+  write(data: string): Promise<void>;
+  close(): Promise<void>;
+  abort?(reason?: unknown): Promise<void>;
+}
 interface FileHandleLike {
   getFile(): Promise<{ text(): Promise<string> }>;
-  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<WritableLike>;
 }
 export interface DirHandleLike {
   name: string;
@@ -15,7 +20,7 @@ export interface DirHandleLike {
 
 const HANDLE_KEY = 'folder';
 
-// 寫入資料夾是非同步的；寫入進行中關分頁會丟這次更新，所以此時讓瀏覽器跳出離開確認。
+// 寫入資料夾是非同步的；寫入進行中（含排隊中）關分頁會丟這次更新，所以此時讓瀏覽器跳出離開確認。
 let pendingWrites = 0;
 let guardInstalled = false;
 
@@ -30,25 +35,64 @@ export function pendingFolderWrites(): number {
   return pendingWrites;
 }
 
-async function guarded<T>(job: () => Promise<T>): Promise<T> {
+function installGuard(): void {
   if (!guardInstalled && typeof window !== 'undefined') {
     window.addEventListener('beforeunload', onBeforeUnload);
     guardInstalled = true;
   }
-  pendingWrites++;
+}
+
+/** 寫一次檔；失敗時中止 writable，避免資料夾裡留下 .crswap 暫存檔（#342）。 */
+async function writeOnce(dir: DirHandleLike, file: string, text: string): Promise<void> {
+  const fh = await dir.getFileHandle(file, { create: true });
+  const w = await fh.createWritable();
   try {
-    return await job();
-  } finally {
-    pendingWrites--;
+    await w.write(text);
+    await w.close();
+  } catch (e) {
+    await w.abort?.().catch(() => undefined);
+    throw e;
   }
+}
+
+interface Waiter {
+  resolve: () => void;
+  reject: (e: unknown) => void;
+}
+interface FileQueue {
+  busy: boolean;
+  /** 還沒開始寫的最新內容；排隊時只留最新一份，等前一筆寫完再寫（#343）。 */
+  next: { text: string; waiters: Waiter[] } | null;
 }
 
 export function fsaSupported(): boolean {
   return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 }
 
-/** 以資料夾代號建立儲存提供者；檔案不存在回傳 null。 */
+/**
+ * 以資料夾代號建立儲存提供者；檔案不存在回傳 null。
+ * 寫入以檔案為單位排隊：同一個檔案一次只寫一筆，排隊中的多筆只寫最新的內容，
+ * 所以較慢的舊寫入不會在較新的寫入之後才完成、蓋掉新內容（#343）。
+ * 每個 write() 的 Promise 在「它的內容或更新的內容」寫好時完成；那一筆寫入失敗時丟出錯誤。
+ */
 export function storeFromHandle(dir: DirHandleLike): FolderStore {
+  const queues = new Map<string, FileQueue>();
+  const pump = async (file: string, q: FileQueue) => {
+    q.busy = true;
+    while (q.next) {
+      const job = q.next;
+      q.next = null;
+      try {
+        await writeOnce(dir, file, job.text);
+        for (const w of job.waiters) w.resolve();
+      } catch (e) {
+        for (const w of job.waiters) w.reject(e);
+      } finally {
+        pendingWrites--;
+      }
+    }
+    q.busy = false;
+  };
   return {
     kind: 'folder',
     name: dir.name,
@@ -62,12 +106,22 @@ export function storeFromHandle(dir: DirHandleLike): FolderStore {
       }
     },
     write(file, text) {
-      return guarded(async () => {
-        const fh = await dir.getFileHandle(file, { create: true });
-        const w = await fh.createWritable();
-        await w.write(text);
-        await w.close();
+      installGuard();
+      return new Promise<void>((resolve, reject) => {
+        let q = queues.get(file);
+        if (!q) queues.set(file, (q = { busy: false, next: null }));
+        if (q.next) {
+          q.next.text = text;
+          q.next.waiters.push({ resolve, reject });
+        } else {
+          pendingWrites++;
+          q.next = { text, waiters: [{ resolve, reject }] };
+        }
+        if (!q.busy) void pump(file, q);
       });
+    },
+    async permission() {
+      return (await dir.queryPermission?.({ mode: 'readwrite' })) ?? 'prompt';
     },
   };
 }

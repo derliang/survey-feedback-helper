@@ -1,0 +1,190 @@
+// 輸出接線（src/app/output.ts、render.ts）與輸出檔內容的測試：2026-12-21 檢視的輸出類 issue。全部是虛構資料。
+import { describe, expect, it } from 'vitest';
+import { tableFromCsv } from '../core';
+import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
+import { analyzeColumns, detectScale } from './columns';
+import { classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from './output';
+import { classDocFromTemplate, personalDocFromTemplate } from './render';
+import { builtinTemplates } from '../editor/builtin';
+import { emptyReview } from './review';
+import type { Session } from './store';
+import { emptyCourseState } from './course-app';
+
+function session(csv: string, roles: Record<string, string>, kind: Session['kind'], extra: Partial<Session> = {}): Session {
+  const table = tableFromCsv(csv);
+  const cols = analyzeColumns(table).map((c) => ({ ...c, role: (roles[c.header] ?? 'ignore') as never, confirm: false }));
+  return {
+    fileName: 't.csv', sourceLabel: 'Excel 檔', name: '測試問卷', table, cols, kind, kindReason: '', kindConfirmed: true,
+    scale: detectScale(table, cols), scaleConfirmed: true, sheetPool: null, mappingConfirmed: true, recognition: null, surveyId: 's1', previousRows: null,
+    rosterRows: null, rosterMixed: false, rosterSkipped: false, rosterName: '', resolutions: {}, excluded: [], titleMerges: {}, checkHandled: [], course: emptyCourseState(),
+    demo: false,
+    ...extra,
+  };
+}
+
+const FB = ['填寫者,被評者,內容,台風,意見', '王大明,林雅婷,8,9,講得很清楚', '陳家豪,林雅婷,6,7,不錯', '林雅婷,王大明,7,8,很好', '陳家豪,王大明,5,6,'].join('\n');
+const FB_ROLES = { 填寫者: 'respondentName', 被評者: 'targetName', 內容: 'score', 台風: 'score', 意見: 'comment' };
+
+const OPINION = ['喜歡的科目,滿意度,想說的', '國文,4,好', '國文,5,', '數學,3,太難', '英文,4,', '數學,5,'].join('\n');
+const OPINION_ROLES = { 喜歡的科目: 'choice', 滿意度: 'score', 想說的: 'comment' };
+
+describe('Excel 列印時表頭每頁重複（#306）', () => {
+  it('意見調查與票選的每張表都設定第 1 列為列印標題', () => {
+    const s = session(OPINION, OPINION_ROLES, 'opinion');
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    for (const sh of opinionSheets(qs, emptyReview('s1'), s.scale.min)) expect(sh.printTitleRows).toEqual([1, 1]);
+    const v = runVote(session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote'), defaultStatsOpts());
+    for (const sh of voteSheets(v)) expect(sh.printTitleRows).toEqual([1, 1]);
+  });
+});
+
+describe('意見調查 Excel「選項與分布」存數字（#304）', () => {
+  it('評分題的分數與比例、選擇題的比例都是數字，比例套百分比格式', () => {
+    const s = session(OPINION, OPINION_ROLES, 'opinion');
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const detail = opinionSheets(qs, emptyReview('s1'), s.scale.min).find((x) => x.name === '選項與分布')!;
+    const scoreRows = detail.rows.filter((r) => r[0] === '滿意度');
+    expect(scoreRows.length).toBeGreaterThan(0);
+    for (const r of scoreRows) {
+      expect(typeof r[1]).toBe('number');
+      expect(r[3]).toEqual({ v: expect.any(Number), s: 'pct' });
+    }
+    const five = scoreRows.find((r) => r[1] === 5)!;
+    expect((five[3] as { v: number }).v).toBeCloseTo(2 / 5);
+    const choice = detail.rows.find((r) => r[0] === '喜歡的科目' && r[1] === '國文')!;
+    expect(choice[3]).toEqual({ v: 0.4, s: 'pct' });
+  });
+  it('xlsx 樣式表有百分比格式（numFmtId 9）且儲存格為數值', async () => {
+    const { buildXlsx } = await import('../export/xlsx');
+    const { strFromU8, unzipSync } = await import('fflate');
+    const files = unzipSync(buildXlsx([{ name: 'a', rows: [[{ v: 0.45, s: 'pct' }]] }]));
+    expect(strFromU8(files['xl/styles.xml']!)).toMatch(/<xf numFmtId="9"/);
+    expect(strFromU8(files['xl/worksheets/sheet1.xml']!)).toMatch(/<c r="A1" s="\d+"><v>0.45<\/v><\/c>/);
+  });
+});
+
+describe('意見調查 Word／PDF 報告有評分題分布（#308）與自訂量表標籤（#239）', () => {
+  const tableAfter = (doc: ReturnType<typeof opinionReport>, heading: string) => {
+    const i = doc.blocks.findIndex((b) => b.type === 'heading' && b.text === heading);
+    return doc.blocks.slice(i + 1).find((b) => b.type === 'table' || b.type === 'heading');
+  };
+  it('評分題後面有分數分布表，列數等於量表點數', () => {
+    const s = session(OPINION, OPINION_ROLES, 'opinion');
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const t = tableAfter(opinionReport(s, qs, emptyReview('s1')), '滿意度');
+    expect(t?.type).toBe('table');
+    if (t?.type !== 'table') return;
+    expect(t.header).toEqual(['分數', '人數', '比例']);
+    expect(t.rows).toHaveLength(s.scale.max - s.scale.min + 1);
+    expect(t.rows.at(-1)).toEqual([String(s.scale.max), '2', '40%']);
+  });
+  it('有自訂量表標籤時，報告與 Excel 都帶標籤；沒自訂時維持只有分數', () => {
+    const base = session(OPINION, OPINION_ROLES, 'opinion');
+    const labels = Array.from({ length: base.scale.max - base.scale.min + 1 }, (_, i) => ({ value: base.scale.min + i, label: `第${i + 1}級` }));
+    const s = { ...base, scaleLabels: labels };
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const t = tableAfter(opinionReport(s, qs, emptyReview('s1')), '滿意度');
+    if (t?.type !== 'table') throw new Error('應有分布表');
+    expect(t.rows.at(-1)![0]).toBe(`${s.scale.max} 第${labels.length}級`);
+    const detail = opinionSheets(qs, emptyReview('s1'), s.scale.min, labels).find((x) => x.name === '選項與分布')!;
+    expect(detail.rows[0]!.map((c) => (typeof c === 'object' && c ? c.v : c))).toEqual(['題目', '選項或分數', '人數', '比例', '量表標籤']);
+    const row = detail.rows.find((r) => r[0] === '滿意度' && r[1] === s.scale.max)!;
+    expect(row[4]).toBe(`第${labels.length}級`);
+    // 沒自訂：不加欄、報告第一欄只有分數
+    const plain = opinionSheets(opinionQuestions(base, defaultStatsOpts()), emptyReview('s1'), base.scale.min, null).find((x) => x.name === '選項與分布')!;
+    expect(plain.rows[0]).toHaveLength(4);
+  });
+});
+
+describe('標題與檔名不帶「(回覆)」（#298）', () => {
+  it('displayTopic 去掉表單檔名的「(回覆)」；班級總表 Excel、意見調查與票選報告標題都用它', async () => {
+    const s = session(OPINION, OPINION_ROLES, 'opinion', { name: '分組專題報告 (回覆)' });
+    expect(displayTopic(s)).toBe('分組專題報告');
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const rep = opinionReport(s, qs, emptyReview('s1'));
+    expect(rep.title).toBe('分組專題報告 統計報告');
+    expect(JSON.stringify(rep)).not.toContain('(回覆)');
+    const vs = session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote', { name: '班級幹部選舉 (回覆)' });
+    expect(JSON.stringify(voteReport(vs, runVote(vs, defaultStatsOpts())))).not.toContain('(回覆)');
+    const fs = session(FB, FB_ROLES, 'feedback', { name: '分組專題報告 (回覆)' });
+    const c = classSummaryInput(fs, runFeedback(fs, defaultStatsOpts()));
+    expect(c.topic).toBe('分組專題報告');
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    const { strFromU8, unzipSync } = await import('fflate');
+    expect(strFromU8(unzipSync(classSummaryXlsx(c))['xl/worksheets/sheet1.xml']!)).not.toContain('(回覆)');
+  });
+});
+
+describe('班級總表：評分人數欄、混班（#294）與表格只有一份實作（#309）', () => {
+  const MIX = ['填寫者,被評者班級,被評者座號,被評者,內容,台風', 'A,102,1,李二,8,9', 'B,101,2,王一,7,8', 'C,101,1,陳三,6,7', 'D,102,2,林四,5,6', 'E,101,1,陳三,9,9'].join('\n');
+  const MIX_ROLES = { 填寫者: 'respondentName', 被評者班級: 'targetClass', 被評者座號: 'targetSeat', 被評者: 'targetName', 內容: 'score', 台風: 'score' };
+  it('兩班：標題含兩班、依班級再依座號排序，表格多一欄「班級」', async () => {
+    const s = session(MIX, MIX_ROLES, 'feedback');
+    const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
+    expect(c.className).toBe('101、102');
+    expect(c.students.map((x) => `${x.class}-${x.seat}`)).toEqual(['101-1', '101-2', '102-1', '102-2']);
+    const d = classDocFromTemplate(builtinTemplates()[1]!, c, { version: 'teacher' });
+    const t = d.blocks.find((b) => b.type === 'table');
+    if (t?.type !== 'table') throw new Error('應有表格');
+    expect(t.header.slice(0, 3)).toEqual(['班級', '座號', '姓名']);
+    expect(t.rows[0]!.slice(0, 3)).toEqual(['101', '1', '陳三']);
+    const { xlsxSource } = await import('../core/xlsx');
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    const rows = (await xlsxSource(classSummaryXlsx(c)).sheets())[0]!.rows;
+    expect(rows[0]![0]).toContain('101、102');
+    expect(rows[2]).toEqual(t.header);
+  });
+  it('單一班級不加班級欄；Word／PDF 與 Excel 表頭相同，都有「評分人數」與註記', async () => {
+    const s = session(FB, FB_ROLES, 'feedback');
+    const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
+    const d = classDocFromTemplate(builtinTemplates()[1]!, c, { version: 'teacher' });
+    const t = d.blocks.find((b) => b.type === 'table');
+    if (t?.type !== 'table') throw new Error('應有表格');
+    expect(t.header).not.toContain('班級');
+    expect(t.header.at(-1)).toBe('評分人數');
+    expect(JSON.stringify(d.blocks)).toContain('評分人數很少');
+    expect(t.widths.reduce((a, x) => a + x, 0)).toBeCloseTo(d.page!.w - d.page!.mx * 2, 3);
+    const { xlsxSource } = await import('../core/xlsx');
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    expect((await xlsxSource(classSummaryXlsx(c)).sheets())[0]!.rows[2]).toEqual(t.header);
+  });
+  it('座號不是數字時排序仍穩定（數字在前、文字依字典序）', () => {
+    const s = session(['填寫者,被評者座號,被評者,內容', 'A,B2,甲,5', 'B,10,乙,6', 'C,2,丙,7', 'D,A1,丁,8'].join('\n'), { 填寫者: 'respondentName', 被評者座號: 'targetSeat', 被評者: 'targetName', 內容: 'score' }, 'feedback');
+    const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
+    expect(c.students.map((x) => x.seat)).toEqual(['2', '10', 'A1', 'B2']);
+  });
+
+  it('混班時個人回饋單依班級排序，檔名帶班級，兩班同座號同名不需要「(2)」（#305）', () => {
+    const csv = ['填寫者,被評者班級,被評者座號,被評者,內容', 'A,乙班,5,王小明,8', 'B,甲班,5,王小明,7', 'C,甲班,6,陳大同,6'].join('\n');
+    const s = session(csv, { 填寫者: 'respondentName', 被評者班級: 'targetClass', 被評者座號: 'targetSeat', 被評者: 'targetName', 內容: 'score' }, 'feedback');
+    const sum = runFeedback(s, defaultStatsOpts());
+    const list = personalInputs(s, sum, emptyReview('s1'), 'teacher', []);
+    expect(list.map((p) => p.fileName)).toEqual(['甲班-05 王小明', '甲班-06 陳大同', '乙班-05 王小明']);
+    const one = session(FB, FB_ROLES, 'feedback');
+    expect(personalInputs(one, runFeedback(one, defaultStatsOpts()), emptyReview('s1'), 'teacher', []).every((p) => !p.fileName.includes('-'))).toBe(true);
+  });
+});
+
+describe('家長版回饋單不含各題（#293）', () => {
+  it('家長版不帶自評對照；內建範本與進階版都沒有「各向度評分」標題、評分表與「各向度」字樣', () => {
+    const s = session(FB, FB_ROLES, 'feedback');
+    const sum = runFeedback(s, defaultStatsOpts());
+    const raters = sum.targets.map((t) => t.person);
+    const parent = personalInputs(s, sum, emptyReview('s1'), 'parent', raters).find((p) => p.input.student.name === '林雅婷')!;
+    expect(parent.input.items).toEqual([]);
+    expect(parent.input.selfCompare).toEqual([]);
+    const [personal, , adv] = builtinTemplates();
+    for (const t of [personal!, adv!]) {
+      // 模擬舊行為：就算有自評對照資料，家長版的評分表也只剩空殼時不輸出
+      const d = personalDocFromTemplate(t, { ...parent.input, selfCompare: [{ item: '內容', others: 6, self: 9 }] }, { version: 'parent' });
+      const all = JSON.stringify(d.blocks);
+      expect(all).not.toContain('各向度');
+      expect(d.blocks.some((b) => b.type === 'table' && (b.header[0] === '向度' || b.header[0] === '項目'))).toBe(false);
+      expect(all).toContain('平均');
+    }
+    // 學生版維持原樣
+    const student = personalInputs(s, sum, emptyReview('s1'), 'student', raters).find((p) => p.input.student.name === '林雅婷')!;
+    const d = personalDocFromTemplate(personal!, student.input, { version: 'student' });
+    expect(JSON.stringify(d.blocks)).toContain('各向度評分');
+  });
+});

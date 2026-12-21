@@ -39,16 +39,47 @@ export const NOT_A_NAME_PREFIXES: readonly string[] = [
   '嚴重', '嚴肅', '韓文', '韓國', '金融', '金牌', '金屬', '童年', '童話', '陸續', '陸地', '蔣介', '汪洋', '柳樹', '柳丁', '尤其', '尤其是', '任何人', '彭湖',
 ];
 
-export type PossibleNameKind = 'titled' | 'nickname' | 'bare';
+/**
+ * 名單姓名去掉姓氏後的「名」（複姓去兩字、單姓去一字）；三字以上的姓名才取，名不到 2 字回 null。
+ * 用於遮蔽與偵測只寫名字的稱呼（「小明上台很穩」，Issue #256）。
+ */
+export function givenNameOf(fullName: string): string | null {
+  const name = normalizeName(fullName);
+  if ([...name].length < 3) return null;
+  const compound = COMPOUND_SURNAMES.find((s) => name.startsWith(s));
+  const given = name.slice(compound !== undefined ? compound.length : 1);
+  return [...given].length >= 2 && [...given].every(isHan) ? given : null;
+}
+
+/**
+ * 名單裡「名」唯一的對照：名 → 全名。兩人同名（王小明、李小明）的名不收，避免遮錯人。
+ * 名剛好也是另一人的全名時不收（全名已會被處理）。
+ */
+export function uniqueGivenNames(fullNames: readonly string[]): Map<string, string> {
+  const fulls = new Set(fullNames.map((n) => normalizeName(n)));
+  const count = new Map<string, number>();
+  const owner = new Map<string, string>();
+  for (const full of fulls) {
+    const g = givenNameOf(full);
+    if (g === null) continue;
+    count.set(g, (count.get(g) ?? 0) + 1);
+    owner.set(g, full);
+  }
+  const out = new Map<string, string>();
+  for (const [g, n] of count) if (n === 1 && !fulls.has(g)) out.set(g, owner.get(g) as string);
+  return out;
+}
+
+export type PossibleNameKind = 'titled' | 'nickname' | 'bare' | 'given';
 
 export interface PossibleName {
   /** 在原文中的區間 [start, end)。 */
   start: number;
   end: number;
   text: string;
-  /** titled：姓氏（＋名）接稱謂或前有稱謂；nickname：小王、老李；bare：只有「姓氏＋兩字」，較易誤判。 */
+  /** titled：姓氏（＋名）接稱謂或前有稱謂；nickname：小王、老李；bare：只有「姓氏＋兩字」，較易誤判；given：名單姓名的「名」（只寫名字）。 */
   kind: PossibleNameKind;
-  /** high＝titled、nickname；low＝bare。 */
+  /** high＝titled、nickname、given；low＝bare。 */
   level: 'high' | 'low';
 }
 
@@ -75,9 +106,10 @@ function prefixTitleEndingAt(text: string, i: number): boolean {
  * 找出文字中可能是人名的片段。
  * - knownNames：名單內的姓名（含已被換成代號前的原名）；與之重疊的片段不回報。
  * - includeLow：是否連「只有姓氏＋兩字」的低信心片段一起回報（預設要；UI 可只標 high）。
+ * - givenNames：名單姓名；其「名」（去姓、至少 2 字、在名單中唯一）出現在文字中時標 given（Issue #256）。
  * 結果依出現位置排序、彼此不重疊。
  */
-export function findPossibleNames(text: string, opts: { knownNames?: readonly string[]; includeLow?: boolean } = {}): PossibleName[] {
+export function findPossibleNames(text: string, opts: PossibleNameOptions = {}): PossibleName[] {
   const known = (opts.knownNames ?? []).map((n) => normalizeName(n)).filter((n) => n.length >= 2);
   const knownSpans: [number, number][] = [];
   for (const k of known) {
@@ -90,6 +122,18 @@ export function findPossibleNames(text: string, opts: { knownNames?: readonly st
   const overlapsKnown = (s: number, e: number) => knownSpans.some(([a, b]) => s < b && a < e);
 
   const out: PossibleName[] = [];
+  // 名單姓名只寫名字：完全相符才算（「小明」；「明天」「美麗」不會中）
+  const givens = [...uniqueGivenNames(opts.givenNames ?? []).keys()].sort((a, b) => b.length - a.length);
+  const givenSpans: [number, number][] = [];
+  if (givens.length > 0) {
+    for (let at = 0; at < text.length; at++) {
+      const g = givens.find((x) => text.startsWith(x, at));
+      if (g === undefined || overlapsKnown(at, at + g.length)) continue;
+      givenSpans.push([at, at + g.length]);
+      at += g.length - 1;
+    }
+  }
+  const inGiven = (s: number, e: number) => givenSpans.some(([a, b]) => s < b && a < e);
   let i = 0;
   while (i < text.length) {
     // 暱稱：小王、老李（後面不再接漢字，或直接接稱謂，避免「小王子」「老李白」類誤判）
@@ -99,7 +143,7 @@ export function findPossibleNames(text: string, opts: { knownNames?: readonly st
       if (s !== null) {
         const end = i + nick.length + s.length;
         const next = text[end];
-        if ((!isHan(next) || NICK_FOLLOWERS.includes(next as string) || titleAt(text, end) !== null) && !overlapsKnown(i, end)) {
+        if ((!isHan(next) || NICK_FOLLOWERS.includes(next as string) || titleAt(text, end) !== null) && !overlapsKnown(i, end) && !inGiven(i, end)) {
           out.push({ start: i, end, text: text.slice(i, end), kind: 'nickname', level: 'high' });
           i = end;
           continue;
@@ -142,14 +186,22 @@ export function findPossibleNames(text: string, opts: { knownNames?: readonly st
         hit = { start: i, end: nameEnd, text: word, kind: 'bare', level: 'low' };
       }
     }
-    if (hit !== null && !overlapsKnown(hit.start, hit.end)) {
+    if (hit !== null && !overlapsKnown(hit.start, hit.end) && !inGiven(hit.start, hit.end)) {
       out.push(hit);
       i = hit.end;
     } else {
       i++;
     }
   }
-  return out;
+  for (const [start, end] of givenSpans) out.push({ start, end, text: text.slice(start, end), kind: 'given', level: 'high' });
+  return out.sort((a, b) => a.start - b.start);
+}
+
+export interface PossibleNameOptions {
+  knownNames?: readonly string[];
+  includeLow?: boolean;
+  /** 名單姓名（全名）；用來辨識只寫名字的稱呼。 */
+  givenNames?: readonly string[];
 }
 
 export interface FlaggedText {
@@ -159,7 +211,7 @@ export interface FlaggedText {
 }
 
 /** 對多則留言逐則偵測，只回傳有命中的（供「逐則預覽」把可疑留言排前面或標記）。 */
-export function flagPossibleNames(texts: readonly string[], opts: { knownNames?: readonly string[]; includeLow?: boolean } = {}): FlaggedText[] {
+export function flagPossibleNames(texts: readonly string[], opts: PossibleNameOptions = {}): FlaggedText[] {
   const flagged: FlaggedText[] = [];
   texts.forEach((t, index) => {
     const hits = findPossibleNames(t, opts);

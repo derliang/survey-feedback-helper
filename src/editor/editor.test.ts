@@ -18,7 +18,7 @@ const ids = (t: EditorTemplate) => t.blocks.map((b) => b.id);
 
 const ctx = (extra: Partial<CompileContext> = {}): CompileContext => ({
   version: 'teacher',
-  vars: { 姓名: '王小明', 事項: '分組報告', 班級: '301', 座號: 5, 平均分: '4.2', 班級平均: '3.9', 滿分: 5, 學校: '', },
+  vars: { 姓名: '王小明', 事項: '分組報告', 班級: '301', 座號: 5, 平均分: '4.2', 班級平均: '3.9', 滿分: 5, 學校: '', 有各題: '1' },
   slot: () => [],
   ...extra,
 });
@@ -212,7 +212,8 @@ describe('編譯成輸出文件', () => {
       ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'praise' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),
     );
     expect(heads(withAll)).toContain('老師的話');
-    expect(withAll.blocks.find((b) => b.type === 'bullets')).toMatchObject({ items: ['很棒 王小明'] });
+    // 槽帶入的是學生留言：原樣輸出，不當成範本變數（#283）
+    expect(withAll.blocks.find((b) => b.type === 'bullets')).toMatchObject({ items: ['很棒 {姓名}'] });
     expect(withAll.footerText).toBe('301 王小明');
   });
   it('版本條件、覆寫、分頁與分隔線、多欄並排', () => {
@@ -400,7 +401,7 @@ describe('compile 進階區塊與版面', () => {
     ];
     const d = compile(t, ctx('student')).blocks;
     expect(d.map((b) => b.type)).toEqual(['hero', 'callout']);
-    expect(d[1]).toMatchObject({ tone: 'praise', text: '很用心；表達清楚' });
+    expect(d[1]).toMatchObject({ tone: 'praise', text: '很用心\n表達清楚' });
   });
 });
 

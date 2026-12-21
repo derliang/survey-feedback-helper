@@ -1,4 +1,5 @@
 import { type Cell, cellText, isBlankCell, normalizeTitle, parseNumber } from './text';
+import { type ScaleLabel, SCALE_PRESETS, defaultLabelsFor, labelValue } from './scale';
 
 /**
  * 複選題拆分：Google 表單把多選合併成「選項A, 選項B」。
@@ -37,6 +38,11 @@ export interface ChoiceSummary {
   others: { text: string; count: number }[];
 }
 
+/** 單選答案的比對鍵：全半形統一、大小寫不分、去空白（Issue #260）。不去標點，「A-」與「A」仍是不同選項。 */
+function choiceKey(t: string): string {
+  return t.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
+
 /**
  * 單選或複選題統計。share = 該選項人數 ÷ 有作答人數（複選時總和可超過 1）。
  * options 給定時 0 人的選項也列出，順序依清單；否則依出現次數排序。
@@ -45,6 +51,8 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
   const counts = new Map<string, number>();
   const others = new Map<string, number>();
   const optionKeys = new Map((opts.options ?? []).map((o) => [normalizeTitle(o), o] as const));
+  /** 沒給選項清單時：比對鍵 → 第一次出現的原文（只差全半形、大小寫、空白的答案併成一項）。 */
+  const firstSeen = new Map<string, string>();
   for (const o of opts.options ?? []) counts.set(o, 0);
   let answered = 0;
   let blank = 0;
@@ -57,7 +65,13 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
     const { selected, others: extra } = opts.multi
       ? splitMulti(cell, opts.options)
       : { selected: [cellText(cell)], others: [] as string[] };
-    for (const s of selected) {
+    for (const raw of selected) {
+      let s = raw;
+      if (!opts.options) {
+        const k = choiceKey(raw);
+        s = firstSeen.get(k) ?? raw;
+        firstSeen.set(k, s);
+      }
       const canon = optionKeys.get(normalizeTitle(s));
       if (opts.options && canon === undefined) others.set(s, (others.get(s) ?? 0) + 1);
       else counts.set(canon ?? s, (counts.get(canon ?? s) ?? 0) + 1);
@@ -65,7 +79,13 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
     for (const s of extra) others.set(s, (others.get(s) ?? 0) + 1);
   }
   let list = [...counts].map(([option, count]) => ({ option, count, share: answered === 0 ? 0 : count / answered }));
-  if (!opts.options) list = list.sort((a, b) => b.count - a.count);
+  if (!opts.options) {
+    // 選項全是同一組量表標籤（非常同意～非常不同意）時，依標籤順序（高分在前），不依次數打亂（Issue #258）
+    const preset = Object.values(SCALE_PRESETS).find((p) => list.length > 0 && list.every((o) => labelValue(o.option, p) !== null));
+    list = preset
+      ? list.sort((a, b) => (labelValue(b.option, preset) as number) - (labelValue(a.option, preset) as number))
+      : list.sort((a, b) => b.count - a.count);
+  }
   return {
     answered,
     blank,
@@ -89,8 +109,16 @@ export interface LikertSummary {
   distribution: number[];
 }
 
-/** 量表題統計（預設 0～10）。小數分數計入平均，但不進整數分布。 */
-export function summarizeLikert(cells: readonly Cell[], scale: { min: number; max: number } = { min: 0, max: 10 }): LikertSummary {
+/**
+ * 量表題統計（預設 0～10）。小數分數計入平均，但不進整數分布。
+ * 作答是標籤文字（「非常同意」）時依 labels 換成分數；沒給 labels 時 1～5 分認得常用標籤組（Issue #258）。
+ */
+export function summarizeLikert(
+  cells: readonly Cell[],
+  scale: { min: number; max: number } = { min: 0, max: 10 },
+  labels?: readonly ScaleLabel[] | null,
+): LikertSummary {
+  const lab = labels ?? defaultLabelsFor(scale);
   const values: number[] = [];
   let blank = 0;
   let invalid = 0;
@@ -99,7 +127,7 @@ export function summarizeLikert(cells: readonly Cell[], scale: { min: number; ma
       blank++;
       continue;
     }
-    const n = parseNumber(c);
+    const n = parseNumber(c) ?? labelValue(c, lab);
     if (n === null || n < scale.min || n > scale.max) invalid++;
     else values.push(n);
   }
@@ -115,6 +143,21 @@ export function summarizeLikert(cells: readonly Cell[], scale: { min: number; ma
   const median = sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
   const sd = Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length);
   return { n: values.length, blank, invalid, mean, median, sd, min: sorted[0] as number, max: sorted[sorted.length - 1] as number, distribution };
+}
+
+/**
+ * 寬量表（如 0～100）的分布改成每 size 分一級距，圖表才畫得下（Issue #246）。
+ * 最後一級含最高分（0～100 → 0–9、10–19…90–100）。dist 的索引 0 是 min 分。
+ */
+export function binDistribution(dist: readonly number[], min: number, size = 10): { from: number; to: number; count: number }[] {
+  if (dist.length === 0) return [];
+  const bins = Math.max(1, Math.ceil((dist.length - 1) / size));
+  const out = Array.from({ length: bins }, (_, b) => ({ from: min + b * size, to: b === bins - 1 ? min + dist.length - 1 : min + b * size + size - 1, count: 0 }));
+  dist.forEach((n, i) => {
+    const b = out[Math.min(bins - 1, Math.floor(i / size))] as { count: number };
+    b.count += n;
+  });
+  return out;
 }
 
 /** 開放題：回傳非空白的答案（保留原順序與列索引），並統計空白數。 */
@@ -178,7 +221,12 @@ export interface GroupMeans {
 }
 
 /** 交叉分析（稿 5g）：依一題單選分組，各組在每題量表的平均；平均沿用 summarizeLikert。 */
-export function groupMeans(groupCells: readonly Cell[], scoreCols: readonly (readonly Cell[])[], scale: { min: number; max: number }): GroupMeans {
+export function groupMeans(
+  groupCells: readonly Cell[],
+  scoreCols: readonly (readonly Cell[])[],
+  scale: { min: number; max: number },
+  labels?: readonly ScaleLabel[] | null,
+): GroupMeans {
   const groupLabels: string[] = [];
   const members: number[][] = [];
   let skipped = 0;
@@ -196,7 +244,7 @@ export function groupMeans(groupCells: readonly Cell[], scoreCols: readonly (rea
     }
     (members[g] as number[]).push(i);
   });
-  const sums = members.map((rows) => scoreCols.map((col) => summarizeLikert(rows.map((r) => col[r] ?? null), scale)));
+  const sums = members.map((rows) => scoreCols.map((col) => summarizeLikert(rows.map((r) => col[r] ?? null), scale, labels)));
   return {
     groupLabels,
     sizes: members.map((m) => m.length),

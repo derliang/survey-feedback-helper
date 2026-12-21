@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { type FeedbackSummary, type TargetResult, cellText, isLowSample, selfVsOthers } from '../../core';
+import { type FeedbackSummary, type TargetResult, binDistribution, cellText, isLowSample, selfVsOthers } from '../../core';
 import {
   type Question,
   type PositionResult,
@@ -15,17 +15,17 @@ import {
 import { canGoStats } from '../../app/progress';
 import { detectScale, scaleSuspect, scoreSignature, suspectScoreColumns, withRole } from '../../app/columns';
 import { feedbackKey, openKey } from '../../app/output';
-import { reviewCounts, setTeacher } from '../../app/review';
+import { reviewCounts, setTeacher, staleReviews } from '../../app/review';
 import { blankColumns } from '../../app/analysis';
-import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useApp } from '../../app/store';
+import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useApp, useAppSelector } from '../../app/store';
 import { isTouchDevice } from '../../storage';
 import { barsSvg, pairedBarsSvg, svgSize, svgTitle, toPrintSvg } from '../chart-svg';
 import { svgToJpg } from '../chart-png';
 import { downloadBytes } from '../../storage';
 import { TrendCard } from './TrendCard';
 import { strings as S } from '../strings';
-import { ActBar, Icon, Notice, OptionGroup, useWide } from '../parts/parts';
-import { CommentList, Keywords } from './ReviewParts';
+import { ActBar, Icon, LiveStatus, Notice, OptionGroup, onChartKeys, useWide } from '../parts/parts';
+import { BulkAdopt, CommentList, Keywords } from './ReviewParts';
 import { TeacherComment } from './Phrases';
 import { extra } from '../strings-extra';
 import { vt } from '../strings-vote';
@@ -33,6 +33,10 @@ import { VoteGuard } from './VoteGuard';
 import { TallyProjector } from './TallyProjector';
 import { CommentsView, CrossView, type OpinionView, ViewTabs } from './OpinionTabs';
 import { SCALE_PRESETS, type ScaleLabel, scoreText, validateLabels } from '../../core';
+import { diffText } from '../../export/model';
+import { SafeSvg } from '../parts/SafeSvg';
+import { memoLast } from '../memo';
+import type { Session } from '../../app/store';
 
 const ui = () => extra().statsUi;
 
@@ -54,7 +58,7 @@ function Chart({ svg }: { svg: string }) {
   };
   return (
     <figure class="chart-fig">
-      <div class="chart" dangerouslySetInnerHTML={{ __html: svg }} />
+      <SafeSvg class="chart" onKeyDown={onChartKeys} svg={svg} />
       <figcaption class="chart-tools">
         <button class="btn ghost small" type="button" onClick={() => void save()}>
           {S.stats.saveImage}
@@ -75,7 +79,7 @@ function ScaleLabelsEditor() {
   const same = (a: readonly ScaleLabel[]) => a.length === cur.length && a.every((x) => cur.find((c) => c.value === x.value)?.label === x.label);
   const presetKey = five ? (['agree', 'satisfy', 'freq'] as const).find((k) => same(SCALE_PRESETS[k])) ?? 'custom' : 'custom';
   const values = Array.from({ length: s.scale.max - s.scale.min + 1 }, (_, i) => s.scale.min + i);
-  const dup = validateLabels(cur.filter((l) => l.label.trim() !== '')).some((m) => m.includes('重複') && !m.includes('分數'));
+  const dup = validateLabels(cur.filter((l) => l.label.trim() !== '')).some((m) => m.code === 'dupLabel');
   const setLabel = (v: number, text: string) => {
     const next = values.map((x) => ({ value: x, label: x === v ? text : cur.find((c) => c.value === x)?.label ?? '' }));
     setSession({ scaleLabels: next });
@@ -235,7 +239,7 @@ function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: s
       </>
     );
   }
-  const gap = selfVsOthers(summary).find((g) => g.key === t.key);
+  const gap = selfVsOthersMemo(summary).find((g) => g.key === t.key);
   return (
     <>
       <div class="tiles">
@@ -275,13 +279,19 @@ function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: s
                     <td>{summary.items[i]?.label}</td>
                     <td>{f1(g.self)}</td>
                     <td>{f1(g.others)}</td>
-                    <td>{g.gap === null ? '—' : (g.gap > 0 ? '+' : '') + g.gap.toFixed(1)}</td>
+                    <td>{g.gap === null || g.self === null || g.others === null ? '—' : diffText(g.self, g.others)}</td>
                     <td>{g.kind === 'over' ? S.stats.selfOver : g.kind === 'under' ? S.stats.selfUnder : g.kind === 'aligned' ? S.stats.selfAligned : S.stats.selfUnknown}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {t.selfComment && (
+          <p data-testid="self-comment">
+            <strong>{S.stats.selfComment}</strong>
+            {t.selfComment}
+          </p>
         )}
         <p class="hint">{S.stats.gapNote}</p>
       </section>
@@ -298,7 +308,12 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
   if (q.kind === 'score') {
     const x = q.stat;
     // 「最高兩級」比例（稿件與 DESIGN「統計誠實」：量表題同時給 4–5 分比例，#217）
-    const top2 = scale.max - scale.min >= 2 && x.n > 0 ? (x.distribution.at(-1) ?? 0) + (x.distribution.at(-2) ?? 0) : null;
+    // 寬量表（0～100）的「最高兩級」沒有意義，不顯示；分布改成每 10 分一級距（Issue #246）
+    const wideScale = scale.max - scale.min > 10;
+    const top2 = !wideScale && scale.max - scale.min >= 2 && x.n > 0 ? (x.distribution.at(-1) ?? 0) + (x.distribution.at(-2) ?? 0) : null;
+    const bars = wideScale
+      ? binDistribution(x.distribution, scale.min).map((b) => ({ label: `${b.from}–${b.to}`, value: b.count, note: `${S.stats.people(b.count)}・${x.n > 0 ? pct(b.count / x.n) : '0%'}` }))
+      : x.distribution.map((c, i) => ({ label: scoreText(scale, scale.min + i, st.session!.scaleLabels ?? null), value: c, note: `${S.stats.people(c)}・${x.n > 0 ? pct(c / x.n) : '0%'}` }));
     return (
       <>
         <div class="tiles">
@@ -313,9 +328,7 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
         <Chart
           svg={barsSvg(
             // 橫條：高分在上，帶量表文字（如「5 非常同意」）、人數與百分比（稿 12a／12c）
-            x.distribution
-              .map((c, i) => ({ label: scoreText(scale, scale.min + i, st.session!.scaleLabels ?? null), value: c, note: `${S.stats.people(c)}・${x.n > 0 ? pct(c / x.n) : '0%'}` }))
-              .reverse(),
+            [...bars].reverse(),
             { title: q.col.label, max: Math.max(1, x.n), w },
           )}
         />
@@ -335,14 +348,14 @@ function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; re
           {S.stats.multi}
           <span class="hint">{S.stats.multiHelp}</span>
         </label>
-        <Chart svg={barsSvg(x.counts.map((c) => ({ label: c.option, value: c.count, note: `${c.count}（${pct(c.share)}）` })), { title: q.col.label, max: Math.max(1, x.answered), w })} />
+        <Chart svg={barsSvg(x.counts.map((c) => ({ label: c.option, value: c.count, note: `${c.count}${S.paren(pct(c.share))}` })), { title: q.col.label, max: Math.max(1, x.answered), w })} />
         {x.others.length > 0 && (
           <section class="card">
             <h3>{S.stats.others}</h3>
             <ul class="plain-list">
               {x.others.map((o) => (
                 <li key={o.text}>
-                  {o.text}（{o.count}）
+                  {o.text}{S.paren(o.count)}
                 </li>
               ))}
             </ul>
@@ -420,7 +433,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
   const pct = (n: number) => (total === 0 ? 0 : Math.round((n / total) * 100));
   // 唱票的候選人用姓名順序排，不用票數排，避免一開場就洩漏名次
   const tallyNames = p.tally.rows.filter((r) => r.votes > 0).map((r) => r.name).sort((a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true }));
-  const electedText = p.election.elected.join('、') || '—';
+  const electedText = p.election.elected.join(S.listSep) || '—';
   const imgSvg = barsSvg(
     rows.map((r) => ({ label: r.name, value: r.votes, note: S.stats.votes(r.votes), strong: elected.has(r.name) })),
     { title: p.col.label, w: 560, emphasis: true },
@@ -428,7 +441,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
   return (
     <>
       {any && <VoteGuard v={v} />}
-      {!gated && multi.length > 0 && <Notice kind="warn">{vt().multiElected(multi.map((m) => `${m.name}（${m.positions.join('、')}）`).join('；'))}</Notice>}
+      {!gated && multi.length > 0 && <Notice kind="warn">{vt().multiElected(multi.map((m) => `${m.name}${S.paren(m.positions.join(S.listSep))}`).join(S.clauseSep))}</Notice>}
       {gated ? (
         <section class="card guard-gate" data-testid="vote-gate">
           <Notice kind="warn" title={vt().guard.gateTitle(pendingGuard.length)}>
@@ -470,7 +483,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
             );
           })}
         </div>
-        {p.election.alternates.length > 0 && <p class="hint">{vt().rules.alternatesLine(p.election.alternates.join('、'))}</p>}
+        {p.election.alternates.length > 0 && <p class="hint">{vt().rules.alternatesLine(p.election.alternates.join(S.listSep))}</p>}
         {p.election.tied.length > 0 && st.stats.voteRules.tie === 'manual' && <ManualTie p={p} />}
         {p.election.tied.length > 0 && p.election.draw && (
           <Notice
@@ -482,7 +495,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
               </button>
             }
           >
-            {S.stats.drawn(p.election.tied.join('、'), tiedVotes, p.election.tied.filter((n) => elected.has(n)).join('、'))}
+            {S.stats.drawn(p.election.tied.join(S.listSep), tiedVotes, p.election.tied.filter((n) => elected.has(n)).join(S.listSep))}
             <br />
             {S.stats.drawnNote}
           </Notice>
@@ -592,7 +605,7 @@ function VoteRulesCard({ v }: { v: VoteResult }) {
         <select class="input" value={r.tie} onChange={(e) => set1('tie', (e.target as HTMLSelectElement).value as 'draw' | 'manual')}>
           {(['draw', 'manual'] as const).map((k) => (
             <option key={k} value={k}>
-              {`${R.tieOpts[k]}（${R.tieHelp[k]}）`}
+              {`${R.tieOpts[k]}${S.paren(R.tieHelp[k])}`}
             </option>
           ))}
         </select>
@@ -604,8 +617,8 @@ function VoteRulesCard({ v }: { v: VoteResult }) {
           <ul class="plain-list">
             {v.positions.map((p) => (
               <li key={p.col.index}>
-                {p.col.label}：{R.previewElected} {p.election.elected.join('、') || R.none}
-                {p.election.alternates.length > 0 && `；${R.previewAlt} ${p.election.alternates.join('、')}`}
+                {p.col.label}：{R.previewElected} {p.election.elected.join(S.listSep) || R.none}
+                {p.election.alternates.length > 0 && `${S.clauseSep}${R.previewAlt} ${p.election.alternates.join(S.listSep)}`}
               </li>
             ))}
           </ul>
@@ -654,6 +667,8 @@ function FeedbackSettings({ summary }: { summary: FeedbackSummary }) {
 /* ───────── 審稿卡、頁頂提醒、進階設定 ───────── */
 
 interface TeacherProps {
+  /** 被評學生的鍵：換學生時重設評語區的內部狀態（待確認區、搜尋字、已存提示，#330）。 */
+  key: string;
   value: string;
   onChange: (v: string) => void;
   name: string;
@@ -683,6 +698,7 @@ function ReviewCard(props: { items: { key: string; text: string }[]; total: numb
         <>
           <p class="hint">{R.lead}</p>
           <p class="hint">{R.count(props.items.length)}</p>
+          <BulkAdopt items={props.items} />
           <CommentList items={props.items} />
         </>
       )}
@@ -690,7 +706,7 @@ function ReviewCard(props: { items: { key: string; text: string }[]; total: numb
         <div class="review-teacher">
           <h4>{R.teacherTitle}</h4>
           <p class="hint">{R.teacherHelp}</p>
-          <TeacherComment value={props.teacher.value} onChange={props.teacher.onChange} studentName={props.teacher.name} allNames={props.teacher.allNames} />
+          <TeacherComment key={props.teacher.key} value={props.teacher.value} onChange={props.teacher.onChange} studentName={props.teacher.name} allNames={props.teacher.allNames} />
         </div>
       )}
       {!st.reviewUnsaved && st.folder.state === 'ready' && <p class="hint">{R.savedFolder}</p>}
@@ -703,10 +719,10 @@ function TopBanner({ pending, flagged, onClose }: { pending: number; flagged: nu
   const st = useApp();
   const unsaved = st.reviewUnsaved;
   if (pending === 0 && !unsaved) return null;
-  const parts = [pending > 0 ? `${ui().bannerPending(pending)}${flagged > 0 ? `（${ui().bannerFlagged(flagged)}）` : ''}` : '', unsaved ? ui().bannerUnsaved : ''].filter(Boolean);
+  const parts = [pending > 0 ? `${ui().bannerPending(pending)}${flagged > 0 ? `${S.paren(ui().bannerFlagged(flagged))}` : ''}` : '', unsaved ? ui().bannerUnsaved : ''].filter(Boolean);
   return (
     <div class={`strip ${flagged > 0 || unsaved ? 'warn' : 'info'}`} role="status" data-testid="top-banner">
-      <span class="strip-text">{parts.join('；')}</span>
+      <span class="strip-text">{parts.join(S.clauseSep)}</span>
       {unsaved && (
         <button class="btn secondary small" type="button" onClick={() => void downloadReview()}>
           {isTouchDevice() ? S.folder.saveToFiles : S.review.downloadReview}
@@ -783,14 +799,16 @@ export function StatsView() {
     commentItems = qs.flatMap((q) => (q.kind === 'comment' ? q.stat.answers.map((a) => ({ key: openKey(q.col.index, a.row), text: a.text })) : []));
   } else if (vote) {
     listTitle = S.stats.listTitle.vote;
-    entries = vote.positions.map((p) => ({ key: String(p.col.index), name: p.col.label, note: voteGuardPending(vote, st.stats).length > 0 ? '' : p.election.elected.join('、') }));
+    const guardPending = voteGuardPending(vote, st.stats).length > 0;
+    entries = vote.positions.map((p) => ({ key: String(p.col.index), name: p.col.label, note: guardPending ? '' : p.election.elected.join(S.listSep) }));
     if (!entries.some((e) => e.key === sel)) sel = entries[0]?.key ?? '';
   }
   const counts = st.review ? reviewCounts(st.review, commentItems) : null;
+  const stale = st.review ? staleReviews(st.review, commentItems) : 0;
   const total = { total: counts?.total ?? 0, pending: counts?.pending ?? 0 };
   const selQ = qs?.find((q) => String(q.col.index) === sel);
   const selT = fb?.targets.find((t) => t.key === sel);
-  const blanks = qs ? blankColumns(s) : [];
+  const blanks = qs ? blankColumnsMemo(s) : [];
   const hasComments = commentItems.length > 0;
   const showBanner = !bannerOff && st.review !== null && hasComments;
 
@@ -823,13 +841,19 @@ export function StatsView() {
         </p>
       </header>
       {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} />}
+      {stale > 0 && (
+        <Notice kind="warn">
+          {extra().review.stale(stale)}
+        </Notice>
+      )}
       {qs && <ViewTabs value={view} onChange={setView} />}
       {qs && view === 'cross' && <CrossView s={s} />}
       {qs && view === 'comments' && <CommentsView qs={qs} items={commentItems} />}
       {(!qs || view === 'q') && (
       <div class={`wb${hasSide ? '' : ' wb-noside'}`}>
         <WorkList title={listTitle} entries={entries} sel={sel} />
-        <section class="wb-main" aria-live="polite">
+        <LiveStatus text={extra().nowShowing(entries.find((e) => e.key === sel)?.name ?? '')} />
+        <section class="wb-main">
           {blanks.length > 0 && <Notice kind="info">{ui().blankCols(blanks.map((c) => c.label))}</Notice>}
           {fb && <FeedbackMain summary={fb} sel={sel} wide={wide} />}
           {fb && sel === '' && <TrendCard current={fb} label={s.name} max={s.scale.max} wide={wide} />}
@@ -847,6 +871,7 @@ export function StatsView() {
               teacher={
                 selT
                   ? {
+                      key: selT.key,
                       value: st.review?.teacher[selT.key] ?? '',
                       onChange: (v) => updateReview((r) => setTeacher(r, selT.key, v)),
                       name: personName(selT),
@@ -878,13 +903,18 @@ export function StatsView() {
   );
 }
 
+/** 衍生資料的單格記憶（#322）：統計頁每次重繪（打評語、toast）都會跑到這裡，資料沒變就沿用上次結果。 */
+const selfVsOthersMemo = memoLast((summary: FeedbackSummary) => selfVsOthers(summary), (summary) => [summary]);
+const blankColumnsMemo = memoLast((s: Session) => blankColumns(s), (s) => [s.table, s.cols, s.excluded]);
+
 /** 報告回饋統計頁的資料提示：疑似評分欄被當成選擇題、量表疑似不符（Issue #145）。 */
 function ScoreHints() {
-  const s = useApp().session;
+  // 只訂閱 session：打老師評語、提示訊息出現消失都不重繪；兩個整表掃描只在表格、欄位或量表改變時重算（#322）
+  const s = useAppSelector((st) => st.session);
+  const suspects = useMemo(() => (s && s.kind === 'feedback' ? suspectScoreColumns(s.table, s.cols) : []), [s?.kind, s?.table, s?.cols]);
+  const sus = useMemo(() => (s && (s.kind === 'feedback' || s.kind === 'opinion') ? scaleSuspect(s.table, s.cols, s.scale, s.scaleConfirmed) : null), [s?.kind, s?.table, s?.cols, s?.scale, s?.scaleConfirmed]);
   if (!s || (s.kind !== 'feedback' && s.kind !== 'opinion')) return null;
   // 疑似評分欄的提示只在報告回饋；量表疑似不符兩種都提醒（Issue #210）
-  const suspects = s.kind === 'feedback' ? suspectScoreColumns(s.table, s.cols) : [];
-  const sus = scaleSuspect(s.table, s.cols, s.scale, s.scaleConfirmed);
   if (suspects.length === 0 && !sus) return null;
   const toScore = (index: number) =>
     setSession((cur) => {

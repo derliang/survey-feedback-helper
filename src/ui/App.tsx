@@ -5,21 +5,24 @@ import { boot, go, set, useApp } from '../app/store';
 import { strings as S } from './strings';
 import { Notice } from './parts/parts';
 import { TopBar } from './parts/Chrome';
-import { lazyView } from './lazy-view';
+import { lazyView, ScreenBoundary } from './lazy-view';
 import { UpdateDialog } from './views/UpdateDialog';
 import { Home } from './views/Home';
 import { SheetPick } from './views/SheetPick';
-import { FolderDialog, RestartDialog, Settings } from './views/Misc';
+import { FolderDialog, RestartDialog } from './views/Misc';
 import { EditorRoute } from './editor/Loader';
 import { GuideRoute } from './guide/Loader';
 import { CourseRoute } from './views/CourseLoader';
 import { extra } from './strings-extra';
 import { hasUnsavedWork } from '../app/update';
+import { getState, openSurveyFile } from '../app/store';
+import { dropAction } from './drop';
 
 const MethodView = lazyView(() => import('./views/MethodView').then((m) => m.MethodView));
 const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView));
 const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView));
 const Prepare = lazyView(() => import('./views/Prepare').then((m) => m.Prepare));
+const Settings = lazyView(() => import('./views/SettingsPage').then((m) => m.Settings));
 
 /** 第一次載入畫面（D55／12e）：品牌、進度、骨架與「不含學生資料」說明；index.html 內有同樣的靜態版，JS 還沒載入時就看得到。 */
 function Boot() {
@@ -41,6 +44,13 @@ function Boot() {
   );
 }
 
+/** 目前畫面是不是首頁（沒有載入問卷時「準備資料」也顯示首頁）。 */
+function getRoute(): string {
+  const st = getState();
+  if (st.sheetPick) return 'sheet-pick';
+  return st.route === 'home' || (st.route === 'prepare' && !st.session) ? 'home' : st.route;
+}
+
 export function App() {
   const st = useApp();
   useEffect(() => {
@@ -56,12 +66,34 @@ export function App() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
-  // 提示訊息 5 秒後自動收起
+  // 檔案拖到拖放框以外的地方：擋掉瀏覽器直接打開檔案；在首頁時整頁都能放（#316）
   useEffect(() => {
-    if (!st.toast) return;
+    const over = (e: DragEvent) => {
+      if (dropAction(e.dataTransfer?.types, 'home', e.defaultPrevented) === 'ignore') return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = getRoute() === 'home' ? 'copy' : 'none';
+    };
+    const drop = (e: DragEvent) => {
+      const act = dropAction(e.dataTransfer?.types, getRoute(), e.defaultPrevented);
+      if (act === 'ignore') return;
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (act === 'open' && file) void openSurveyFile(file);
+      else if (act === 'block') set({ toast: extra().dropHomeOnly });
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+  // 提示訊息 5 秒後自動收起（#334）：每出現一則都重新計時；雲端警示蓋住時先不計時，警示關掉後才開始算
+  useEffect(() => {
+    if (!st.toast || st.cloudAlert) return;
     const t = setTimeout(() => set({ toast: null }), 5000);
     return () => clearTimeout(t);
-  }, [st.toast]);
+  }, [st.toastSeq, st.cloudAlert]);
 
   /** 檔案讀不了時「重新選擇」：直接再開檔案挑選視窗（不在首頁就先回首頁）。 */
   const repick = () => {
@@ -121,15 +153,18 @@ export function App() {
           </Notice>
         </div>
       )}
-      {st.sheetPick && <SheetPick />}
-      {!st.sheetPick && st.route === 'home' && <Home />}
-      {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
-      {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
-      {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
-      {st.route === 'method' && <MethodView />}
-      {st.route === 'editor' && <EditorRoute />}
-      {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}
-      {st.route === 'settings' && <Settings />}
+      {/* 畫面錯誤邊界（#350）：某個畫面 render 出錯時只換掉這一塊，頁首與資料都還在 */}
+      <ScreenBoundary resetKey={`${st.route}|${st.sheetPick ? 1 : 0}`}>
+        {st.sheetPick && <SheetPick />}
+        {!st.sheetPick && st.route === 'home' && <Home />}
+        {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
+        {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
+        {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
+        {st.route === 'method' && <MethodView />}
+        {st.route === 'editor' && <EditorRoute />}
+        {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}
+        {st.route === 'settings' && <Settings />}
+      </ScreenBoundary>
       <FolderDialog />
       <CloudAlert />
       <RestartDialog />

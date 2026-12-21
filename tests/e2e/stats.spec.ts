@@ -72,7 +72,7 @@ test('輸出：學生版要先預覽，班級總表與批次 PDF 可下載', asy
   await card.getByRole('radio').check();
 
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Excel/ }).first().click()]);
-  expect(dl.suggestedFilename()).toBe('讀書報告回饋 (回覆) 班級總表.xlsx');
+  expect(dl.suggestedFilename()).toBe('讀書報告回饋 班級總表.xlsx');
 
   await page.getByRole('radio', { name: '學生版' }).click();
   const batch = page.getByRole('button', { name: /^全部 \d+ 位/ });
@@ -137,7 +137,8 @@ test('去識別化預覽：每則留言可留著、隱藏（可還原）、改�
   await page.getByRole('radio', { name: '學生版' }).click();
   await page.getByRole('button', { name: '先預覽學生版' }).click();
   const dlg = page.getByRole('dialog');
-  await expect(dlg.getByTestId('pv-keep').first()).toBeDisabled();
+  // #331：已採用的留言顯示狀態標籤，不是停用的按鈕
+  await expect(dlg.getByTestId('pv-kept').first()).toHaveText('已採用');
 
   await dlg.getByTestId('pv-hide').first().click();
   await expect(dlg.getByTestId('pv-restore').first()).toBeVisible();

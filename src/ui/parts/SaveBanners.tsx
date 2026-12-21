@@ -1,4 +1,4 @@
-import { downloadReview, downloadSettings, reauthorize, set, useApp } from '../../app/store';
+import { downloadReview, downloadSettings, loadCourse, loadReview, reauthorize, set, useApp } from '../../app/store';
 import { isTouchDevice } from '../../storage';
 import { strings as S } from '../strings';
 import { Icon, TopBanner } from './parts';
@@ -17,7 +17,10 @@ export function SaveBanners() {
   const noFolder = st.folder.state !== 'ready';
   const onReviewPage = st.route === 'stats' || st.route === 'output';
   const f = st.folder;
-  const showReview = onReviewPage && !!st.review && st.reviewUnsaved;
+  // 原檔讀不到（#270）：先顯示「重試讀取」，這時不再疊一條「還沒存好」
+  const reviewLocked = onReviewPage && !!st.review && st.reviewLocked;
+  const courseLocked = !!st.session && st.session.kind === 'course' && st.courseLocked;
+  const showReview = onReviewPage && !!st.review && st.reviewUnsaved && !reviewLocked;
   const offline = useOffline();
   return (
     <>
@@ -49,7 +52,7 @@ export function SaveBanners() {
           {S.folder.reauthBanner(f.name)}
         </TopBanner>
       )}
-      {noFolder && st.dirty && !showReview && (
+      {noFolder && st.dirty && !showReview && !reviewLocked && !courseLocked && (
         <TopBanner
           id="settings"
           action={
@@ -66,6 +69,23 @@ export function SaveBanners() {
           }
         >
           {S.folder.dirtyTitle}
+        </TopBanner>
+      )}
+      {(reviewLocked || courseLocked) && (
+        <TopBanner
+          id={reviewLocked ? 'review-locked' : 'course-locked'}
+          action={
+            <button
+              class="btn secondary small"
+              type="button"
+              data-testid="banner-retry-read"
+              onClick={() => void (reviewLocked ? loadReview({ force: true }) : loadCourse({ force: true }))}
+            >
+              {extra().store.retryRead}
+            </button>
+          }
+        >
+          {reviewLocked ? extra().store.reviewLocked : extra().store.courseLocked}
         </TopBanner>
       )}
       {showReview && (

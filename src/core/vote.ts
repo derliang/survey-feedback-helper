@@ -1,7 +1,8 @@
-import { type Cell, cellText, normalizeName, parseTimestamp } from './text';
+import { type Cell, cellText, isBlankCell, isDayFirstColumn, normalizeName, parseTimestamp } from './text';
 import { type PersonRef } from './roster';
-import { personKey } from './check';
+import { personKey, respondentKey } from './check';
 import { seededShuffle } from './random';
+import { pushTo } from './util';
 
 /** 一張票（一份回覆）。picks：職位 → 投給誰（空白或 null 表示該職位沒投）。 */
 export interface Ballot {
@@ -42,11 +43,40 @@ function hasPick(v: string | null | undefined): boolean {
   return v !== null && v !== undefined && normalizeName(v) !== '';
 }
 
+/** 一格投票裡的一個名字：key 是比對用（正規化、去座號前綴），text 是原文（顯示用）。 */
+export interface PickName {
+  key: string;
+  text: string;
+}
+
+/**
+ * 一格投票填了哪些人（Issue #243、#249、#260）：依逗號、頓號、分號拆開，每段去掉座號前綴，
+ * 丟掉只剩數字的段（「1、王小明」的「1」是編號，不是另一個人），同一人只算一次。
+ * 整格只有數字（例如只寫座號）時保留原樣。
+ */
+export function pickNames(raw: string | null | undefined): PickName[] {
+  const text = cellText(raw ?? null);
+  if (text === '') return [];
+  const out = new Map<string, string>();
+  for (const part of text.split(/[,，、;；\n]/)) {
+    const t = part.trim();
+    const key = stripSeatPrefix(normalizeName(t));
+    if (key === '' || /^[0-9]+$/.test(key)) continue;
+    if (!out.has(key)) out.set(key, t);
+  }
+  if (out.size === 0) {
+    const key = stripSeatPrefix(normalizeName(text));
+    if (key !== '') out.set(key, text);
+  }
+  return [...out].map(([key, t]) => ({ key, text: t }));
+}
+
 /**
  * 防弊偵測（純函式）：輸出「可疑項目 → 涉及的票」。
  * - multi：同一人多張票
  * - self：自己投自己（姓名比對，容忍空白與全半形）
- * - time：時間戳記缺失／無法解析、在投票期間之外、短時間大量湧入
+ * - time：時間戳記缺失（別的票有時間、這張卻空白，#150）或無法解析、在投票期間之外、短時間大量湧入。
+ *   整批票都沒有時間（沒有時間欄、紙本轉檔、自製試算表）不算異常，否則每張都會被擋（Issue #247）。
  * - blank：整張票沒有任何有效選擇
  */
 export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions = {}): VoteIssue[] {
@@ -54,8 +84,8 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
 
   const byVoter = new Map<string, (string | number)[]>();
   for (const b of ballots) {
-    const k = personKey(b.voter);
-    if (k !== null) byVoter.set(k, [...(byVoter.get(k) ?? []), b.id]);
+    const k = respondentKey(b.voter);
+    if (k !== null) pushTo(byVoter, k, b.id);
   }
   for (const [voterKey, ids] of byVoter) if (ids.length > 1) issues.push({ kind: 'multi', ballotIds: ids, voterKey });
 
@@ -63,15 +93,18 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
     const me = normalizeName(b.voter.name);
     if (me === '') continue;
     for (const [position, pick] of Object.entries(b.picks)) {
-      if (hasPick(pick) && (normalizeName(pick) === me || stripSeatPrefix(normalizeName(pick)) === me)) {
+      if (pickNames(pick).some((n) => n.key === me || normalizeName(n.text) === me)) {
         issues.push({ kind: 'self', ballotIds: [b.id], voterKey: personKey(b.voter) ?? me, detail: position });
       }
     }
   }
 
   const stamped: { id: string | number; t: number }[] = [];
+  const dayFirst = isDayFirstColumn(ballots.map((b) => b.timestamp));
+  const anyStamped = ballots.some((b) => !isBlankCell(b.timestamp));
   for (const b of ballots) {
-    const t = parseTimestamp(b.timestamp);
+    if (!anyStamped) break;
+    const t = parseTimestamp(b.timestamp, dayFirst);
     if (t === null) {
       issues.push({ kind: 'time', ballotIds: [b.id], detail: 'unparsable' });
       continue;
@@ -82,13 +115,16 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
     }
   }
   if (opts.burst) {
+    const { withinMs, count } = opts.burst;
     const sorted = [...stamped].sort((a, b) => a.t - b.t);
+    const times = sorted.map((x) => x.t);
+    const ids = sorted.map((x) => x.id);
     const flagged = new Set<string | number>();
     let lo = 0;
-    for (let hi = 0; hi < sorted.length; hi++) {
-      while ((sorted[hi] as { t: number }).t - (sorted[lo] as { t: number }).t > opts.burst.withinMs) lo++;
-      if (hi - lo + 1 >= opts.burst.count) for (let i = lo; i <= hi; i++) flagged.add((sorted[i] as { id: string | number }).id);
-    }
+    times.forEach((t, hi) => {
+      while (t - (times[lo] ?? t) > withinMs) lo++;
+      if (hi - lo + 1 >= count) ids.slice(lo, hi + 1).forEach((id) => flagged.add(id));
+    });
     if (flagged.size > 0) issues.push({ kind: 'time', ballotIds: [...flagged], detail: 'burst' });
   }
 
@@ -116,10 +152,20 @@ export interface VoteRules {
 
 export const DEFAULT_VOTE_RULES: VoteRules = { multi: 'last', self: 'count', time: 'keep', oneVote: true, alternates: 0, tie: 'draw' };
 
-/** 各類可疑票的件數（同人多票以「人」計，其餘以「票」計）；防弊檢查四項的件數來源。 */
+/**
+ * 各類可疑票的件數（同人多票以「人」計，其餘以「票」計）；防弊檢查四項的件數來源。
+ * 同一張票在兩個職位都自投、或同時是期間外與湧入，只算一張（Issue #251）。
+ */
 export function countVoteIssues(issues: readonly VoteIssue[]): Record<VoteIssueKind, number> {
   const c: Record<VoteIssueKind, number> = { multi: 0, self: 0, time: 0, blank: 0 };
-  for (const i of issues) c[i.kind] += i.kind === 'multi' ? 1 : i.ballotIds.length;
+  const seen: Record<Exclude<VoteIssueKind, 'multi'>, Set<string | number>> = { self: new Set(), time: new Set(), blank: new Set() };
+  for (const i of issues) {
+    if (i.kind === 'multi') c.multi++;
+    else for (const id of i.ballotIds) seen[i.kind].add(id);
+  }
+  c.self = seen.self.size;
+  c.time = seen.time.size;
+  c.blank = seen.blank.size;
   return c;
 }
 
@@ -153,7 +199,8 @@ export function decideInclusion(
   overrides: ReadonlyMap<string | number, boolean> = new Map(),
 ): Inclusion {
   const order = new Map(ballots.map((b, i) => [b.id, i] as const));
-  const time = new Map(ballots.map((b) => [b.id, parseTimestamp(b.timestamp)] as const));
+  const dayFirst = isDayFirstColumn(ballots.map((b) => b.timestamp));
+  const time = new Map(ballots.map((b) => [b.id, parseTimestamp(b.timestamp, dayFirst)] as const));
   const byOrder = (a: string | number, b: string | number): number => (order.get(a) ?? 0) - (order.get(b) ?? 0);
   // 同人多票的先後：全部時間都能解析才以時間為準（同時間看輸入順序）；
   // 只要有一張時間缺失或無法解析，整組退回輸入順序（Issue #126），不把缺時間當成 1970 年。
@@ -219,7 +266,11 @@ export interface PositionTally {
   validBallots: number;
 }
 
-/** 計某職位得票。candidates 給定時，名單內 0 票者也列出，名單外的名字算無效票。 */
+/**
+ * 計某職位得票。candidates 給定時，名單內 0 票者也列出，名單外的名字算無效票。
+ * 一格填了多人（限投一票關閉時的複選投票）逐一計票（Issue #249）；
+ * 沒有名單時「01 王小明」與「王小明」算同一人，顯示出現較多的寫法（Issue #260）。
+ */
 export function tallyPosition(
   ballots: readonly Ballot[],
   inclusion: Inclusion,
@@ -228,6 +279,8 @@ export function tallyPosition(
 ): PositionTally {
   const display = new Map<string, string>();
   const counts = new Map<string, number>();
+  /** 沒有名單時，每個人各種寫法出現的次數（取最多的當顯示名稱）。 */
+  const spellings = new Map<string, Map<string, number>>();
   for (const c of candidates ?? []) {
     const k = normalizeName(c);
     if (!display.has(k)) {
@@ -244,21 +297,33 @@ export function tallyPosition(
     if (!d?.included) continue;
     validBallots++;
     const raw = b.picks[position];
-    if (!hasPick(raw) || d.droppedPositions.includes(position)) {
+    const names = hasPick(raw) && !d.droppedPositions.includes(position) ? pickNames(raw) : [];
+    if (names.length === 0) {
       abstain++;
       continue;
     }
-    let k = normalizeName(raw);
-    if (candidates !== undefined && !display.has(k)) {
-      const bare = stripSeatPrefix(k);
-      if (display.has(bare)) k = bare;
+    let counted = 0;
+    for (const n of names) {
+      let k = n.key;
+      if (candidates !== undefined) {
+        const whole = normalizeName(n.text);
+        if (display.has(whole)) k = whole;
+        else if (!display.has(k)) continue;
+      } else {
+        const sp = spellings.get(k) ?? new Map<string, number>();
+        sp.set(n.text, (sp.get(n.text) ?? 0) + 1);
+        spellings.set(k, sp);
+      }
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+      counted++;
     }
-    if (candidates !== undefined && !display.has(k)) {
-      invalid++;
-      continue;
-    }
-    if (!display.has(k)) display.set(k, cellText(raw));
-    counts.set(k, (counts.get(k) ?? 0) + 1);
+    if (counted === 0) invalid++;
+  }
+  for (const [k, sp] of spellings) {
+    let best = '';
+    let bestN = 0;
+    for (const [t, n] of sp) if (n > bestN) [best, bestN] = [t, n];
+    display.set(k, best);
   }
   const sorted = [...counts].sort((a, b) => b[1] - a[1] || (display.get(a[0]) as string).localeCompare(display.get(b[0]) as string, 'zh-Hant', { numeric: true }));
   const rows: TallyRow[] = [];

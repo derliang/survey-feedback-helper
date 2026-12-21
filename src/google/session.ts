@@ -89,13 +89,16 @@ export async function readSpreadsheet(
     const info = await svc.sheets.info(token, spreadsheetId);
     const label = name ?? info.title;
     const sheets: { name: string; table: Table }[] = [];
-    const skipped: string[] = [];
-    for (const sheetTitle of info.sheets) {
-      const rows = await svc.sheets.values(token, spreadsheetId, sheetTitle);
-      const table = tableFromRows(rows);
+    // 圖表分頁與隱藏分頁不讀；所有要讀的分頁一次 batchGet（請求數固定 2 個，#346）
+    const skipped: string[] = [...(info.skipped ?? [])];
+    const all = svc.sheets.batchValues
+      ? await svc.sheets.batchValues(token, spreadsheetId, info.sheets)
+      : await Promise.all(info.sheets.map((t) => svc.sheets.values(token, spreadsheetId, t)));
+    info.sheets.forEach((sheetTitle, i) => {
+      const table = tableFromRows(all[i] ?? []);
       if (table.headers.length > 0 && table.rows.length > 0) sheets.push({ name: sheetTitle, table });
       else skipped.push(sheetTitle);
-    }
+    });
     const first = sheets[0];
     if (!first) return { status: "empty", name: label };
     return {

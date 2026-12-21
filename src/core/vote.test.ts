@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countVoteIssues, decideInclusion, detectVoteIssues, elect, tallyPosition, DEFAULT_VOTE_RULES, type Ballot } from './vote';
+import { countVoteIssues, decideInclusion, detectVoteIssues, elect, pickNames, tallyPosition, DEFAULT_VOTE_RULES, type Ballot } from './vote';
 import { makeSeed, seededShuffle } from './random';
 
 const t = (min: number, sec = 0) => `2026/10/12 14:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
@@ -36,6 +36,21 @@ describe('detectVoteIssues', () => {
     expect(time.find((i) => i.detail === 'unparsable')?.ballotIds).toEqual([1]);
     expect(time.find((i) => i.detail === 'outsideWindow')?.ballotIds).toEqual([2]);
     expect(time.find((i) => i.detail === 'burst')?.ballotIds.sort()).toEqual([10, 11, 12, 13]);
+  });
+  it('整批票都沒有時間（沒有時間欄）不算時間異常；只有部分空白才算（Issue #247、#150）', () => {
+    const some = [ballot(0, '甲', { 班長: '乙' }, null), ballot(1, '乙', { 班長: '甲' })];
+    expect(countVoteIssues(detectVoteIssues(some)).time).toBe(1);
+    const bs = [ballot(0, '甲', { 班長: '乙' }, null), ballot(1, '乙', { 班長: '甲' }, null), ballot(2, '丙', { 班長: '甲' }, '')];
+    expect(countVoteIssues(detectVoteIssues(bs)).time).toBe(0);
+    const inc = decideInclusion(bs, detectVoteIssues(bs), { ...DEFAULT_VOTE_RULES, time: 'exclude' });
+    expect(inc.decisions.every((d) => d.included)).toBe(true);
+  });
+  it('有電子郵件時，同人多票以信箱判斷（Issue #257）', () => {
+    const bs: Ballot[] = [
+      { id: 0, voter: { name: '王小明', email: 'a@x.tw' }, picks: { 班長: '乙' } },
+      { id: 1, voter: { name: '王曉明', email: 'A@X.tw' }, picks: { 班長: '丙' } },
+    ];
+    expect(detectVoteIssues(bs).filter((i) => i.kind === 'multi').map((i) => i.ballotIds)).toEqual([[0, 1]]);
   });
   it('空白票：全部職位都沒投', () => {
     const issues = detectVoteIssues([ballot(0, '甲', { 班長: '', 副班長: null }), ballot(1, '乙', {})]);
@@ -110,6 +125,30 @@ describe('tallyPosition', () => {
     expect(tallyPosition(base, inc, '班長').rows).toEqual([{ name: '甲', votes: 2, rank: 1 }]);
     const none = decideInclusion(base, issues, DEFAULT_VOTE_RULES, new Map(base.map((b) => [b.id, false])));
     expect(tallyPosition(base, none, '班長')).toMatchObject({ rows: [], validBallots: 0 });
+  });
+  it('沒有名單時「01 王小明」與「王小明」算同一人，顯示較多的寫法（Issue #260）', () => {
+    const bs = [ballot(0, 'a', { 班長: '01 王小明' }), ballot(1, 'b', { 班長: '王小明' }), ballot(2, 'c', { 班長: '王小明' }), ballot(3, 'd', { 班長: '李大華' })];
+    const r = tallyPosition(bs, decideInclusion(bs, detectVoteIssues(bs)), '班長');
+    expect(r.rows).toEqual([{ name: '王小明', votes: 3, rank: 1 }, { name: '李大華', votes: 1, rank: 2 }]);
+  });
+  it('一格多人逐一計票；有名單時名單外的名字不算（Issue #249）', () => {
+    const bs = [ballot(0, 'a', { 模範生: '王小明, 李大華' }), ballot(1, 'b', { 模範生: '王小明、路人' }), ballot(2, 'c', { 模範生: '路人' })];
+    const inc = decideInclusion(bs, detectVoteIssues(bs));
+    expect(tallyPosition(bs, inc, '模範生').rows.map((x) => [x.name, x.votes])).toEqual([['王小明', 2], ['路人', 2], ['李大華', 1]]);
+    const withRoster = tallyPosition(bs, inc, '模範生', ['王小明', '李大華']);
+    expect(withRoster.rows.map((x) => [x.name, x.votes])).toEqual([['王小明', 2], ['李大華', 1]]);
+    expect(withRoster.invalid).toBe(1);
+  });
+  it('pickNames：編號不是人、座號前綴去掉、同人只算一次', () => {
+    expect(pickNames('1、王小明').map((n) => n.key)).toEqual(['王小明']);
+    expect(pickNames('01 王小明, 02 李大華').map((n) => n.key)).toEqual(['王小明', '李大華']);
+    expect(pickNames('王小明、王小明').map((n) => n.key)).toEqual(['王小明']);
+    expect(pickNames('5').map((n) => n.key)).toEqual(['5']);
+    expect(pickNames(null)).toEqual([]);
+  });
+  it('複選票裡含自己也算自投', () => {
+    const issues = detectVoteIssues([ballot(0, '甲', { 模範生: '乙, 甲' })]);
+    expect(issues.filter((i) => i.kind === 'self')).toHaveLength(1);
   });
   it('excludePick 只讓該職位少一票', () => {
     const inc = decideInclusion(base, detectVoteIssues(base), { ...DEFAULT_VOTE_RULES, self: 'excludePick' });
@@ -207,6 +246,14 @@ describe('候補、同票老師指定與防弊件數（#175）', () => {
     expect(none).toMatchObject({ elected: ['甲'], draw: null, pendingManual: true });
     const one = elect(tl, 2, 's', { tie: 'manual', manual: ['丙', '路人'] });
     expect(one).toMatchObject({ elected: ['甲', '丙'], draw: null, pendingManual: false });
+  });
+  it('countVoteIssues：同一張票兩個職位都自投只算一張（Issue #251）', () => {
+    const bs = [ballot(0, '甲', { 班長: '甲', 副班長: '甲' }), ballot(1, '乙', { 班長: '甲' })];
+    expect(countVoteIssues(detectVoteIssues(bs)).self).toBe(1);
+    // 期間外又在湧入的同一張票也只算一張
+    const win = { start: Date.UTC(2026, 9, 12, 14, 0, 0), end: Date.UTC(2026, 9, 12, 14, 0, 1) };
+    const burst = [1, 2, 3].map((s) => ballot(s, `r${s}`, { 班長: 'x' }, t(5, s)));
+    expect(countVoteIssues(detectVoteIssues(burst, { window: win, burst: { count: 3, withinMs: 5000 } })).time).toBe(3);
   });
   it('countVoteIssues：同人多票以人計，其餘以票計', () => {
     const bs = [ballot(0, '甲', { 班長: '甲' }), ballot(1, '甲', { 班長: '乙' }), ballot(2, '乙', { 班長: null })];

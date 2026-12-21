@@ -127,6 +127,10 @@ describe('老師的話的人名提示', () => {
     expect(teacherCommentHits('這次張阿姨也來幫忙', people, '王大明').map((h) => h.text)).toContain('張阿姨');
     expect(teacherCommentHits('繼續保持', people, '王大明')).toEqual([]);
   });
+  it('只寫名字的稱呼也標出，本人的名不標（Issue #256）', () => {
+    const hits = teacherCommentHits('大明這次和家豪合作很好', people, '王大明');
+    expect(hits.map((h) => [h.text, h.kind])).toEqual([['家豪', 'given']]);
+  });
 });
 
 describe('SUR-09：預覽與實際 Word／PDF 一致', () => {
@@ -149,7 +153,7 @@ describe('SUR-09：預覽與實際 Word／PDF 一致', () => {
           // 2. 模型裡的自由文字（範本固定字以外）正好是預覽列出的留言與老師的話
           const empty = personalDocFromTemplate(tpl, { ...p.input, praise: [], teacherComment: undefined }, { version: audience, school: '示範國中' });
           const free = textsAdded(docTexts(doc), docTexts(empty)).filter((t) => !CONDITIONAL_LABELS.includes(t));
-          const praise = tpl.id === ADVANCED.id ? (p.comments.length ? [p.comments.join('；')] : []) : p.comments;
+          const praise = tpl.id === ADVANCED.id ? (p.comments.length ? [p.comments.join('\n')] : []) : p.comments;
           expect(free.sort()).toEqual([...praise, p.input.teacherComment!].sort());
           // 3. 隱藏、未審的留言不在檔案裡；名單內姓名在留言裡已遮蔽
           for (const body of [docx.body, pdf.body]) {

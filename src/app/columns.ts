@@ -5,16 +5,20 @@ import {
   type PersonRef,
   type SavedMapping,
   type Table,
+  type ScaleLabel,
   buildMapping,
   cellText,
+  detectLabelPreset,
   guessRank,
   isBlankCell,
   parseNumber,
   resolveMapping,
+  splitClassSeat,
   suggestRoles,
 } from '../core';
 import type { SurveyKind } from '../storage';
 import { extra } from '../ui/strings-extra';
+import { pushTo } from '../core/util';
 
 export type Role = FieldRole;
 
@@ -66,9 +70,13 @@ export function isSentenceLike(text: string): boolean {
   return /[。！？!?，；]/.test(t) || t.length >= 15;
 }
 
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 /** 只靠內容猜：整欄都是 0～10 的數字 → 評分；選項很少 → 選擇題；文字很長 → 開放意見。 */
 function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncertain?: boolean } | null {
   if (values.length === 0) return null;
+  // 九成以上是電子郵件：當身分欄，不當開放意見（學生信箱不該出現在統計與輸出，Issue #257）
+  if (values.filter((v) => EMAIL.test(cellText(v))).length / values.length >= 0.9) return { role: 'respondentEmail', confirm: true };
   const nums = values.map((v) => parseNumber(v));
   // 九成以上是 0～10 的整數就當評分：偶有打錯的 11 或混入一筆文字（如「五分」）不該讓整欄被當成選擇題
   // （資料檢查會再標出超出範圍或無法讀成數字的那一列）
@@ -76,6 +84,11 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   if (inRange / nums.length >= 0.9) {
     return { role: 'score', confirm: true };
   }
+  // 百分制（85、90、78，Issue #246）：九成以上是 0～100 的整數也當評分，但拿不準（可能是分鐘數之類），完成對應後仍請確認
+  const inHundred = nums.filter((n) => n !== null && n >= 0 && n <= 100 && Number.isInteger(n)).length;
+  if (inHundred / nums.length >= 0.9) return { role: 'score', confirm: true, uncertain: true };
+  // 用文字作答的量表（非常同意／同意／普通…，Issue #258）：當評分、量表 1～5，請老師確認
+  if (detectLabelPreset(values) !== null) return { role: 'score', confirm: true };
   const texts = values.map((v) => cellText(v));
   const distinct = new Set(texts);
   const avgLen = texts.reduce((a, t) => a + t.length, 0) / texts.length;
@@ -100,19 +113,21 @@ export function analyzeColumns(table: Table): ColumnInfo[] {
     let unsorted = false;
     let uncertain = false;
     if (role === null) {
-      const g = guessByContent(columnValues(table, index));
+      // 同一欄的值只取一次（Issue #265）
+      const values = columnValues(table, index);
+      const g = guessByContent(values);
       if (g) {
         role = g.role;
         confirm = g.confirm;
         uncertain = g.uncertain === true;
       } else {
         // 標題是「1.班長」「2、副班長」這類編號開頭（票選幹部的職位欄）：視為選擇題，仍請老師確認（Issue #208）
-        if (/^\d{1,2}\s*[.、．]\s*\S/.test(header.normalize('NFKC')) && columnValues(table, index).length > 0) {
+        if (/^\d{1,2}\s*[.、．]\s*\S/.test(header.normalize('NFKC')) && values.length > 0) {
           return { index, header, label: defaultLabel(header), role: 'choice' as Role, confirm: true, samples: samplesOf(table, index) } as ColumnInfo;
         }
         // 有內容卻猜不出題型：標「請確認」，不默默當成不分析
         role = 'ignore';
-        confirm = columnValues(table, index).length > 0;
+        confirm = values.length > 0;
         unsorted = confirm;
       }
     }
@@ -225,7 +240,7 @@ export function mappingProblems(kind: SurveyKind, cols: readonly ColumnInfo[]): 
   const content = cols.filter((c) => c.role === 'score' || c.role === 'choice' || c.role === 'comment').length;
   if (kind === 'course') {
     if (!has(cols, 'preference')) out.push(extra().columns.needPref);
-    if (!has(cols, 'respondentName') && !has(cols, 'respondentSeat')) out.push(extra().columns.needWho);
+    if (!has(cols, 'respondentName') && !has(cols, 'respondentSeat') && !has(cols, 'respondentClassSeat')) out.push(extra().columns.needWho);
   } else if (kind === 'vote') {
     if (!has(cols, 'choice')) out.push(extra().columns.needChoice);
   } else if (kind === 'feedback') {
@@ -320,7 +335,11 @@ export function scoreStats(table: Table, cols: readonly ColumnInfo[]): ScoreStat
   return st;
 }
 
-/** 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。 */
+/**
+ * 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。
+ * 過半分數超過 10（百分制，如 85、90）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
+ * 這兩種都會在量表選項上顯示，老師可以改。
+ */
 export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 'many' | null } {
   const { max, min, total, zeros } = st;
   if (max === 0 && min === Infinity) return { scale: { min: 1, max: 5 }, doubt: null };
@@ -329,7 +348,18 @@ export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 
     if (zeros <= 2 && zeros / total < 0.05) return { scale: { min: 1, max: 5 }, doubt: 'sporadic' };
     return { scale: { min: 0, max: 10 }, doubt: 'many' };
   }
+  // 百分制：過半的分數超過 10（零星打錯的 11、15 仍當 0～10，由資料檢查標出超出範圍）
+  let over10 = 0;
+  for (const [score, n] of st.counts) if (score > 10 && score <= 100) over10 += n;
+  if (max <= 100 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
+  if (max === 7 && min >= 1 && total >= 10) return { scale: { min: 1, max: 7 }, doubt: null };
   return { scale: { min: 0, max: 10 }, doubt: null };
+}
+
+/** 量表選項（欄位對應頁的分段選擇）：三種常用的，加上目前判定或設定的其他範圍（如 1～7）。 */
+export function scaleChoices(current: Scale): Scale[] {
+  const base: Scale[] = [{ min: 1, max: 5 }, { min: 0, max: 10 }, { min: 0, max: 100 }];
+  return base.some((b) => b.min === current.min && b.max === current.max) ? base : [...base, current];
 }
 
 export interface ScaleDoubt {
@@ -343,6 +373,16 @@ export interface ScaleDoubt {
   hist: { score: number; n: number; pct: number }[];
   /** 0 分出現在哪幾欄。 */
   where: { col: string; n: number }[];
+}
+
+/** 評分欄用文字標籤作答時（Issue #258），回傳那一組標籤，給統計頁顯示與換算；沒有回傳 null。 */
+export function detectScaleLabels(table: Table, cols: readonly ColumnInfo[]): ScaleLabel[] | null {
+  for (const c of cols) {
+    if (c.role !== 'score') continue;
+    const p = detectLabelPreset(columnValues(table, c.index));
+    if (p) return [...p];
+  }
+  return null;
 }
 
 /** 量表有沒有需要老師確認的疑慮；沒有就回 null（維持現狀的分段選擇）。 */
@@ -370,13 +410,29 @@ function pick(row: readonly Cell[], cols: readonly ColumnInfo[], role: Role): Ce
   return c ? (row[c.index] ?? null) : null;
 }
 
-/** 某一組人（填寫者或被評對象）每列的班級、座號、姓名。 */
+/**
+ * 某一組人（填寫者或被評對象）每列的班級、座號、姓名。
+ * 「班級座號」合成一欄時拆成班級與座號；另有單獨的班級或座號欄時以單獨欄為準（Issue #357）。
+ */
 export function personRefs(table: Table, cols: readonly ColumnInfo[], who: 'respondent' | 'target'): PersonRef[] {
-  return table.rows.map((r) => ({
-    class: pick(r, cols, `${who}Class` as Role),
-    seat: pick(r, cols, `${who}Seat` as Role),
-    name: pick(r, cols, `${who}Name` as Role),
-  }));
+  const merged = cols.some((c) => c.role === `${who}ClassSeat`);
+  return table.rows.map((r) => {
+    const ref: PersonRef = {
+      class: pick(r, cols, `${who}Class` as Role),
+      seat: pick(r, cols, `${who}Seat` as Role),
+      name: pick(r, cols, `${who}Name` as Role),
+    };
+    if (who === 'respondent') {
+      const mail = pick(r, cols, 'respondentEmail');
+      if (!isBlankCell(mail)) ref.email = mail;
+    }
+    if (!merged) return ref;
+    const raw = pick(r, cols, `${who}ClassSeat` as Role);
+    const cs = splitClassSeat(raw);
+    if (isBlankCell(ref.class)) ref.class = cs ? cs.class : raw;
+    if (isBlankCell(ref.seat) && cs) ref.seat = cs.seat;
+    return ref;
+  });
 }
 
 /** 資料檢查的輸入：只含檢查需要的欄位。 */
@@ -471,7 +527,7 @@ export function gridGroup(cols: readonly ColumnInfo[]): GridGroup | null {
     const m = GRID.exec(c.header.normalize('NFKC'));
     if (!m) continue;
     const q = (m[1] as string).trim();
-    byQ.set(q, [...(byQ.get(q) ?? []), c]);
+    pushTo(byQ, q, c);
   }
   const best = [...byQ].sort((a, b) => b[1].length - a[1].length)[0];
   if (!best || best[1].length < 2) return null;

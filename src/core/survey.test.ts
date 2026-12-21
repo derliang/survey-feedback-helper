@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crossTab, groupMeans, splitMulti, summarizeChoice, summarizeLikert, summarizeOpen } from './survey';
+import { binDistribution, crossTab, groupMeans, splitMulti, summarizeChoice, summarizeLikert, summarizeOpen } from './survey';
 
 describe('splitMulti', () => {
   it('無清單時依逗號（全形、頓號）拆並去重', () => {
@@ -109,5 +109,48 @@ describe('groupMeans（交叉分析：各組平均）', () => {
     const r = groupMeans(['甲', '乙'], [[4, null]], { min: 1, max: 5 });
     expect(r.means).toEqual([[4], [null]]);
     expect(r.counts[1]).toEqual([0]);
+  });
+});
+
+describe('單選答案正規化（Issue #260）', () => {
+  it('只差全半形、大小寫、空白的答案併成同一項，顯示第一次出現的原文', () => {
+    const r = summarizeChoice([' A', 'a', 'Ａ', 'B']);
+    expect(r.counts.map((c) => [c.option, c.count])).toEqual([['A', 3], ['B', 1]]);
+  });
+  it('標點不同仍是不同選項', () => {
+    expect(summarizeChoice(['A-', 'A']).counts).toHaveLength(2);
+  });
+});
+
+describe('binDistribution（Issue #246）', () => {
+  it('0～100 分成 10 級，最後一級含 100', () => {
+    const dist = Array<number>(101).fill(0);
+    dist[0] = 1;
+    dist[85] = 2;
+    dist[100] = 3;
+    const b = binDistribution(dist, 0);
+    expect(b).toHaveLength(10);
+    expect(b[0]).toEqual({ from: 0, to: 9, count: 1 });
+    expect(b[8]).toEqual({ from: 80, to: 89, count: 2 });
+    expect(b[9]).toEqual({ from: 90, to: 100, count: 3 });
+    expect(binDistribution([], 0)).toEqual([]);
+  });
+});
+
+describe('文字標籤的量表（Issue #258）', () => {
+  it('1～5 分認得常用標籤組，換成分數算平均', () => {
+    const r = summarizeLikert(['非常同意', '同意', '5', '普通'], { min: 1, max: 5 });
+    expect(r).toMatchObject({ n: 4, invalid: 0 });
+    expect(r.mean).toBe(4.25);
+    expect(summarizeLikert(['非常滿意', '不滿意'], { min: 1, max: 5 }).mean).toBe(3.5);
+  });
+  it('老師自訂標籤優先；「8分」這類寫法仍算無效', () => {
+    const labels = [{ value: 1, label: '差' }, { value: 5, label: '好' }];
+    expect(summarizeLikert(['好', '差'], { min: 1, max: 5 }, labels).mean).toBe(3);
+    expect(summarizeLikert(['8分'], { min: 0, max: 10 }).invalid).toBe(1);
+  });
+  it('選擇題的選項全是同一組標籤時依標籤順序排列', () => {
+    const r = summarizeChoice(['同意', '同意', '同意', '非常同意', '不同意', '普通']);
+    expect(r.counts.map((c) => c.option)).toEqual(['非常同意', '同意', '普通', '不同意']);
   });
 });

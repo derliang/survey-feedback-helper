@@ -3,7 +3,8 @@
 import { importTemplate } from './library';
 import type { OverrideMap } from './overrides';
 import { emptyLayers, persistable, type SettingsLayers } from './settings';
-import type { EditorTemplate } from './types';
+import { isHexColor, type EditorTemplate } from './types';
+import { parseJsonText } from '../storage/json';
 
 export const EDITOR_FILE = '問卷小幫手範本與版面.sfh';
 export const EDITOR_VERSION = 2;
@@ -30,11 +31,41 @@ const MIGRATIONS: Record<number, (d: Record<string, unknown>) => Record<string, 
 
 export class EditorDataError extends Error {}
 
+/** 個別學生版本的改寫也可能帶顏色：與範本同一套驗證，不合格的顏色拿掉（#266）。其餘結構不合的略過。 */
+function cleanOverrides(raw: Record<string, unknown>): EditorData['overrides'] {
+  const out: EditorData['overrides'] = {};
+  for (const [survey, m] of Object.entries(raw)) {
+    if (!isObj(m)) continue;
+    const map: OverrideMap = {};
+    for (const [student, so] of Object.entries(m)) {
+      if (!isObj(so)) continue;
+      const blocks: OverrideMap[string]['blocks'] = {};
+      for (const [id, ov] of Object.entries(isObj(so.blocks) ? so.blocks : {})) {
+        if (!isObj(ov)) continue;
+        const clean: { hidden?: boolean; patch?: Record<string, unknown> } = {};
+        if (ov.hidden === true) clean.hidden = true;
+        if (isObj(ov.patch)) {
+          const patch = { ...ov.patch };
+          for (const k of ['color', 'bg', 'fill']) if (patch[k] !== undefined && !isHexColor(patch[k])) delete patch[k];
+          if (patch.colors !== undefined && !(Array.isArray(patch.colors) && patch.colors.every(isHexColor))) delete patch.colors;
+          if (Object.keys(patch).length) clean.patch = patch;
+        }
+        if (Object.keys(clean).length) blocks[id] = clean;
+      }
+      const vars: Record<string, string> = {};
+      if (isObj(so.vars)) for (const [k, v] of Object.entries(so.vars)) if (typeof v === 'string') vars[k] = v;
+      if (Object.keys(blocks).length || Object.keys(vars).length) map[student] = { blocks, ...(Object.keys(vars).length ? { vars } : {}) };
+    }
+    out[survey] = map;
+  }
+  return out;
+}
+
 /** 讀檔；較舊版本自動轉換，較新版本拒絕（避免舊網頁蓋掉新資料）。壞掉的範本略過並回報數量。 */
 export function parseEditorData(text: string): { data: EditorData; skipped: number; migratedFrom?: number } {
   let raw: unknown;
   try {
-    raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    raw = parseJsonText(text);
   } catch {
     throw new EditorDataError('這不是設定檔');
   }
@@ -53,7 +84,7 @@ export function parseEditorData(text: string): { data: EditorData; skipped: numb
     try {
       // 直接走匯入的清理流程，但保留原 id（覆寫與設定靠 id 對應）
       const keepId = isObj(t) && typeof t.id === 'string' ? t.id : null;
-      const imp = importTemplate(JSON.stringify({ format: 'sfh-template', version: 1, template: t }), templates);
+      const imp = importTemplate(JSON.stringify({ format: 'sfh-template', version: 1, template: t }), templates, { keepIds: true });
       templates.push(keepId ? { ...imp, ...(isObj(t) && typeof t.basedOn === 'string' ? { basedOn: t.basedOn } : {}), id: keepId, name: isObj(t) && typeof t.name === 'string' ? t.name : imp.name } : imp);
     } catch {
       skipped++;
@@ -64,7 +95,7 @@ export function parseEditorData(text: string): { data: EditorData; skipped: numb
     global: isObj(s.global) ? (s.global as SettingsLayers['global']) : {},
     byKind: isObj(s.byKind) ? (s.byKind as SettingsLayers['byKind']) : {},
   };
-  const overrides = isObj(cur.overrides) ? (cur.overrides as EditorData['overrides']) : {};
+  const overrides = isObj(cur.overrides) ? cleanOverrides(cur.overrides) : {};
   const images: Record<string, string> = {};
   if (isObj(cur.images)) for (const [k, v] of Object.entries(cur.images)) if (typeof v === 'string' && v.startsWith('data:image/')) images[k] = v;
   return { data: { version: EDITOR_VERSION, templates, settings, overrides, images }, skipped, ...(from < EDITOR_VERSION ? { migratedFrom: from } : {}) };

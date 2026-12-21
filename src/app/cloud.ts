@@ -5,8 +5,10 @@ import { SETTINGS_FILE } from "../storage/folder-data";
 import type { SaveFailure } from "../google/quota";
 
 let token: string | null = null;
-let saving = false;
-let pending: string | null = null;
+/** 還沒成功上傳的最新內容（失敗時保留，下次備份時補送）。 */
+let latest: string | null = null;
+/** 進行中的這一輪上傳；同一輪的呼叫者都拿到這一輪最後一次上傳的實際結果（#275）。 */
+let round: Promise<CloudSaveResult> | null = null;
 
 export function setCloudToken(t: string | null): void {
   token = t;
@@ -21,35 +23,41 @@ export type CloudSaveResult =
   | { status: "saved"; at: number }
   | { status: "failed"; kind: SaveFailure };
 
-/** 同時間只送一個請求；送的當下又有更新就只補送最新一份。 */
-export async function saveToDrive(text: string): Promise<CloudSaveResult> {
-  if (!token) return { status: "no-token" };
-  if (saving) {
-    pending = text;
-    return { status: "saved", at: Date.now() };
-  }
-  saving = true;
-  try {
-    let next: string | null = text;
-    while (next !== null && token) {
-      pending = null;
-      const [{ createGoogleServices }, { classifySaveError }] =
-        await Promise.all([import("../google"), import("../google/quota")]);
-      const svc = createGoogleServices(
-        import.meta.env as Record<string, string | undefined>,
-      );
-      if (!svc) return { status: "no-token" };
-      try {
-        await svc.drive.saveText(token, SETTINGS_FILE, next);
-      } catch (err) {
-        const kind = classifySaveError(err);
-        if (kind === "auth") token = null;
-        return { status: "failed", kind };
-      }
-      next = pending;
+/** 還有沒送出去（或上次失敗）的內容。 */
+export function hasPendingBackup(): boolean {
+  return latest !== null;
+}
+
+async function runRound(): Promise<CloudSaveResult> {
+  const [{ createGoogleServices }, { classifySaveError }] = await Promise.all([import("../google"), import("../google/quota")]);
+  const svc = createGoogleServices(import.meta.env as Record<string, string | undefined>);
+  if (!svc) return { status: "no-token" };
+  while (latest !== null) {
+    if (!token) return { status: "no-token" };
+    const text = latest;
+    latest = null;
+    try {
+      await svc.drive.saveText(token, SETTINGS_FILE, text);
+    } catch (err) {
+      // 失敗時保留最新一份（上傳期間又有更新就留那份），下次備份時再送
+      latest ??= text;
+      const kind = classifySaveError(err);
+      if (kind === "auth") token = null;
+      return { status: "failed", kind };
     }
-    return { status: "saved", at: Date.now() };
-  } finally {
-    saving = false;
   }
+  return { status: "saved", at: Date.now() };
+}
+
+/**
+ * 同時間只送一個請求；上傳中又有更新就在同一輪補送最新一份。
+ * 同一輪的呼叫者都等到這一輪真正結束才拿到結果：最新內容上傳成功才回 saved，前一份失敗就一起回 failed（#275）。
+ */
+export function saveToDrive(text: string): Promise<CloudSaveResult> {
+  if (!token) return Promise.resolve({ status: "no-token" });
+  latest = text;
+  round ??= runRound().finally(() => {
+    round = null;
+  });
+  return round;
 }

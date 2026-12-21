@@ -8,33 +8,22 @@ import type { Palette } from '../chart-svg';
 import { buildChart, type ChartInput } from '../chart-types';
 import { chartPalette, chartText } from '../chart-text';
 import { STAT_KEYS, PAGE_SIZES, type DataEB, type EBlock, type EditorTemplate } from '../../editor/types';
+import { SafeSvg } from '../parts/SafeSvg';
 
-export const SAMPLE_VARS: Record<string, string> = {
-  姓名: '林小宇',
-  班級: '三年二班',
-  座號: '6',
-  事項: '小組報告',
-  學校: '○○國中',
-  平均分: '4.3',
-  班級平均: '4.0',
-  滿分: '5',
-  老師評語: '這次的表現很穩，期待你在下次發表時更放得開。',
-};
+/** 範例變數：鍵是範本裡的變數名稱（不翻譯），值依介面語言（#324）。 */
+export const sampleVars = (): Record<string, string> => ed().sampleVars;
 /** 紙張永遠淺色：圖表預覽用紙張色（doc-warm），不跟深色模式。 */
 const PAPER: Palette = { ink: 'var(--doc-ink)', muted: 'var(--doc-ink2)', grid: 'var(--doc-line)', a: 'var(--doc-s5)', b: 'var(--doc-s1)', bg: 'transparent', hole: 'var(--doc-card)' };
 
-/** 圖表預覽用的示範資料（虛構）：量表 1–5，四個向度。 */
-const SAMPLE_CHART: ChartInput = {
-  scaleMin: 1,
-  scaleMax: 5,
-  items: [
-    { label: '表達', mine: 4.2, cls: 3.8, dist: [0, 1, 2, 5, 4], classDist: [2, 6, 14, 22, 16] },
-    { label: '合作', mine: 3.9, cls: 4.1, dist: [0, 1, 3, 5, 3], classDist: [1, 5, 12, 24, 18] },
-    { label: '內容', mine: 4.5, cls: 3.9, dist: [0, 0, 1, 5, 6], classDist: [1, 4, 15, 21, 19] },
-    { label: '創意', mine: 3.6, cls: 3.7, dist: [0, 2, 3, 5, 2], classDist: [3, 7, 13, 20, 17] },
-  ],
-};
-export const VAR_NAMES = Object.keys(SAMPLE_VARS);
+/** 圖表預覽用的示範資料（虛構）：量表 1–5，四個向度；向度名稱依介面語言。 */
+const SAMPLE_NUMS = [
+  { mine: 4.2, cls: 3.8, dist: [0, 1, 2, 5, 4], classDist: [2, 6, 14, 22, 16] },
+  { mine: 3.9, cls: 4.1, dist: [0, 1, 3, 5, 3], classDist: [1, 5, 12, 24, 18] },
+  { mine: 4.5, cls: 3.9, dist: [0, 0, 1, 5, 6], classDist: [1, 4, 15, 21, 19] },
+  { mine: 3.6, cls: 3.7, dist: [0, 2, 3, 5, 2], classDist: [3, 7, 13, 20, 17] },
+];
+const sampleChart = (): ChartInput => ({ scaleMin: 1, scaleMax: 5, items: SAMPLE_NUMS.map((n, i) => ({ label: ed().sampleItems[i] ?? '', ...n })) });
+export const VAR_NAMES = Object.keys(sampleVars());
 
 const px = (pt: number, s: number) => `${(pt * s).toFixed(2)}px`;
 
@@ -66,8 +55,8 @@ function Placeholder({ b, s }: { b: DataEB; s: number }) {
     );
   if (b.dataKind === 'chart') {
     // 用輸出同一套畫法，畫一張示範資料的圖：類型、參考線、顏色改了立刻看得到
-    const r = buildChart(b.chartType, b.compareLine === true, SAMPLE_CHART, chartText(), { w: 440, palette: chartPalette(b.colors, PAPER) });
-    return <div class="ph-svg" role="img" aria-label={ed().pvChartAlt} dangerouslySetInnerHTML={{ __html: r.svg }} />;
+    const r = buildChart(b.chartType, b.compareLine === true, sampleChart(), chartText(), { w: 440, palette: chartPalette(b.colors, PAPER) });
+    return <SafeSvg class="ph-svg" role="img" aria-label={ed().pvChartAlt} svg={r.svg} />;
   }
   return (
     <div class="ph ph-lines" role="img" aria-label={ed().pvLinesAlt}>
@@ -240,7 +229,7 @@ export function Preview(props: {
   // 縮圖：整張紙以 1pt＝1px 畫出，再用同一個 transform: scale 整體縮小；文字不另設縮小後的像素字級（太小的字級會被瀏覽器的最小字級放大，蓋住縮圖）
   const thumbK = props.thumb ? (props.scale ?? (w ? w / pw : 0.2)) : 1;
   const s = props.thumb ? 1 : (props.scale ?? (w ? (w / pw) * (props.factor ?? 1) : 0.5));
-  const vars = { ...SAMPLE_VARS, ...(props.vars ?? {}) };
+  const vars = { ...sampleVars(), ...(props.vars ?? {}) };
   const ctx: Ctx = {
     s,
     sel: props.sel ?? null,

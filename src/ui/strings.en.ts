@@ -14,6 +14,9 @@ const enCore: DeepPartial<Strings> = {
   cancel: 'Cancel',
   apply: 'Apply',
   gotIt: 'Got it',
+  listSep: ', ',
+  clauseSep: '; ',
+  paren: (x) => ` (${x})`,
   privacy: [
     'There is no server. Survey results are processed only in this browser.',
     'Settings and rosters are stored in the folder you choose.',

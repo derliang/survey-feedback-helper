@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRoster, compareRoster, matchPerson, type Student } from './roster';
+import { buildRoster, compareRoster, matchPerson, rosterClassKey, type Student } from './roster';
 
 const roster: Student[] = [
   { class: '301', seat: 1, name: '王小明' },
@@ -135,5 +135,33 @@ describe('姓名欄座號＋姓名連寫（#207）', () => {
     expect(c.unknown).toHaveLength(0);
     expect(c.duplicates).toHaveLength(1);
     expect(c.missing).toHaveLength(0);
+  });
+});
+
+describe('班級寫法不同與名單沒填班級（Issue #244）', () => {
+  it('「301班」「三年一班」「3年1班」都對得到 301', () => {
+    for (const cls of ['301', '301班', '三年一班', '3年1班', '３年１班']) {
+      expect(matchPerson(roster, { class: cls, name: '王小明' }).status).toBe('ok');
+    }
+    expect(rosterClassKey('三年十二班')).toBe('312');
+    expect(rosterClassKey('高二甲班')).toBe('高二甲');
+  });
+  it('名單沒填班級（同班貼上）時不用班級過濾', () => {
+    const noClass = roster.map((s) => ({ ...s, class: '' }));
+    expect(matchPerson(noClass, { class: '301', name: '李小華', seat: 2 }).status).toBe('ok');
+  });
+  it('問卷班級不在名單上：退回全名單比對，標 classMismatch 請老師確認', () => {
+    const m = matchPerson(roster, { class: '302', name: '陳大文' });
+    expect(m.status).toBe('classMismatch');
+    expect(m.student?.seat).toBe(3);
+    const c = compareRoster(roster, [{ id: 0, person: { class: '302', name: '陳大文' } }]);
+    expect(c.classMismatches.map((x) => x.id)).toEqual([0]);
+    expect(c.missing.map((s) => s.name)).not.toContain('陳大文');
+    // 班級對不上又只有座號：分不出是誰
+    expect(matchPerson(roster, { class: '302', seat: 3 }).status).toBe('unknownName');
+  });
+  it('名單有填班級、問卷班級也在名單上：照舊只在該班比對', () => {
+    const two: Student[] = [...roster, { class: '302', seat: 1, name: '張三' }];
+    expect(matchPerson(two, { class: '301', name: '張三' }).status).toBe('unknownName');
   });
 });

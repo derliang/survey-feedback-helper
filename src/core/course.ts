@@ -171,22 +171,34 @@ export function summarize(
   const assigned = assignments.filter((a) => a.course !== null).length;
   const maxRank = Math.max(0, ...assignments.map((a) => a.rank ?? 0));
   const rankCounts = Array.from({ length: maxRank }, (_, i) => assignments.filter((a) => a.rank === i + 1).length);
-  const cs = courses.map((c): CourseSummary => {
-    const filled = assignments.filter((a) => a.course === c.name).length;
-    const cap = Math.max(0, Math.floor(c.capacity));
-    let first = 0;
-    let lostFirst = 0;
-    let any = 0;
-    const byId = new Map(assignments.map((x) => [x.id, x]));
-    for (const a of applicants) {
-      const p = rankedPrefs(a.prefs, courses);
-      if (p.some((x) => x.course === c.name && x.rank === 1)) {
-        first++;
-        const got = byId.get(a.id);
-        if (got && !(got.course === c.name && got.rank === 1) && !got.manual) lostFirst++;
+  // 分配結果與每人的志願只整理一次，再一次掃過所有人累加各課程的人數（Issue #265：原本每門課都重建）
+  const byId = new Map(assignments.map((x) => [x.id, x]));
+  const tally = new Map(courses.map((c) => [c.name, { first: 0, lostFirst: 0, any: 0, filled: 0 }]));
+  for (const a of assignments) {
+    const t = a.course === null ? undefined : tally.get(a.course);
+    if (t) t.filled++;
+  }
+  for (const a of applicants) {
+    const p = rankedPrefs(a.prefs, courses);
+    const got = byId.get(a.id);
+    const firstOf = new Set(p.filter((x) => x.rank === 1).map((x) => x.course));
+    for (const name of new Set(p.map((x) => x.course))) {
+      const t = tally.get(name);
+      if (!t) continue;
+      t.any++;
+      if (firstOf.has(name)) {
+        t.first++;
+        if (got && !(got.course === name && got.rank === 1) && !got.manual) t.lostFirst++;
       }
-      if (p.some((x) => x.course === c.name)) any++;
     }
+  }
+  const cs = courses.map((c): CourseSummary => {
+    const t = tally.get(c.name) ?? { first: 0, lostFirst: 0, any: 0, filled: 0 };
+    const filled = t.filled;
+    const cap = Math.max(0, Math.floor(c.capacity));
+    const first = t.first;
+    const lostFirst = t.lostFirst;
+    const any = t.any;
     return {
       name: c.name,
       capacity: cap,

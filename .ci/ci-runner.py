@@ -321,6 +321,11 @@ def selfcheck(root):
                 hook_ok = hook_ok or ('ci-runner.py' in fh.read())
     if not hook_ok:
         bad.append('pre-push hook 沒有呼叫 .ci/ci-runner.py')
+    if os.path.isfile(os.path.join(root, '.ci', 'test_ci_runner.py')):
+        r = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', os.path.join(root, '.ci'), '-p', 'test_*.py'],
+                           capture_output=True, env=clean_env())
+        if r.returncode:
+            bad.append('runner 單元測試失敗：%s' % r.stderr.decode('utf-8', 'replace')[-500:])
     for b in bad:
         print('[ci] 自我檢查失敗：%s' % b, file=sys.stderr)
     if not bad:
@@ -342,6 +347,34 @@ def run_cmds(cmds, root, shell=None):
     return None
 
 
+def env_fingerprint(root):
+    """快取鍵的環境部分：package-lock.json 的雜湊與 Node 版本（node_modules 與執行環境不同，結果可能不同）。"""
+    h = hashlib.sha256()
+    try:
+        with open(os.path.join(root, 'package-lock.json'), 'rb') as fh:
+            h.update(fh.read())
+    except OSError:
+        h.update(b'-')
+    try:
+        node = subprocess.run(['node', '--version'], capture_output=True, timeout=10).stdout.decode().strip()
+    except (OSError, subprocess.SubprocessError):
+        node = ''
+    return [h.hexdigest(), node]
+
+
+def cache_decision(lsha, head, dirty, tree, cmds, cfg_hash, extra):
+    """回傳 (快取鍵, 不使用快取的原因)。鍵為 None 時不讀也不寫快取。
+    受測內容是工作目錄，所以被推送的 commit 不是 HEAD，或工作目錄有未提交修改時，樹與受測內容不一致。"""
+    if not tree:
+        return None, None
+    if lsha and head and lsha != head:
+        return None, '被推送的 commit（%s）不是目前的 HEAD，測試跑在工作目錄，不使用快取' % lsha[:7]
+    if dirty:
+        return None, '工作目錄有未提交修改，不使用快取'
+    raw = json.dumps([VERSION, tree, cmds, cfg_hash, extra], ensure_ascii=False)
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()[:40], None
+
+
 def cmd_pre_push():
     root = toplevel()
     cfg = load_config(root)
@@ -358,25 +391,32 @@ def cmd_pre_push():
     full = cfg['full'] if isinstance(cfg['full'], list) else [cfg['full']]
     cmds = full if mode == 'full' else [c for c, _n in runs]
     names = [n for _c, n in runs]
+    # 快取：同檔案樹、同指令、同設定、同 runner 版本、同 lockfile 與 Node 版本測過全綠就略過。
+    # 測試跑在工作目錄，所以只有「被推送的 commit = HEAD 且工作目錄沒有未提交修改」時，樹才等於受測內容。
+    lsha = None
+    for line in stdin_text.splitlines():
+        p = line.split()
+        if len(p) >= 4 and p[1] != ZERO:
+            lsha = p[1]
+    head = git('rev-parse', 'HEAD', check=False)
+    dirty = git('status', '--porcelain', '--untracked-files=no', check=False)
+    tree = git('rev-parse', 'HEAD^{tree}', check=False)
+    key, nocache = cache_decision(lsha, head, dirty, tree, cmds, cfg['_hash'], env_fingerprint(root))
     if os.environ.get('PRE_PUSH_DRYRUN') == '1' or (len(sys.argv) > 1 and sys.argv[1] == 'plan'):
         print('[ci] DRYRUN mode=%s why=%s' % (mode, why))
+        if nocache:
+            print('[ci] %s' % nocache)
         for c in cmds:
             print('[ci]   跑：%s' % c)
         return 0
     if mode == 'none' or not cmds:
         print('[ci] %s：不跑測試（%s）' % (mode, why))
         return 0
-    # 快取：同檔案樹、同指令、同設定、同 runner 版本測過全綠就略過
-    lsha = None
-    for line in stdin_text.splitlines():
-        p = line.split()
-        if len(p) >= 4 and p[1] != ZERO:
-            lsha = p[1]
-    tree = (git('rev-parse', '%s^{tree}' % lsha, check=False) if lsha else None) or git('rev-parse', 'HEAD^{tree}', check=False)
+    if nocache:
+        print('[ci] %s' % nocache)
     cd = common_dir()
-    key = hashlib.sha256(json.dumps([VERSION, tree, cmds, cfg['_hash']], ensure_ascii=False).encode('utf-8')).hexdigest()[:40]
     cdir = cache_dir(cd)
-    if tree and os.path.isfile(os.path.join(cdir, key)):
+    if key and os.path.isfile(os.path.join(cdir, key)):
         print('[ci] 命中快取：這個檔案樹與指令已測過全綠，略過（%s）' % why)
         return 0
     start = time.time()
@@ -388,7 +428,7 @@ def cmd_pre_push():
     if bad:
         print('[ci] %s 沒過，push 已擋下。讀輸出、分類處理，不要繞過（WORKFLOW.md〈測試／本機 CI 紅燈處理〉）。' % bad, file=sys.stderr)
         return 1
-    if tree:
+    if key:
         open(os.path.join(cdir, key), 'w').write(time.strftime('%Y-%m-%d %H:%M:%S\n'))
         prune_cache(cdir)
     label = '全套快速測試' if mode == 'full' else '範圍化：%s' % '、'.join(sorted(set(names)))

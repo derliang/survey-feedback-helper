@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { tableFromCsv } from '../core';
-import { analyzeColumns, detectScale, scaleSuspect, suspectScoreColumns } from './columns';
+import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
+import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -55,15 +55,86 @@ describe('內容猜題型：完整句子傾向開放題（#226）', () => {
     const col = guess('想說的話', Array.from({ length: 12 }, (_, i) => (i % 2 ? '時間不夠，作業太多' : '沒有')));
     expect(col?.role).toBe('comment');
   });
-  it('短選項（是／否、同意）仍判為選擇題，且不標拿不準', () => {
-    for (const opts of [['是', '否'], ['非常同意', '同意', '普通', '不同意']]) {
-      const col = guess('選項題', Array.from({ length: 20 }, (_, i) => opts[i % opts.length] as string));
-      expect(col?.role).toBe('choice');
-      expect(col?.uncertain).toBeUndefined();
-    }
+  it('短選項（是／否）仍判為選擇題，且不標拿不準', () => {
+    const col = guess('選項題', Array.from({ length: 20 }, (_, i) => (i % 2 ? '是' : '否')));
+    expect(col?.role).toBe('choice');
+    expect(col?.uncertain).toBeUndefined();
+  });
+  it('同意度標籤（非常同意～不同意）判成評分、請確認（Issue #258）', () => {
+    const opts = ['非常同意', '同意', '普通', '不同意'];
+    const col = guess('選項題', Array.from({ length: 20 }, (_, i) => opts[i % opts.length] as string));
+    expect(col).toMatchObject({ role: 'score', confirm: true });
   });
   it('含頓號的選項（國文、數學）不被當成句子', () => {
     const col = guess('科目', Array.from({ length: 20 }, (_, i) => (i % 2 ? '國文、數學' : '英文、自然')));
     expect(col?.role).toBe('choice');
+  });
+});
+
+describe('「班級座號」合成一欄（Issue #357）', () => {
+  it('欄名同時有班級與座號 → 合一欄角色；拆成班級與座號後名單對得上', () => {
+    expect(suggestRoles(['班級座號', '姓名']).map((r) => r.role)).toEqual(['respondentClassSeat', 'respondentName']);
+    expect(splitClassSeat('30105')).toEqual({ class: '301', seat: 5 });
+    expect(splitClassSeat(30105)).toEqual({ class: '301', seat: 5 });
+    expect(splitClassSeat('3105')).toEqual({ class: '31', seat: 5 });
+    expect(splitClassSeat('王小明')).toBeNull();
+    const table = tableFromCsv(['班級座號,姓名', '30105,王小明'].join('\n'));
+    const cols = analyzeColumns(table);
+    const refs = personRefs(table, cols, 'respondent');
+    expect(refs[0]).toMatchObject({ class: '301', seat: 5, name: '王小明' });
+    const c = compareRoster([{ class: '301', seat: 5, name: '王小明' }], [{ id: 0, person: refs[0]! }]);
+    expect(c.results[0]!.match.status).toBe('ok');
+  });
+  it('另有單獨的班級欄時以單獨欄為準', () => {
+    const table = tableFromCsv(['班級,班級座號,姓名', '302,30105,王小明'].join('\n'));
+    expect(personRefs(table, analyzeColumns(table), 'respondent')[0]).toMatchObject({ class: '302', seat: 5 });
+  });
+});
+
+describe('電子郵件欄（Issue #257）', () => {
+  it('欄名或內容是信箱 → 當身分欄，不當開放意見', () => {
+    const table = tableFromCsv(['電子郵件地址,姓名,想說的話', 'a01@example.com,甲,很好', 'b02@example.com,乙,不錯'].join('\n'));
+    expect(analyzeColumns(table)[0]).toMatchObject({ role: 'respondentEmail', confirm: false });
+    const noTitle = tableFromCsv(['欄一,姓名', 'a01@example.com,甲', 'b02@example.com,乙', 'c03@example.com,丙'].join('\n'));
+    expect(analyzeColumns(noTitle)[0]).toMatchObject({ role: 'respondentEmail', confirm: true });
+    expect(suggestRoles(['意見信箱'])[0]!.role).toBe('comment');
+  });
+  it('有信箱時，重複填答以信箱判斷（姓名寫法不同也抓得到）', () => {
+    const table = tableFromCsv(['電子郵件地址,姓名,分數', 'A01@example.com,王小明,5', 'a01@example.com,王曉明,4', 'b02@example.com,李大華,3'].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(personRefs(table, cols, 'respondent')[0]).toMatchObject({ email: 'A01@example.com', name: '王小明' });
+    const dups = findDuplicates(buildCheckRecords(table, cols), false);
+    expect(dups.map((d) => d.ids)).toEqual([[0, 1]]);
+    expect(dups[0]!.label).toBe('王小明');
+  });
+});
+
+describe('百分制與 1～7 分量表（Issue #246）', () => {
+  it('85／90／78 判成評分（請確認）、量表 0～100', () => {
+    const table = tableFromCsv(['填寫者,被評者,分數', '甲,丁,85', '乙,丁,90', '丙,丁,78'].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(cols[2]).toMatchObject({ role: 'score', confirm: true, uncertain: true });
+    expect(detectScale(table, cols)).toEqual({ min: 0, max: 100 });
+  });
+  it('1～7 分（至少 10 筆、最高剛好 7）判成 1～7；零星打錯的 11 仍是 0～10', () => {
+    const seven = tableFromCsv(['填寫者,分數', ...Array.from({ length: 12 }, (_, i) => `甲${i},${(i % 7) + 1}`)].join('\n'));
+    expect(detectScale(seven, analyzeColumns(seven))).toEqual({ min: 1, max: 7 });
+    const typo = tableFromCsv(['填寫者,分數', ...Array.from({ length: 12 }, (_, i) => `甲${i},${i % 10}`), '乙,11'].join('\n'));
+    expect(judgeScale(scoreStats(typo, analyzeColumns(typo))).scale).toEqual({ min: 0, max: 10 });
+  });
+  it('量表選項：三種常用的，加上目前的其他範圍', () => {
+    expect(scaleChoices({ min: 0, max: 10 })).toHaveLength(3);
+    expect(scaleChoices({ min: 1, max: 7 }).at(-1)).toEqual({ min: 1, max: 7 });
+  });
+});
+
+describe('文字標籤量表的欄位判斷（Issue #258）', () => {
+  it('滿意度標籤欄判成評分、量表 1～5，並帶入滿意度標籤', () => {
+    const vals = ['非常滿意', '滿意', '普通', '滿意', '非常滿意', '不滿意'];
+    const table = tableFromCsv(['填寫者,對課程的滿意度', ...vals.map((v, i) => `甲${i},${v}`)].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(cols[1]).toMatchObject({ role: 'score', confirm: true });
+    expect(detectScale(table, cols)).toEqual({ min: 1, max: 5 });
+    expect(detectScaleLabels(table, cols)?.at(-1)?.label).toBe('非常滿意');
   });
 });

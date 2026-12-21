@@ -4,6 +4,7 @@ import { setStats, useApp } from '../../app/store';
 import { cellText, countVoteIssues, type VoteIssueKind } from '../../core';
 import { Notice } from '../parts/parts';
 import { vt } from '../strings-vote';
+import { strings as S } from '../strings';
 
 /** 票選防弊四項成組畫面（D47／D48）：件數、狀態、逐人名單、隱藏「投給誰」，全部決定後才看正式結果。 */
 export function VoteGuard({ v }: { v: VoteResult }) {
@@ -70,7 +71,7 @@ export function VoteGuard({ v }: { v: VoteResult }) {
                     const picks = Object.entries(b.picks)
                       .filter(([, who]) => who !== null)
                       .map(([c, who]) => `${label.get(c) ?? c}：${who}`)
-                      .join('、');
+                      .join(S.listSep);
                     return (
                       <div key={String(id)} class="guard-ballot">
                         <span class="who">
