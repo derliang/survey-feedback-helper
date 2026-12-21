@@ -4,6 +4,8 @@ import { type Cell, cellText, isBlankCell, parseNumber, parseTimestamp } from '.
 export interface Table {
   headers: string[];
   rows: Cell[][];
+  /** 讀檔時排除的底部統計列（「合計」「平均」…，依原檔由上到下）；沒有排除時不設（Issue #367）。 */
+  dropped?: string[];
 }
 
 /** 讀檔介面：xlsx 與 Google 試算表的讀取器只要產生「已解析的列」即可。 */
@@ -106,7 +108,19 @@ function detectHeaderRow(raw: readonly (readonly Cell[])[], first: number): numb
   return cand.some(looksLikeValue) ? first : first + idx;
 }
 
-const SUMMARY_LABEL = /^(平均|合計|總計|小計|總平均)$/;
+const SUMMARY_LABEL = /^(平均|合計|總計|小計|總平均|平均值|總和|average|avg|mean|total|sum|subtotal)[:：]?$/i;
+
+/**
+ * 老師自己加在表格最下面的統計列：第一個有字的格子（在最左兩欄）是「平均／合計／Total…」，
+ * 其他有字的格子都是數字（Issue #367）。回傳那個標籤；不是就回傳 null。
+ */
+function summaryLabel(r: readonly Cell[]): string | null {
+  const first = r.findIndex((c) => !isBlankCell(c));
+  if (first < 0 || first > 1) return null;
+  const label = cellText(r[first]);
+  if (!SUMMARY_LABEL.test(label)) return null;
+  return r.every((c, i) => i === first || isBlankCell(c) || parseNumber(c) !== null) ? label : null;
+}
 
 /**
  * 把列陣列整理成資料表：第一個非空白列當標題，資料列補齊到標題長度，
@@ -120,14 +134,20 @@ export function tableFromRows(raw: readonly (readonly Cell[])[]): Table {
   // 尾端沒有欄名的欄：整欄空白才略過；資料列有值就保留，給預設欄名請老師在欄位對應確認（Issue #124）
   const titleSkipped = first > raw.findIndex((r) => r.some((c) => !isBlankCell(c)));
   let body = raw.slice(first + 1);
-  // 只在上方有標題文字的表格，才把最後一列「平均／合計」類統計列排除，避免誤刪真實回覆
-  if (titleSkipped) {
-    while (body.length > 0) {
-      const lastRow = body[body.length - 1] as readonly Cell[];
-      if (!lastRow.some((c) => !isBlankCell(c))) body = body.slice(0, -1);
-      else if (lastRow.some((c) => typeof c === 'string' && SUMMARY_LABEL.test(c.trim()))) body = body.slice(0, -1);
-      else break;
+  // 最下面「平均／合計」類統計列排除（Issue #367）：一般回應檔要求標籤在最左兩欄、其他格都是數字；
+  // 上方有標題文字的整理過表格（#209）沿用較寬的規則：任一格是統計標籤就算
+  const dropped: string[] = [];
+  while (body.length > 0) {
+    const lastRow = body[body.length - 1] as readonly Cell[];
+    if (!lastRow.some((c) => !isBlankCell(c))) {
+      body = body.slice(0, -1);
+      continue;
     }
+    const loose = titleSkipped ? lastRow.find((c) => typeof c === 'string' && SUMMARY_LABEL.test(c.trim())) : undefined;
+    const label = summaryLabel(lastRow) ?? (loose === undefined ? null : cellText(loose));
+    if (label === null) break;
+    dropped.unshift(label);
+    body = body.slice(0, -1);
   }
   const lastFilled = body.reduce((m, r) => {
     for (let i = r.length - 1; i > m; i--) if (!isBlankCell(r[i])) return i;
@@ -146,7 +166,7 @@ export function tableFromRows(raw: readonly (readonly Cell[])[]): Table {
     });
     rows.push(padded);
   }
-  return { headers, rows };
+  return dropped.length > 0 ? { headers, rows, dropped } : { headers, rows };
 }
 
 export function tableFromCsv(text: string, delimiter = ','): Table {

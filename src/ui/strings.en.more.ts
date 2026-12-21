@@ -337,6 +337,7 @@ export const enMore: DeepPartial<Strings> = {
     merge: 'Merge into',
     markHandled: 'Mark as handled',
     excludedN: (n) => `${n} response(s) excluded`,
+    droppedRows: (labels) => `Summary rows at the bottom of the sheet (${labels}) are not responses and were left out when reading the file.`,
     scoreLine: (row, v, kind) => `Row ${row}: ${v} (${kind === 'outOfRange' ? 'out of range' : 'not a number'})`,
     rowLine: (row) => `Row ${row}`,
     leadTargets: 'These people rated have only 1 response while others have several, so a classmate may have mistyped the name. This is only a reminder and changes no data; correct the name in the original file and load it again so the responses are counted together.',

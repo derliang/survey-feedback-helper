@@ -366,6 +366,7 @@ export const strings = {
     merge: '合併成',
     markHandled: '標為已處理',
     excludedN: (n: number) => `已排除 ${n} 筆回覆`,
+    droppedRows: (labels: string) => `表格最下面的統計列（${labels}）不是作答，讀檔時已自動排除。`,
     scoreLine: (row: number, v: string, kind: string) => `第 ${row} 列：${v}（${kind === 'outOfRange' ? '超出範圍' : '不是數字'}）`,
     rowLine: (row: number) => `第 ${row} 列`,
     leadTargets: '這幾位被評者只有 1 筆回覆，其他人都有多筆，可能是同學打錯姓名。這裡只提醒，不會改資料；請回到問卷原檔改成正確姓名後重新讀取，名次才會合併計算。',

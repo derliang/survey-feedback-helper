@@ -207,3 +207,37 @@ describe('欄名列偵測（#209）', () => {
     expect(t.rows).toHaveLength(2);
   });
 });
+
+describe('底部統計列（Issue #367）', () => {
+  it('一般回應檔（標題在第 1 列）最後的「平均」「合計」列也排除，並記下排除了哪些', () => {
+    const t = tableFromRows([
+      ['時間戳記', '姓名', 'Q1', 'Q2'],
+      ['2026/1/1 10:00:00', '甲', 4, 5],
+      ['2026/1/1 10:01:00', '乙', 2, 3],
+      [null, null, null, null],
+      ['合計', null, 6, 8],
+      ['平均', '', 3, '4'],
+    ]);
+    expect(t.rows).toHaveLength(2);
+    expect(t.dropped).toEqual(['合計', '平均']);
+  });
+  it('英文 Average、Total 也認得；標籤在第二欄（第一欄空白）也算', () => {
+    const t = tableFromRows([
+      ['Timestamp', 'Name', 'Q1'],
+      ['x', 'A', 4],
+      [null, 'Average', 4],
+      ['Total', null, 4],
+    ]);
+    expect(t.rows).toHaveLength(1);
+    expect(t.dropped).toEqual(['Average', 'Total']);
+  });
+  it('其他格有文字（真的有人叫「平均」或回答平均）時不排除', () => {
+    const t = tableFromRows([
+      ['姓名', '意見'],
+      ['甲', '很好'],
+      ['平均', '我覺得還可以'],
+    ]);
+    expect(t.rows).toHaveLength(2);
+    expect(t.dropped).toBeUndefined();
+  });
+});
