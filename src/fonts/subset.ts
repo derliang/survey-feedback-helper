@@ -37,7 +37,8 @@ let hb: Promise<HbExports> | undefined;
 
 /** 載入並初始化 HarfBuzz wasm（只做一次）。`wasm` 是 wasm 位元組或 fetch 的 Response。 */
 export function initSubset(wasm: BufferSource | Promise<Response> | Response): Promise<HbExports> {
-  hb ??= (async () => {
+  if (hb) return hb;
+  const p = (async () => {
     const src = await wasm;
     const { instance } =
       src instanceof Response
@@ -47,7 +48,12 @@ export function initSubset(wasm: BufferSource | Promise<Response> | Response): P
     ex._initialize();
     return ex;
   })();
-  return hb;
+  hb = p;
+  // 失敗（例如斷線拿到錯誤的 wasm）不可永久保留，否則「再試一次」永遠失敗（#296）
+  p.catch(() => {
+    if (hb === p) hb = undefined;
+  });
+  return p;
 }
 
 export interface SubsetOptions {

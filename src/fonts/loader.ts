@@ -63,9 +63,15 @@ export interface Fonts {
 }
 
 let cache: { source: FontSource; fonts: Promise<Fonts> } | undefined;
+let defaultSource: FontSource | undefined;
+
+/** 瀏覽器預設來源的單例：快取以來源物件比對，預設來源必須是同一個物件才會命中（#295）。 */
+export function defaultFontSource(): FontSource {
+  return (defaultSource ??= browserFontSource());
+}
 
 /** 載入字型與子集化引擎；同一來源只做一次（含解壓）。失敗時清除快取，下次可重試。 */
-export function loadFonts(source: FontSource = browserFontSource()): Promise<Fonts> {
+export function loadFonts(source: FontSource = defaultFontSource()): Promise<Fonts> {
   if (cache?.source === source) return cache.fonts;
   const fonts = (async () => {
     const [woff2] = await Promise.all([source.fetchFont(), source.fetchWasm().then(initSubset)]);
