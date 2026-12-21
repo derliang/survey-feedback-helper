@@ -67,9 +67,13 @@ export function isSentenceLike(text: string): boolean {
   return /[。！？!?，；]/.test(t) || t.length >= 15;
 }
 
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 /** 只靠內容猜：整欄都是 0～10 的數字 → 評分；選項很少 → 選擇題；文字很長 → 開放意見。 */
 function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncertain?: boolean } | null {
   if (values.length === 0) return null;
+  // 九成以上是電子郵件：當身分欄，不當開放意見（學生信箱不該出現在統計與輸出，Issue #257）
+  if (values.filter((v) => EMAIL.test(cellText(v))).length / values.length >= 0.9) return { role: 'respondentEmail', confirm: true };
   const nums = values.map((v) => parseNumber(v));
   // 九成以上是 0～10 的整數就當評分：偶有打錯的 11 或混入一筆文字（如「五分」）不該讓整欄被當成選擇題
   // （資料檢查會再標出超出範圍或無法讀成數字的那一列）
@@ -383,6 +387,10 @@ export function personRefs(table: Table, cols: readonly ColumnInfo[], who: 'resp
       seat: pick(r, cols, `${who}Seat` as Role),
       name: pick(r, cols, `${who}Name` as Role),
     };
+    if (who === 'respondent') {
+      const mail = pick(r, cols, 'respondentEmail');
+      if (!isBlankCell(mail)) ref.email = mail;
+    }
     if (!merged) return ref;
     const raw = pick(r, cols, `${who}ClassSeat` as Role);
     const cs = splitClassSeat(raw);

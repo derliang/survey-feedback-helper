@@ -45,6 +45,13 @@ describe('detectVoteIssues', () => {
     const inc = decideInclusion(bs, detectVoteIssues(bs), { ...DEFAULT_VOTE_RULES, time: 'exclude' });
     expect(inc.decisions.every((d) => d.included)).toBe(true);
   });
+  it('有電子郵件時，同人多票以信箱判斷（Issue #257）', () => {
+    const bs: Ballot[] = [
+      { id: 0, voter: { name: '王小明', email: 'a@x.tw' }, picks: { 班長: '乙' } },
+      { id: 1, voter: { name: '王曉明', email: 'A@X.tw' }, picks: { 班長: '丙' } },
+    ];
+    expect(detectVoteIssues(bs).filter((i) => i.kind === 'multi').map((i) => i.ballotIds)).toEqual([[0, 1]]);
+  });
   it('空白票：全部職位都沒投', () => {
     const issues = detectVoteIssues([ballot(0, '甲', { 班長: '', 副班長: null }), ballot(1, '乙', {})]);
     expect(issues.filter((i) => i.kind === 'blank').map((i) => i.ballotIds[0])).toEqual([0, 1]);

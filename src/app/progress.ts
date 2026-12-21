@@ -39,7 +39,7 @@ export function respondentRefs(s: Session): PersonRef[] {
   const accepted = acceptedStudents(s, rosterStudents(s));
   return refs.map((p, i) => {
     const st = accepted.get(i);
-    return st ? { class: st.class, seat: st.seat, name: st.name } : p;
+    return st ? { ...p, class: st.class, seat: st.seat, name: st.name } : p;
   });
 }
 

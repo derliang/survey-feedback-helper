@@ -191,6 +191,7 @@ export const strings = {
       respondentSeat: '填寫者座號',
       respondentClassSeat: '填寫者班級座號（合一欄）',
       respondentName: '填寫者姓名',
+      respondentEmail: '填寫者電子郵件（只用來認人，不列入統計）',
       targetClass: '被評對象班級',
       targetSeat: '被評對象座號',
       targetClassSeat: '被評對象班級座號（合一欄）',

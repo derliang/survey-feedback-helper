@@ -12,6 +12,8 @@ export interface PersonRef {
   class?: Cell;
   seat?: Cell;
   name?: Cell;
+  /** 表單收集的電子郵件（只有填寫者有）；有的話是最可靠的身分鍵（Issue #257）。 */
+  email?: Cell;
 }
 
 /**

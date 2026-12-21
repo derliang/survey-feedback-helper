@@ -173,6 +173,7 @@ export const enMore: DeepPartial<Strings> = {
       respondentSeat: 'Respondent seat no.',
       respondentClassSeat: 'Respondent class + seat (one column)',
       respondentName: 'Respondent name',
+      respondentEmail: 'Respondent email (identity only, not analysed)',
       targetClass: 'Presenter class',
       targetSeat: 'Presenter seat no.',
       targetClassSeat: 'Presenter class + seat (one column)',

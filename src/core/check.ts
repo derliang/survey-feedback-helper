@@ -1,4 +1,4 @@
-import { type Cell, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
+import { type Cell, cellText, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
 
 /** 資料檢查的輸入：每份回覆一筆，id 通常是資料列索引。 */
@@ -26,6 +26,13 @@ export function personKey(p: PersonRef | undefined): string | null {
   return `${normalizeClass(p?.class)}|${name}`;
 }
 
+/** 同一位填寫者的比對鍵：有電子郵件就用信箱（大小寫不分），否則用班級＋姓名（Issue #257）。 */
+export function respondentKey(p: PersonRef | undefined): string | null {
+  const mail = cellText(p?.email).normalize('NFKC').toLowerCase();
+  if (mail !== '') return `@${mail}`;
+  return personKey(p);
+}
+
 /** 比對鍵（班級|姓名）取出姓名。 */
 function nameOfKey(k: string): string {
   return k.split('|').slice(1).join('|') || k;
@@ -47,18 +54,19 @@ export function findDuplicates(records: readonly CheckRecord[], withTarget: bool
   const seatOf = new Map<number, number | null>();
   for (const r of records) {
     seatOf.set(r.id, normalizeSeat(r.respondent?.seat));
-    const who = personKey(r.respondent);
+    const who = respondentKey(r.respondent);
     if (who === null) continue;
     let key = who;
-    let label = nameOfKey(who);
+    const nameKey = personKey(r.respondent);
+    let label = nameKey === null ? who.slice(1) : nameOfKey(nameKey);
     if (withTarget) {
       const t = personKey(r.target);
       if (t === null) continue;
       key = `${who}→${t}`;
-      label = `${nameOfKey(who)} → ${nameOfKey(t)}`;
+      label = `${label} → ${nameOfKey(t)}`;
     }
     groups.set(key, [...(groups.get(key) ?? []), r.id]);
-    labels.set(key, label);
+    if (!labels.has(key)) labels.set(key, label);
   }
   return [...groups]
     .filter(([, ids]) => ids.length > 1)

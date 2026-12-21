@@ -1,6 +1,6 @@
 import { type Cell, cellText, isBlankCell, isDayFirstColumn, normalizeName, parseTimestamp } from './text';
 import { type PersonRef } from './roster';
-import { personKey } from './check';
+import { personKey, respondentKey } from './check';
 import { seededShuffle } from './random';
 
 /** 一張票（一份回覆）。picks：職位 → 投給誰（空白或 null 表示該職位沒投）。 */
@@ -83,7 +83,7 @@ export function detectVoteIssues(ballots: readonly Ballot[], opts: DetectOptions
 
   const byVoter = new Map<string, (string | number)[]>();
   for (const b of ballots) {
-    const k = personKey(b.voter);
+    const k = respondentKey(b.voter);
     if (k !== null) byVoter.set(k, [...(byVoter.get(k) ?? []), b.id]);
   }
   for (const [voterKey, ids] of byVoter) if (ids.length > 1) issues.push({ kind: 'multi', ballotIds: ids, voterKey });

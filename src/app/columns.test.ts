@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compareRoster, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
-import { analyzeColumns, detectScale, personRefs, scaleSuspect, suspectScoreColumns } from './columns';
+import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
+import { analyzeColumns, buildCheckRecords, detectScale, personRefs, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -85,5 +85,23 @@ describe('「班級座號」合成一欄（Issue #357）', () => {
   it('另有單獨的班級欄時以單獨欄為準', () => {
     const table = tableFromCsv(['班級,班級座號,姓名', '302,30105,王小明'].join('\n'));
     expect(personRefs(table, analyzeColumns(table), 'respondent')[0]).toMatchObject({ class: '302', seat: 5 });
+  });
+});
+
+describe('電子郵件欄（Issue #257）', () => {
+  it('欄名或內容是信箱 → 當身分欄，不當開放意見', () => {
+    const table = tableFromCsv(['電子郵件地址,姓名,想說的話', 'a01@example.com,甲,很好', 'b02@example.com,乙,不錯'].join('\n'));
+    expect(analyzeColumns(table)[0]).toMatchObject({ role: 'respondentEmail', confirm: false });
+    const noTitle = tableFromCsv(['欄一,姓名', 'a01@example.com,甲', 'b02@example.com,乙', 'c03@example.com,丙'].join('\n'));
+    expect(analyzeColumns(noTitle)[0]).toMatchObject({ role: 'respondentEmail', confirm: true });
+    expect(suggestRoles(['意見信箱'])[0]!.role).toBe('comment');
+  });
+  it('有信箱時，重複填答以信箱判斷（姓名寫法不同也抓得到）', () => {
+    const table = tableFromCsv(['電子郵件地址,姓名,分數', 'A01@example.com,王小明,5', 'a01@example.com,王曉明,4', 'b02@example.com,李大華,3'].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(personRefs(table, cols, 'respondent')[0]).toMatchObject({ email: 'A01@example.com', name: '王小明' });
+    const dups = findDuplicates(buildCheckRecords(table, cols), false);
+    expect(dups.map((d) => d.ids)).toEqual([[0, 1]]);
+    expect(dups[0]!.label).toBe('王小明');
   });
 });
