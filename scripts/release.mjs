@@ -10,11 +10,23 @@
 // 版號取自 package.json；--yes 要求版號不是 0.0.0，且 tag 還沒存在（要先升版號）。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { hostname, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NO_GOOGLE_MESSAGE, distHasGoogleConfig, trackedEnvFiles } from './release-env.mjs';
-import { buildVersionJson, changelogHint, isValidVersion, releaseNotes, tagName } from './release-meta.mjs';
+import {
+  KEEP_RELEASES,
+  RELEASE_AUTHOR,
+  buildVersionJson,
+  changelogHint,
+  isValidVersion,
+  nodeVersionProblem,
+  pagesFilesToRemove,
+  parseFileList,
+  releaseBlockers,
+  releaseNotes,
+  tagName,
+} from './release-meta.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = new Set(process.argv.slice(2));
@@ -31,8 +43,15 @@ const fail = (msg) => {
 
 if (publish && skipCi) fail('--yes 不能搭配 --skip-ci：真正發布一定要先跑完整檢查。');
 
-const author = hostname() === 'Liang-NB' ? 'Claude-laptop' : 'Claude-desktop';
+// 署名依去識別化規則一律用 derliang（#354）
+const authorArgs = ['-c', `user.name=${RELEASE_AUTHOR.name}`, '-c', `user.email=${RELEASE_AUTHOR.email}`];
 console.log(`模式：${publish ? '正式發布（--yes）' : 'dry-run（不會 commit、不會 push）'}`);
+
+// 0. Node 版本（CLAUDE.md 要求 Node 24）：不同主版號只警告，不擋發布（雲端環境可能是其他版本）
+{
+  const p = nodeVersionProblem(process.versions.node);
+  if (p) console.warn(`[警告] ${p}`);
+}
 
 // 1. 來源狀態
 if (git(root, 'status', '--porcelain')) fail('工作樹有未提交的修改，請先 commit 或還原。');
@@ -54,6 +73,14 @@ console.log(`版號：${version}（tag ${tag}）`);
 if (!isValidVersion(version)) fail(`package.json 的版號不是 x.y.z：${version}`);
 const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
 console.log(changelogHint(changelog, version));
+{
+  // CHANGELOG 沒有版本區段時，--yes 直接停止（#354）
+  const blockers = releaseBlockers({ changelog, version });
+  for (const p of blockers) {
+    if (publish) fail(p);
+    console.warn(`[警告] ${p}（dry-run 僅提醒；--yes 會被擋）`);
+  }
+}
 {
   const problems = [];
   if (version === '0.0.0') problems.push('版號仍是 0.0.0，請先在 package.json 升版號');
@@ -117,9 +144,34 @@ try {
   git(root, 'worktree', 'add', '--detach', wt, hasRemote ? 'origin/gh-pages' : 'HEAD');
   added = true;
   if (!hasRemote) git(wt, 'checkout', '--orphan', 'gh-pages-new');
-  for (const name of readdirSync(wt)) {
-    if (name !== '.git') rmSync(join(wt, name), { recursive: true, force: true });
+  // 保留最近幾版的 assets：開著舊版的分頁之後還要延遲載入舊檔（例如輸出頁），全刪會 404（#339）
+  const keepLists = [];
+  if (hasRemote) {
+    for (let n = 0; n < KEEP_RELEASES; n++) {
+      for (const file of ['files.json', 'precache.json']) {
+        let list = null;
+        try {
+          list = parseFileList(git(root, 'show', `origin/gh-pages~${n}:${file}`));
+        } catch {
+          /* 這一版沒有這個檔，或歷史不夠長 */
+        }
+        if (list) {
+          keepLists.push(list);
+          break;
+        }
+      }
+    }
   }
+  const current = hasRemote ? git(wt, 'ls-files').split('\n').filter(Boolean) : [];
+  const toRemove = pagesFilesToRemove(current, keepLists);
+  for (const f of toRemove) rmSync(join(wt, f), { force: true });
+  for (const name of readdirSync(wt)) {
+    // 沒有被 git 追蹤的殘留（理論上沒有）：除了 .git 與 assets 一律清掉
+    if (name !== '.git' && name !== 'assets' && !current.some((f) => f === name || f.startsWith(`${name}/`))) {
+      rmSync(join(wt, name), { recursive: true, force: true });
+    }
+  }
+  console.log(`保留最近 ${keepLists.length} 版清單裡的舊 assets；刪除 ${toRemove.filter((f) => f.startsWith('assets/')).length} 個更舊的檔案。`);
   cpSync(join(root, 'dist'), wt, { recursive: true });
   writeFileSync(join(wt, '.nojekyll'), '');
   const versionJson = buildVersionJson({ version, commit: mainSha });
@@ -140,12 +192,7 @@ try {
       console.log(`\n這是 dry-run，未做任何變更。使用者說「發布」後執行：npm run release -- --yes`);
     } else {
       const msg = `發布 ${mainSha.slice(0, 7)}（來源 main ${mainSha}）`;
-      git(
-        wt,
-        '-c', `user.name=${author}`,
-        '-c', 'user.email=noreply@anthropic.com',
-        'commit', '-m', msg,
-      );
+      git(wt, ...authorArgs, 'commit', '-m', msg);
       const sha = git(wt, 'rev-parse', 'HEAD');
       // 一般 push（不加 --force）；遠端有人搶先更新時會被拒絕
       git(wt, 'push', 'origin', 'HEAD:refs/heads/gh-pages');
@@ -156,12 +203,7 @@ try {
 
       // 發布已完成；以下 tag 與 Release 失敗只警告，不影響已上線的站
       try {
-        git(
-          root,
-          '-c', `user.name=${author}`,
-          '-c', 'user.email=noreply@anthropic.com',
-          'tag', '-a', tag, mainSha, '-m', `${tag}（${versionJson.releaseDate}）`,
-        );
+        git(root, ...authorArgs, 'tag', '-a', tag, mainSha, '-m', `${tag}（${versionJson.releaseDate}）`);
         git(root, 'push', 'origin', `refs/tags/${tag}`);
         console.log(`已建立並推送 tag ${tag} → ${mainSha.slice(0, 7)}`);
         const gh = spawnSync(

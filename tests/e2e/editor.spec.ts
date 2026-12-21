@@ -168,7 +168,22 @@ test('沒有資料夾時提示下載備份；有資料夾時重開後範本還�
   await page.getByRole('button', { name: '「班級總表」的選單' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '複製' }).click();
   await expect(page.getByText('尚未選擇資料夾')).toBeHidden();
-  await page.waitForTimeout(800);
+  // 等範本真的寫進資料夾才重開（不用寫死的等待，機器吃重時也不會在寫入中途重載，#351）
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          try {
+            const dir = await navigator.storage.getDirectory();
+            const text = await (await (await dir.getFileHandle('問卷小幫手範本與版面.sfh')).getFile()).text();
+            return (JSON.parse(text) as { templates?: unknown[] }).templates?.length ?? 0;
+          } catch {
+            return 0;
+          }
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(1);
   await page.reload();
   await expect(page.getByText('已取得資料夾存取權')).toBeVisible();
   await page.getByRole('button', { name: '範本與版面' }).click();

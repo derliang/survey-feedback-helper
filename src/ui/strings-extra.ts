@@ -16,6 +16,11 @@ export const extraZh = {
     thirdParty: '第三方元件與授權',
     report: '回報問題',
     note: '連結會在新分頁開啟 GitHub；本程式不會因此傳送任何問卷資料。',
+    checkUpdate: '檢查更新',
+    checking: '檢查中…',
+    latest: (v: string) => `已經是最新版本（${v}）。`,
+    newer: (v: string) => `線上已有 ${v}，正在背景下載；下載好會跳出「有新版本」。`,
+    checkFailed: '現在連不上正式站，請稍後再試。',
   },
   offline: {
     banner: '目前沒有網路。已載入的畫面可以繼續用；輸出用的字型若還沒存過，輸出可能失敗。',
@@ -32,6 +37,13 @@ export const extraZh = {
   },
   boot: { title: '問卷回饋小幫手', preparing: '正在準備…', note: '載入的是網頁程式本身，不含任何學生資料。' },
   loadState: { loading: '載入中…', failTitle: '這個畫面沒有載入成功', failBody: '可能是網路中斷。你的資料還在，按「重新載入」再試一次。', retry: '重新載入', back: '回上一步' },
+  crash: {
+    title: '這個畫面出了問題，你的資料還在',
+    body: '按「回上一步」回到前一個畫面繼續。按「重新整理」會清掉還沒輸出的資料，要重新選檔。',
+    back: '回上一步',
+    reload: '重新整理',
+    async: '剛才的動作沒有完成，請再試一次；一直發生的話，先輸出需要的檔案再重新整理。',
+  },
   loadFail: { view: '畫面載入失敗，請檢查網路後重新整理。', guide: '教學頁載入失敗，請檢查網路後重新整理。', editor: '編輯器載入失敗，請檢查網路後重新整理。' },
   check: { rows: (list: string) => `第 ${list} 列`, more: (n: number) => `…還有 ${n} 筆`, sep: '、' },
   compare: {
@@ -164,6 +176,8 @@ export const extraZh = {
   },
   store: {
     folderWriteFail: '設定未能存入資料夾；請立即點「下載設定檔」保存，以免關閉頁面後遺失變更。',
+    folderPermissionLost: '瀏覽器已收回資料夾的存取權，這次的變更還沒存進去；請點「重新選擇並授權資料夾」後再存一次。',
+    folderGone: '找不到原本的資料夾（可能已被移動或刪除），這次的變更還沒存進去；請重新選擇資料夾。',
     folderUnusable: '無法使用這個資料夾，請換一個資料夾試試。',
     configLoaded: (n: number) => `已載入設定檔，共 ${n} 份問卷設定。`,
     kindReasonSaved: '沿用之前存的設定。',
@@ -226,6 +240,11 @@ export const extraEn: Extra = {
     thirdParty: 'Third-party components and licenses',
     report: 'Report a problem',
     note: 'Links open GitHub in a new tab; no survey data is sent by this app.',
+    checkUpdate: 'Check for updates',
+    checking: 'Checking…',
+    latest: (v) => `You have the latest version (${v}).`,
+    newer: (v) => `Version ${v} is available and is downloading in the background; you will be asked to update when it is ready.`,
+    checkFailed: 'Cannot reach the site right now. Please try again later.',
   },
   offline: {
     banner: 'You are offline. Screens already loaded keep working; export may fail if the export fonts have not been saved yet.',
@@ -242,6 +261,13 @@ export const extraEn: Extra = {
   },
   boot: { title: 'Survey Feedback Helper', preparing: 'Getting ready…', note: 'What is loading is the web app itself, with no student data.' },
   loadState: { loading: 'Loading…', failTitle: 'This screen did not load', failBody: 'The network may have dropped. Your data is still here; press Reload to try again.', retry: 'Reload', back: 'Back' },
+  crash: {
+    title: 'Something went wrong on this screen. Your data is still here',
+    body: 'Press Back to return to the previous screen. Refresh clears data that has not been exported, and you will need to choose the file again.',
+    back: 'Back',
+    reload: 'Refresh',
+    async: 'The last action did not finish. Please try again. If it keeps happening, export what you need first, then refresh.',
+  },
   loadFail: {
     view: 'This screen could not be loaded. Please check your network and reload.',
     guide: 'The guide could not be loaded. Please check your network and reload.',
@@ -378,6 +404,8 @@ export const extraEn: Extra = {
   },
   store: {
     folderWriteFail: 'The settings could not be saved to the folder. Press “Download settings file” now, so the changes are not lost when you close the page.',
+    folderPermissionLost: 'The browser took back access to the folder, so these changes are not saved yet. Press “Choose and allow the folder again”, then save again.',
+    folderGone: 'The folder can no longer be found (it may have been moved or deleted), so these changes are not saved yet. Please choose the folder again.',
     folderUnusable: 'This folder cannot be used. Please try another folder.',
     configLoaded: (n) => `Settings file loaded: ${n} survey setting(s).`,
     kindReasonSaved: 'Using the settings saved earlier.',

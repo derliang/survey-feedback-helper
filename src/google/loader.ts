@@ -16,6 +16,7 @@ export const loadScript: ScriptLoader = (url) => {
     el.onload = () => resolve();
     el.onerror = () => {
       pending.delete(url);
+      el.remove(); // 重試時不要在 head 裡累積重複的 <script>（#345）
       reject(new TypeError(`無法載入 ${url}`));
     };
     document.head.appendChild(el);

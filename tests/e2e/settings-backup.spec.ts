@@ -33,7 +33,7 @@ test('三層設定：切層、標出來源、還原到上一層、不橫向捲�
   await expect(card.getByLabel('學校名稱')).toHaveValue('');
 });
 
-test('備份與還原：下載整包備份，選回後先看摘要、預設合併', async ({ page }) => {
+test('備份與還原：下載整包備份，選回後先看摘要、預設合併', { tag: '@smoke' }, async ({ page }) => {
   await openSettings(page);
   await settingsTab(page, 'backup');
   const card = page.getByTestId('backup-card');

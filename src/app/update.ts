@@ -9,10 +9,13 @@ export function hasUnsavedWork(): boolean {
   return s.session != null || s.reviewUnsaved || s.courseUnsaved || s.route === 'editor';
 }
 
-/** register-sw 發現新版在等待時呼叫。 */
-export function onUpdateWaiting(applyFn: () => void): void {
+/**
+ * register-sw 發現新版在等待時呼叫。windows 是這個網站目前開著的視窗數（新版 SW 回報）。
+ * 別的視窗可能還有資料，所以只有一個視窗、而且這個視窗也沒有資料時才自動換版（#339）。
+ */
+export function onUpdateWaiting(applyFn: () => void, windows = 1): void {
   apply = applyFn;
-  if (!hasUnsavedWork()) return applyFn();
+  if (windows <= 1 && !hasUnsavedWork()) return applyFn();
   set({ updateReady: true, updateDismissed: false });
 }
 

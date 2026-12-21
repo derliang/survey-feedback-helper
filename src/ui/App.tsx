@@ -5,11 +5,11 @@ import { boot, go, set, useApp } from '../app/store';
 import { strings as S } from './strings';
 import { Notice } from './parts/parts';
 import { TopBar } from './parts/Chrome';
-import { lazyView } from './lazy-view';
+import { lazyView, ScreenBoundary } from './lazy-view';
 import { UpdateDialog } from './views/UpdateDialog';
 import { Home } from './views/Home';
 import { SheetPick } from './views/SheetPick';
-import { FolderDialog, RestartDialog, Settings } from './views/Misc';
+import { FolderDialog, RestartDialog } from './views/Misc';
 import { EditorRoute } from './editor/Loader';
 import { GuideRoute } from './guide/Loader';
 import { CourseRoute } from './views/CourseLoader';
@@ -20,6 +20,7 @@ const MethodView = lazyView(() => import('./views/MethodView').then((m) => m.Met
 const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView));
 const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView));
 const Prepare = lazyView(() => import('./views/Prepare').then((m) => m.Prepare));
+const Settings = lazyView(() => import('./views/SettingsPage').then((m) => m.Settings));
 
 /** 第一次載入畫面（D55／12e）：品牌、進度、骨架與「不含學生資料」說明；index.html 內有同樣的靜態版，JS 還沒載入時就看得到。 */
 function Boot() {
@@ -121,15 +122,18 @@ export function App() {
           </Notice>
         </div>
       )}
-      {st.sheetPick && <SheetPick />}
-      {!st.sheetPick && st.route === 'home' && <Home />}
-      {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
-      {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
-      {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
-      {st.route === 'method' && <MethodView />}
-      {st.route === 'editor' && <EditorRoute />}
-      {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}
-      {st.route === 'settings' && <Settings />}
+      {/* 畫面錯誤邊界（#350）：某個畫面 render 出錯時只換掉這一塊，頁首與資料都還在 */}
+      <ScreenBoundary resetKey={`${st.route}|${st.sheetPick ? 1 : 0}`}>
+        {st.sheetPick && <SheetPick />}
+        {!st.sheetPick && st.route === 'home' && <Home />}
+        {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
+        {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
+        {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
+        {st.route === 'method' && <MethodView />}
+        {st.route === 'editor' && <EditorRoute />}
+        {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}
+        {st.route === 'settings' && <Settings />}
+      </ScreenBoundary>
       <FolderDialog />
       <CloudAlert />
       <RestartDialog />

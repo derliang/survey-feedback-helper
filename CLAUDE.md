@@ -33,7 +33,8 @@ TypeScript + Vite + Preact + Vitest + Playwright；ExcelJS、docx、fflate；PDF
 | 單元測試（統計核心在 `src/core/`，純函式、不碰瀏覽器 API，lint 會擋） | `npm test` |
 | 建置（輸出 `dist/`，base 為 `/survey-feedback-helper/`） | `npm run build` |
 | 效能預算（首頁 gzip 150 KB，需先建置） | `npm run check:budget` |
-| 端對端（桌機、平板、手機觸控；需先建置，自動以 `scripts/serve-dist.mjs` 提供 `dist/`） | `npm run test:e2e` |
+| 端對端（桌機、平板、手機觸控；需先建置，自動以 `scripts/serve-dist.mjs` 提供 `dist/`；`test.only` 一律報錯；連接埠被占用會直接失敗，多 worktree 請各設 `PORT`） | `npm run test:e2e` |
+| 端對端加跑 WebKit、Firefox（只跑標 `@smoke` 的關鍵流程；先 `npx playwright install webkit firefox`，免費） | `E2E_ALL_BROWSERS=1 npm run test:e2e` |
 | 隱私掃描／授權與費用／Google 權限 | `npm run check:privacy`、`npm run check:licenses`、`npm run check:google-scopes` |
 | 以上全部依序跑（型別、lint、單元、隱私、授權、Google 權限、建置、效能預算、e2e；取代原 PR 關卡 CI） | `npm run ci` |
 | 發布 dry-run（先跑 `npm run ci`，再印出將發布到 `gh-pages` 的內容，不動遠端） | `npm run release` |

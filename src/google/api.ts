@@ -11,18 +11,37 @@ export function createSheetsApi(fetchFn: FetchLike): SheetsApi {
   const base = "https://sheets.googleapis.com/v4/spreadsheets";
   return {
     async info(token, spreadsheetId): Promise<SheetInfo> {
+      // 連分頁型別與是否隱藏一起取：圖表分頁（OBJECT）讀值會回 400，隱藏分頁通常不是問卷回覆（#346）
+      const fields = encodeURIComponent("properties.title,sheets.properties(title,sheetType,hidden)");
       const body = (await getJson(
         fetchFn,
-        `${base}/${encodeURIComponent(spreadsheetId)}?fields=properties.title,sheets.properties.title`,
+        `${base}/${encodeURIComponent(spreadsheetId)}?fields=${fields}`,
         token,
       )) as {
         properties?: { title?: string };
-        sheets?: { properties?: { title?: string } }[];
+        sheets?: { properties?: { title?: string; sheetType?: string; hidden?: boolean } }[];
       };
-      return {
-        title: body.properties?.title ?? "",
-        sheets: (body.sheets ?? []).map((s) => s.properties?.title ?? ""),
-      };
+      const sheets: string[] = [];
+      const skipped: string[] = [];
+      for (const s of body.sheets ?? []) {
+        const p = s.properties ?? {};
+        const title = p.title ?? "";
+        if ((p.sheetType ?? "GRID") === "GRID" && !p.hidden) sheets.push(title);
+        else skipped.push(title);
+      }
+      return { title: body.properties?.title ?? "", sheets, skipped };
+    },
+    async batchValues(token, spreadsheetId, sheetTitles): Promise<Cell[][][]> {
+      if (sheetTitles.length === 0) return [];
+      const ranges = sheetTitles.map((t) => `ranges=${encodeURIComponent(quoteSheetTitle(t))}`).join("&");
+      const body = (await getJson(
+        fetchFn,
+        `${base}/${encodeURIComponent(spreadsheetId)}/values:batchGet?${ranges}&valueRenderOption=FORMATTED_VALUE`,
+        token,
+      )) as { valueRanges?: { values?: unknown[][] }[] };
+      return sheetTitles.map((_, i) =>
+        (body.valueRanges?.[i]?.values ?? []).map((row) => row.map((c) => (c == null ? "" : String(c)))),
+      );
     },
     async values(token, spreadsheetId, sheetTitle): Promise<Cell[][]> {
       // 用顯示的樣子讀（時間戳記等維持 Google 表單看到的文字），與讀 xlsx 的結果一致。

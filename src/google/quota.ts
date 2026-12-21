@@ -1,18 +1,38 @@
 import { GoogleApiError } from "./types";
 
 export type GoogleFailure =
-  "quota" | "auth" | "no-access" | "not-found" | "network" | "other";
+  | "quota"
+  | "auth"
+  | "no-access"
+  | "not-found"
+  | "network"
+  | "temporary"
+  | "other";
 
-/** 把 Google API 錯誤分類。403 的 rateLimitExceeded 與 429 都算配額用完。 */
+/** 連線層的錯誤：fetch 失敗（TypeError）、逾時或被中止（#345）。 */
+function isNetworkError(err: unknown): boolean {
+  return (
+    err instanceof TypeError ||
+    (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError"))
+  );
+}
+
+/**
+ * 把 Google API 錯誤分類（#345）：
+ * 429 與 403 的 rate／quota／limit（含 Drive 的 dailyLimitExceeded）是用量上限；
+ * 權限範圍不足（ACCESS_TOKEN_SCOPE_INSUFFICIENT、insufficientPermissions）要重新連接，歸登入；
+ * 其餘 403 是沒權限；5xx 是 Google 暫時忙碌。
+ */
 export function classifyGoogleError(err: unknown): GoogleFailure {
-  if (!(err instanceof GoogleApiError))
-    return err instanceof TypeError ? "network" : "other";
+  if (!(err instanceof GoogleApiError)) return isNetworkError(err) ? "network" : "other";
   const { status, reason } = err;
   if (status === 429) return "quota";
-  if (status === 403 && /rate|quota/i.test(reason)) return "quota";
+  if (status === 403 && /rate|quota|limit/i.test(reason)) return "quota";
   if (status === 401) return "auth";
+  if (status === 403 && /SCOPE_INSUFFICIENT|^insufficientPermissions$/i.test(reason)) return "auth";
   if (status === 403) return "no-access";
   if (status === 404) return "not-found";
+  if (status >= 500) return "temporary";
   return "other";
 }
 
@@ -29,6 +49,8 @@ export function failureMessage(kind: GoogleFailure): string {
       return "找不到這份試算表，可能已被刪除或移動。請重新選擇。";
     case "network":
       return "連不上 Google，請檢查網路後再試，或改用 Excel 檔。";
+    case "temporary":
+      return "Google 暫時忙碌，請稍後再試；急著用可以改用 Excel 檔。";
     default:
       return "讀取 Google 試算表時發生問題。請再試一次，或改用 Excel 檔。";
   }
@@ -38,8 +60,7 @@ export function failureMessage(kind: GoogleFailure): string {
 export type SaveFailure = "network" | "auth" | "rate" | "storage" | "other";
 
 export function classifySaveError(err: unknown): SaveFailure {
-  if (!(err instanceof GoogleApiError))
-    return err instanceof TypeError ? "network" : "other";
+  if (!(err instanceof GoogleApiError)) return isNetworkError(err) ? "network" : "other";
   const { status, reason } = err;
   if (/storageQuotaExceeded/i.test(reason)) return "storage";
   if (status === 429 || /rate|quota/i.test(reason)) return "rate";

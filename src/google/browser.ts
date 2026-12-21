@@ -104,7 +104,12 @@ interface PickerBuilderLike {
   build(): { setVisible(v: boolean): void };
 }
 interface GapiGlobal {
-  gapi: { load(name: string, cb: () => void): void };
+  gapi: {
+    load(
+      name: string,
+      cb: { callback: () => void; onerror?: () => void; timeout?: number; ontimeout?: () => void },
+    ): void;
+  };
   google: {
     picker: {
       PickerBuilder: new () => PickerBuilderLike;
@@ -114,6 +119,9 @@ interface GapiGlobal {
     };
   };
 }
+
+/** gapi.load("picker") 最多等多久。 */
+export const PICKER_LOAD_TIMEOUT_MS = 15_000;
 
 export function createPicker(
   config: Pick<GoogleConfig, "apiKey" | "appId">,
@@ -125,7 +133,15 @@ export function createPicker(
       await load(GAPI_URL);
       const g = getGlobal();
       if (!g) throw new TypeError("Google 選檔程式沒有載入");
-      await new Promise<void>((resolve) => g.gapi.load("picker", resolve));
+      // 載入失敗或逾時要 reject，不然畫面會一直停在「讀取中」（#345）
+      await new Promise<void>((resolve, reject) =>
+        g.gapi.load("picker", {
+          callback: resolve,
+          onerror: () => reject(new TypeError("Google 選檔程式載入失敗")),
+          timeout: PICKER_LOAD_TIMEOUT_MS,
+          ontimeout: () => reject(new TypeError("Google 選檔程式載入逾時")),
+        }),
+      );
       const p = g.google.picker;
       return new Promise<PickedFile | null>((resolve) => {
         const view = new p.DocsView(p.ViewId.SPREADSHEETS);

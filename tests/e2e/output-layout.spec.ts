@@ -2,9 +2,8 @@
 import { type Page, expect, test } from '@playwright/test';
 import { surveyFile } from './fixtures';
 
-// 桌機專案不能被主機環境影響：isTouchDevice() 看 navigator.maxTouchPoints，接了觸控螢幕的電腦會回 10，
-// 讓「更多」等桌機專屬按鈕消失（Playwright 的 hasTouch:false 與 --touch-events=disabled 都擋不住主機值）。
-// 所以桌機專案在載入前把它固定成 0；平板、手機專案用 hasTouch 模擬，不動。
+// 桌機專案不能被主機環境影響：舊版 isTouchDevice() 看 navigator.maxTouchPoints，接了觸控螢幕的電腦會回 10。
+// #344 起改看主要指標（pointer: coarse），這段覆寫已非必要，保留作為保險；平板、手機專案用 hasTouch 模擬，不動。
 test.beforeEach(async ({ page }, info) => {
   if (info.project.name === 'desktop') await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 }));
 });
@@ -37,10 +36,12 @@ test('輸出頁：三段標題、版面不橫向溢出、下載面板在第一�
     const dlBox = (await dl.boundingBox())!;
     expect(dlBox.x).toBeGreaterThan(mainBox!.x + mainBox!.width - 1);
     await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(150);
-    const after = (await dl.boundingBox())!;
-    expect(after.y).toBeGreaterThanOrEqual(0);
-    expect(after.y + 100).toBeLessThan(page.viewportSize()!.height);
+    // 等捲動與黏住的位置穩定後再量（不用寫死的等待，#351）
+    const h = page.viewportSize()!.height;
+    await expect.poll(async () => {
+      const b = await dl.boundingBox();
+      return b != null && b.y >= 0 && b.y + 100 < h;
+    }).toBe(true);
   }
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/output-${info.project.name}.png`, fullPage: true });
 });

@@ -5,6 +5,9 @@ import {
   changelogHint,
   changelogSection,
   isValidVersion,
+  nodeVersionProblem,
+  RELEASE_AUTHOR,
+  releaseBlockers,
   releaseNotes,
   tagName,
   taipeiDate,
@@ -57,5 +60,65 @@ describe('release.mjs dry-run 不動遠端', () => {
     for (const needle of ["'push'", "'tag'", "'release', 'create'"]) {
       expect(src.indexOf(needle)).toBeGreaterThan(idx);
     }
+  });
+});
+
+describe('發布前的阻擋條件（#354）', () => {
+  const text = '## [Unreleased]\n- a\n\n## [0.2.0] - 2026-11-02\n- new\n';
+  it('CHANGELOG 沒有這個版本的區段時擋下', () => {
+    expect(releaseBlockers({ changelog: text, version: '0.3.0' })).toHaveLength(1);
+    expect(releaseBlockers({ changelog: text, version: '0.3.0' })[0]).toContain('## [0.3.0]');
+    expect(releaseBlockers({ changelog: text, version: '0.2.0' })).toEqual([]);
+  });
+  it('release.mjs 在 --yes 時對 releaseBlockers 的結果 fail()', () => {
+    const src = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
+    expect(src).toMatch(/releaseBlockers\(/);
+    expect(src).toMatch(/for \(const p of blockers\)[\s\S]{0,80}if \(publish\) fail\(p\)/);
+  });
+  it('Node 主版號', () => {
+    expect(nodeVersionProblem('24.3.0')).toBeNull();
+    expect(nodeVersionProblem('v24.0.0')).toBeNull();
+    expect(nodeVersionProblem('22.24.0')).toContain('Node 24');
+    expect(nodeVersionProblem('26.0.0')).toContain('Node 24');
+  });
+  it('署名一律用 derliang，release.mjs 不再依電腦名稱決定', () => {
+    expect(RELEASE_AUTHOR.name).toBe('derliang');
+    expect(RELEASE_AUTHOR.email).toMatch(/derliang@users\.noreply\.github\.com$/);
+    const src = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/hostname|Claude-laptop|Claude-desktop|noreply@anthropic/);
+  });
+  it('package.json 宣告 engines（Node 24、npm 11）', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    expect(pkg.engines).toEqual({ node: '>=24 <25', npm: '>=11' });
+  });
+});
+
+describe('發布時保留最近幾版的 assets（#339）', () => {
+  it('assets/ 底下只刪不在任何保留清單裡的舊檔；其他檔案全部換新', async () => {
+    const { pagesFilesToRemove } = await import('./release-meta.mjs');
+    const current = ['index.html', 'sw.js', 'version.json', '.nojekyll', 'assets/a-1.js', 'assets/b-1.js', 'assets/c-0.js', 'fonts/NotoSansTC-VF.woff2', 'icons/x.png'];
+    const keep = [['index.html', 'assets/a-1.js'], ['assets/b-1.js']];
+    const removed = pagesFilesToRemove(current, keep);
+    expect(removed).toContain('assets/c-0.js');
+    expect(removed).not.toContain('assets/a-1.js');
+    expect(removed).not.toContain('assets/b-1.js');
+    expect(removed).toEqual(expect.arrayContaining(['index.html', 'sw.js', 'version.json', '.nojekyll', 'fonts/NotoSansTC-VF.woff2', 'icons/x.png']));
+  });
+
+  it('沒有任何保留清單（舊版沒有 files.json）時 assets 全部保留，不冒險刪', async () => {
+    const { pagesFilesToRemove } = await import('./release-meta.mjs');
+    expect(pagesFilesToRemove(['index.html', 'assets/a.js'], [])).toEqual(['index.html']);
+  });
+
+  it('不會碰 .git', async () => {
+    const { pagesFilesToRemove } = await import('./release-meta.mjs');
+    expect(pagesFilesToRemove(['.git', '.git/HEAD', 'index.html'], [[]])).toEqual(['index.html']);
+  });
+
+  it('讀檔案清單：files.json 優先，沒有就用 precache.json；壞掉的回 null', async () => {
+    const { parseFileList } = await import('./release-meta.mjs');
+    expect(parseFileList('["assets/a.js","index.html"]')).toEqual(['assets/a.js', 'index.html']);
+    expect(parseFileList('not json')).toBeNull();
+    expect(parseFileList('{"a":1}')).toBeNull();
   });
 });

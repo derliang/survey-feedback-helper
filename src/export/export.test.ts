@@ -177,8 +177,8 @@ describe('字型管線（真實字型）', () => {
 
 describe('解壓後字型快取', () => {
   it('第二次（記憶體清空後）從快取取得，不再解壓；版本不同則重新解壓', async () => {
-    const store = new Map<number, Uint8Array>();
-    const src = { ...nodeFontSource, ttfCache: { get: async (v: number) => store.get(v), put: async (v: number, t: Uint8Array) => void store.set(v, t) } };
+    const store = new Map<string, Uint8Array>();
+    const src = { ...nodeFontSource, ttfCache: { get: async (v: string) => store.get(v), put: async (v: string, t: Uint8Array) => void store.set(v, t) } };
     resetFontCache();
     const a = await loadFonts(src);
     expect(store.size).toBe(1);

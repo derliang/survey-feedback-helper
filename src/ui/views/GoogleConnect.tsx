@@ -6,7 +6,6 @@ import {
   updatePrefs,
   useApp,
 } from "../../app/store";
-import { readGoogleConfig } from "../../google/config";
 import type { ConnectResult } from "../../google/session";
 import type { GoogleServices } from "../../google/types";
 import { strings as S } from "../strings";
@@ -17,10 +16,7 @@ import { extra } from "../strings-extra";
 
 const env = () => import.meta.env as Record<string, string | undefined>;
 
-/** 建置時有三項 Google 設定才開放；沒有就維持「尚未開放」。 */
-export function googleConfigured(): boolean {
-  return readGoogleConfig(env()).ok;
-}
+export { googleConfigured } from "./google-on";
 
 // 只放在記憶體：重新整理頁面就沒了（硬規則 6：不寫進瀏覽器儲存）。
 let token: string | null = null;
