@@ -47,7 +47,8 @@ export function compile(template: EditorTemplate, ctx: CompileContext): DocModel
           out.push({ type: 'text', text: fill(b.text), size: b.size, ...(b.color ? { color: b.color } : {}), ...(b.bg ? { bg: b.bg } : {}), ...spacing(b) });
           break;
         case 'bullets': {
-          const items = (b.slot ? ctx.slot(b.slot, b).flatMap((x) => (x.type === 'bullets' ? x.items : [])) : b.items).map(fill);
+          // 槽帶入的是學生留言等資料，原樣輸出；只有範本自己的文字才換變數（#283：「{笑}」不被刪、「{姓名}」不被換回本人姓名）
+          const items = b.slot ? ctx.slot(b.slot, b).flatMap((x) => (x.type === 'bullets' ? x.items : [])) : b.items.map(fill);
           if (items.length) out.push({ type: 'bullets', items, size: b.size, ...spacing(b) });
           break;
         }

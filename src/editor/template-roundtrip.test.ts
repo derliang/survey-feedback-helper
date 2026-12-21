@@ -120,3 +120,22 @@ describe('匯入分享的範本（#266）', () => {
     expect(back.overrides.s1!['301-5']!.blocks.b1!.patch).toEqual({ text: '好' });
   });
 });
+
+describe('學生留言裡的大括號不是範本變數（#283）', () => {
+  it('條列槽帶入的留言原樣輸出，範本自己的條列照常換變數', () => {
+    const t: EditorTemplate = {
+      ...ensureEditable(builtinTemplates()[0]!, []),
+      blocks: [
+        { id: 'b1', kind: 'bullets', slot: 'praise', items: [], size: 11 },
+        { id: 'b2', kind: 'bullets', items: ['{姓名}加油'], size: 11 },
+      ],
+    };
+    const doc = compile(t, {
+      version: 'student',
+      vars: { 姓名: '林小宇' },
+      slot: () => [{ type: 'bullets', items: ['很棒{笑}', '{姓名}說得好'], size: 11 }],
+    });
+    const items = doc.blocks.flatMap((b) => (b.type === 'bullets' ? b.items : []));
+    expect(items).toEqual(['很棒{笑}', '{姓名}說得好', '林小宇加油']);
+  });
+});
