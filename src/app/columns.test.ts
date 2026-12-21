@@ -138,3 +138,22 @@ describe('文字標籤量表的欄位判斷（Issue #258）', () => {
     expect(detectScaleLabels(table, cols)?.at(-1)?.label).toBe('非常滿意');
   });
 });
+
+describe('答案短又重複的開放題（Issue #363）', () => {
+  const guess = (header: string, answers: string[]) => {
+    const table = tableFromCsv([`填寫者,${header}`, ...answers.map((a, i) => `甲${i},${a}`)].join('\n'));
+    return analyzeColumns(table).find((c) => c.header === header);
+  };
+  it('欄名像開放題（其他想說的話、補充說明、想對老師說）→ 開放意見', () => {
+    const short = Array.from({ length: 20 }, (_, i) => (['沒有', '謝謝老師', '很好玩'] as const)[i % 3]);
+    for (const h of ['其他想說的話', '補充說明', '想對老師說']) expect(guess(h, short)?.role).toBe('comment');
+  });
+  it('不同答案超過 15 種的短文字不當選擇題', () => {
+    const col = guess('欄一', Array.from({ length: 80 }, (_, i) => `答案第${i % 20}種`));
+    expect(col?.role).not.toBe('choice');
+  });
+  it('人名欄（票選）不同答案很多仍可當選擇題', () => {
+    const names = Array.from({ length: 80 }, (_, i) => `王${'一二三四五六七八九十'[i % 10]}${'甲乙'[i % 2]}`);
+    expect(guess('1. 班長', names)?.role).toBe('choice');
+  });
+});

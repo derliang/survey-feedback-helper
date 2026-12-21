@@ -96,7 +96,9 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   // 完整句子傾向開放題：兩成以上的答案像句子，即使只有兩三種答案也不當選擇題（Issue #226）
   const sentenceShare = texts.filter(isSentenceLike).length / texts.length;
   if (sentenceShare >= 0.2) return { role: 'comment', confirm: true, uncertain: true };
-  if (distinct.size <= Math.max(6, texts.length / 4) && avgLen <= 12) {
+  // 不同答案超過 15 種、又不是人名長度（票選）的短文字，多半是開放題，不當選擇題（Issue #363）
+  const tooMany = distinct.size > 15 && avgLen >= 5;
+  if (!tooMany && distinct.size <= Math.max(6, texts.length / 4) && avgLen <= 12) {
     // 選項偏長或混有個別句子：仍當選擇題，但標「請確認」，完成對應後也保留
     return { role: 'choice', confirm: true, ...(sentenceShare > 0 || avgLen >= 8 ? { uncertain: true } : {}) };
   }

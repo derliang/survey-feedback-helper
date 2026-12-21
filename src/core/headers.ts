@@ -162,7 +162,8 @@ export function suggestRoles(headers: readonly string[]): RoleSuggestion[] {
       return hit('respondentName');
     }
     if (/志願/.test(h)) return hit('preference', 'low');
-    if (/意見|回饋|建議|心得|留言|想法/.test(h)) return hit('comment', 'low');
+    // 「其他想說的話」「想對老師說」「補充說明」「給同學的話」也是開放題（Issue #363）
+    if (/意見|回饋|建議|心得|留言|想法|想說|想對|補充|的話$/.test(h)) return hit('comment', 'low');
     return { index, role: null, confidence: 'low' };
   });
 }
