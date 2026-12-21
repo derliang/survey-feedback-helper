@@ -26,7 +26,7 @@ function Marked({ text, mark }: { text: string; mark?: RegExp }) {
 function CommentRow({ item, review, mark }: { item: CommentItem; review: Review; mark?: RegExp }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.text);
-  const st = commentState(review, item.key);
+  const st = commentState(review, item.key, item.text);
   const words = flaggedWords(item.text, review.keywords);
   const shown = st === 'rewrite' ? (review.rewrites[item.key] as string) : item.text;
   const R = S.review;

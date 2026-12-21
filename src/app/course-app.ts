@@ -18,6 +18,7 @@ import { rosterComparison } from './progress';
 import type { Session } from './store';
 import { extra } from '../ui/strings-extra';
 import { parseJsonText } from '../storage/json';
+import { textFp } from './review';
 
 /** 名額頁與結果的狀態；只屬於目前這份問卷，存在使用者選的資料夾（不進 repo）。 */
 export interface CourseState {
@@ -40,6 +41,11 @@ export interface CourseState {
   fixed: boolean;
   /** 老師按了「納入」的名單外填答者（資料列索引）；沒按的不進分配 */
   included: string[];
+  /**
+   * 優先名單與納入名單每一列的內容指紋（#271）：鍵是資料列索引，試算表刪列或排序後會指到別人；
+   * 指紋對不上目前那一列就不算數。舊檔沒有這個欄位（照舊信任）。
+   */
+  fp?: Record<string, string>;
 }
 
 export function emptyCourseState(): CourseState {
@@ -75,8 +81,69 @@ export function parseCourse(text: string): CourseState {
     basis: typeof o.basis === 'string' ? o.basis : null,
     fixed: o.fixed === true,
     included: strs(o.included),
+    ...(o.fp && typeof o.fp === 'object' ? { fp: rec(o.fp) } : {}),
   };
 }
+
+/** 一列資料的內容指紋（整列文字）。 */
+export function rowFp(s: Pick<Session, 'table'>, id: string): string | null {
+  const row = s.table.rows[Number(id)];
+  return row ? textFp(row.map((c) => cellText(c)).join('\t')) : null;
+}
+
+/** 替優先名單、納入名單補上指紋；已不在兩份名單裡的拿掉。沒有變化時回傳原物件。 */
+export function stampCourse(c: CourseState, s: Pick<Session, 'table'>): CourseState {
+  const marked = new Set([...c.priority, ...c.included]);
+  const fp: Record<string, string> = {};
+  let changed = false;
+  for (const [k, v] of Object.entries(c.fp ?? {})) {
+    if (marked.has(k)) fp[k] = v;
+    else changed = true;
+  }
+  for (const id of marked) {
+    if (fp[id] !== undefined) continue;
+    const f = rowFp(s, id);
+    if (f === null) continue;
+    fp[id] = f;
+    changed = true;
+  }
+  return changed ? { ...c, fp } : c;
+}
+
+/**
+ * 資料列異動後（試算表刪列、排序）把優先名單、納入名單對回原本那一位（#271）：
+ * 指紋對不上目前那一列時，找內容相同的另一列（唯一一列才算）；找不到就拿掉，不會指到別人。
+ */
+export function reconcileCourse(c: CourseState, s: Pick<Session, 'table'>): CourseState {
+  if (!c.fp || Object.keys(c.fp).length === 0) return c;
+  const byFp = new Map<string, string[]>();
+  s.table.rows.forEach((_, i) => {
+    const f = rowFp(s, String(i));
+    if (f !== null) byFp.set(f, [...(byFp.get(f) ?? []), String(i)]);
+  });
+  const fp = { ...c.fp };
+  let changed = false;
+  const fix = (ids: string[]): string[] =>
+    ids.flatMap((id) => {
+      const want = c.fp?.[id];
+      if (want === undefined || rowFp(s, id) === want) return [id];
+      changed = true;
+      delete fp[id];
+      const hit = byFp.get(want);
+      if (hit?.length !== 1) return [];
+      fp[hit[0]!] = want;
+      return [hit[0]!];
+    });
+  const priority = [...new Set(fix(c.priority))];
+  const included = [...new Set(fix(c.included))];
+  return changed ? { ...c, priority, included, fp } : c;
+}
+
+/** 名單上這一列還是當初那一位（沒有指紋的舊資料照舊信任）。 */
+const sameRow = (s: Pick<Session, 'table'>, c: CourseState, id: string): boolean => c.fp?.[id] === undefined || c.fp[id] === rowFp(s, id);
+/** 目前仍有效的優先名單與納入名單。 */
+export const validPriority = (s: Pick<Session, 'table'>, c: CourseState): string[] => c.priority.filter((id) => sameRow(s, c, id));
+export const validIncluded = (s: Pick<Session, 'table'>, c: CourseState): string[] => c.included.filter((id) => sameRow(s, c, id));
 
 /**
  * 合併兩份選課狀態（#270「重試讀取」用）：base 是資料夾裡的檔，newer 是讀不到檔期間在記憶體做的修改。
@@ -97,6 +164,7 @@ export function mergeCourse(base: CourseState, newer: CourseState): CourseState 
     ranAt: res.ranAt,
     basis: res.basis,
     fixed: res.fixed,
+    ...(base.fp || newer.fp ? { fp: { ...(base.fp ?? {}), ...(newer.fp ?? {}) } } : {}),
   };
 }
 
@@ -178,13 +246,13 @@ export function courseList(s: Session, c: CourseState): Course[] {
 
 /** 不在名單上、而且老師還沒按「納入」的填答者（資料列索引）；沒有名單時是空集合。 */
 export function outsideIds(s: Session, c: CourseState): Set<string> {
-  const inc = new Set(c.included);
+  const inc = new Set(validIncluded(s, c));
   return new Set((rosterComparison(s)?.unknown ?? []).map((u) => String(u.id)).filter((id) => !inc.has(id)));
 }
 
 /** 不在名單上、但老師已按「納入」的人數。 */
 export function includedCount(s: Session, c: CourseState): number {
-  const inc = new Set(c.included);
+  const inc = new Set(validIncluded(s, c));
   return (rosterComparison(s)?.unknown ?? []).filter((u) => inc.has(String(u.id))).length;
 }
 
@@ -199,7 +267,7 @@ export function courseApplicants(s: Session, c: CourseState): Applicants {
   const seatCol = colOf(s, 'respondentSeat');
   const nameCol = colOf(s, 'respondentName');
   const gone = new Set(s.excluded);
-  const pri = new Set(c.priority);
+  const pri = new Set(validPriority(s, c));
   const outside = outsideIds(s, c);
   const list: Applicant[] = [];
   const people = new Map<string, Person>();

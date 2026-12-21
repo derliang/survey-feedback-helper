@@ -2,14 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { defaultStatsOpts, runFeedback } from './analysis';
 import { personalInputs } from './output';
-import { emptyReview } from './review';
+import { commentState, commentTextAt, emptyReview, finalText, setComment, stampReview, staleReviews } from './review';
 import { studentKey } from './student-key';
 import { testSession } from './test-support';
 import { tableFromCsv } from '../core';
 import { QUICK_TEMPLATES, templateHeaders } from './quick-templates';
 import { acceptRecognition, getState, openSurveyTable, restart, set } from './store';
 import { emptyFolderData } from '../storage/folder-data';
-import { emptyCourseState, parseCourse, serializeCourse } from './course-app';
+import { emptyCourseState, parseCourse, reconcileCourse, serializeCourse, stampCourse, validPriority } from './course-app';
 import { roleLabelsOf } from './method';
 
 const session = testSession;
@@ -55,5 +55,43 @@ describe('選課檔 BOM 與統計方法的志願欄（#285）', () => {
   it('統計方法說明列出志願欄', () => {
     const s = session(['座號,姓名,第一志願,第二志願', '1,王大明,美術,音樂'].join('\n'), { 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference', 第二志願: 'preference' }, 'course');
     expect(roleLabelsOf(s).join('；')).toContain('志願（依序）＝第一志願、第二志願');
+  });
+});
+
+describe('審稿與選課名單以內容指紋確認（#271）', () => {
+  const ROWS = ['填寫者,被評者,內容,意見', '測試,林雅婷,3,這是測試回覆', '王大明,林雅婷,4,講得很清楚', '陳家豪,林雅婷,5,圖表做得非常清楚很棒'];
+  const ROLES = { 填寫者: 'respondentName', 被評者: 'targetName', 內容: 'score', 意見: 'comment' };
+  it('刪掉第一筆回覆後，原本的採用與隱藏不會移到別則留言', () => {
+    const before = session(ROWS.join('\n'), ROLES, 'feedback');
+    let r = setComment(emptyReview('s1'), 'f0', 'hide');
+    r = setComment(r, 'f1', 'adopt');
+    r = stampReview(r, (k) => commentTextAt(before, k));
+    expect(Object.keys(r.fp!)).toEqual(['f0', 'f1']);
+    const after = session([ROWS[0], ROWS[2], ROWS[3]].join('\n'), ROLES, 'feedback');
+    const summary = runFeedback(after, defaultStatsOpts());
+    const student = personalInputs(after, summary, r, 'student', []);
+    expect(student.flatMap((p) => p.comments)).toEqual([]);
+    const items = summary.targets.flatMap((t) => t.comments.map((c) => ({ key: `f${c.recordId}`, text: c.text })));
+    expect(commentState(r, 'f1', '圖表做得非常清楚很棒')).toBe('pending');
+    expect(staleReviews(r, items)).toBe(2);
+    // 老師重新審過：新的指紋取代舊的
+    const again = stampReview(setComment(r, 'f1', 'adopt'), (k) => commentTextAt(after, k));
+    expect(commentState(again, 'f1', '圖表做得非常清楚很棒')).toBe('adopt');
+  });
+  it('沒有指紋的舊審稿檔照舊採用', () => {
+    const r = setComment(emptyReview('s1'), 'f1', 'adopt');
+    expect(finalText(r, 'f1', '任何文字', 'student')).toBe('任何文字');
+  });
+  it('優先名單在資料列異動後對回原本那一位，找不到就拿掉', () => {
+    const csv = ['座號,姓名,第一志願', '1,王大明,美術', '2,林雅婷,音樂', '3,陳家豪,美術'];
+    const before = session(csv.join('\n'), { 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference' }, 'course');
+    const c = stampCourse({ ...emptyCourseState(), priority: ['1'], included: ['2'] }, before);
+    // 刪掉第一列：林雅婷變成第 0 列；陳家豪的列被改過內容
+    const after = session([csv[0], csv[2], '3,陳家豪,音樂'].join('\n'), { 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference' }, 'course');
+    expect(validPriority(after, c)).toEqual([]);
+    const fixed = reconcileCourse(c, after);
+    expect(fixed.priority).toEqual(['0']);
+    expect(fixed.included).toEqual([]);
+    expect(parseCourse(serializeCourse(fixed)).fp).toEqual(fixed.fp);
   });
 });

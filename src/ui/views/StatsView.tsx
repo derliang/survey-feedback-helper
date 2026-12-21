@@ -15,7 +15,7 @@ import {
 import { canGoStats } from '../../app/progress';
 import { detectScale, scaleSuspect, scoreSignature, suspectScoreColumns, withRole } from '../../app/columns';
 import { feedbackKey, openKey } from '../../app/output';
-import { reviewCounts, setTeacher } from '../../app/review';
+import { reviewCounts, setTeacher, staleReviews } from '../../app/review';
 import { blankColumns } from '../../app/analysis';
 import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useApp } from '../../app/store';
 import { isTouchDevice } from '../../storage';
@@ -787,6 +787,7 @@ export function StatsView() {
     if (!entries.some((e) => e.key === sel)) sel = entries[0]?.key ?? '';
   }
   const counts = st.review ? reviewCounts(st.review, commentItems) : null;
+  const stale = st.review ? staleReviews(st.review, commentItems) : 0;
   const total = { total: counts?.total ?? 0, pending: counts?.pending ?? 0 };
   const selQ = qs?.find((q) => String(q.col.index) === sel);
   const selT = fb?.targets.find((t) => t.key === sel);
@@ -823,6 +824,11 @@ export function StatsView() {
         </p>
       </header>
       {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} />}
+      {stale > 0 && (
+        <Notice kind="warn">
+          {extra().review.stale(stale)}
+        </Notice>
+      )}
       {qs && <ViewTabs value={view} onChange={setView} />}
       {qs && view === 'cross' && <CrossView s={s} />}
       {qs && view === 'comments' && <CommentsView qs={qs} items={commentItems} />}

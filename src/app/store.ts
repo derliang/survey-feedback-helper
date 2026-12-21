@@ -37,8 +37,10 @@ import { templateAsSurveyEn } from "./quick-templates.en";
 import { type StatsOpts, defaultStatsOpts } from "./analysis";
 import {
   type Review,
+  commentTextAt,
   emptyReview,
   mergeReview,
+  stampReview,
   parseReview,
   reviewFileName,
   serializeReview,
@@ -68,6 +70,8 @@ import {
   emptyCourseState,
   mergeCourse,
   parseCourse,
+  reconcileCourse,
+  stampCourse,
   serializeCourse,
 } from "./course-app";
 import { extra } from "../ui/strings-extra";
@@ -877,7 +881,8 @@ export function updateReview(fn: (r: Review) => Review): void {
   const { review, session } = getState();
   if (!session) return;
   const base = review?.surveyId === session.surveyId ? review : emptyReview(session.surveyId);
-  set({ review: fn(base) });
+  // 審過的留言記下內容指紋，日後資料列異動時才認得出來（#271）
+  set({ review: stampReview(fn(base), (k) => commentTextAt(session, k)) });
   scheduleReviewWrite();
 }
 
@@ -933,7 +938,7 @@ export async function loadCourse(opts: { force?: boolean } = {}): Promise<void> 
   courseLoaded = { id, store: folder.store };
   courseRecovery = null;
   const edited = (opts.force && getState().courseUnsaved) || courseFile.pending();
-  if (file) setSession({ course: edited ? mergeCourse(file, s.course) : file });
+  if (file) setSession({ course: reconcileCourse(edited ? mergeCourse(file, s.course) : file, s) });
   set({ courseLocked: false });
   if (edited) scheduleCourseWrite();
 }
@@ -994,6 +999,7 @@ function scheduleCourseWrite(): void {
 export function updateCourse(fn: (c: CourseState) => CourseState): void {
   const s = getState().session;
   if (!s) return;
-  setSession({ course: fn(s.course) });
+  // 優先名單、納入名單記下每列的內容指紋，資料列異動時才認得出來（#271）
+  setSession({ course: stampCourse(reconcileCourse(fn(s.course), s), s) });
   scheduleCourseWrite();
 }
