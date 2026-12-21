@@ -288,7 +288,7 @@ export async function renderDocx(doc: DocModel, opts: { fontName?: string } = {}
     title: doc.title,
     creator: '問卷回饋小幫手',
     ...(deco?.background ? { background: { color: col(deco.background) } } : {}),
-    styles: { default: { document: { run: { font, size: 22 }, paragraph: { spacing: { before: 0, after: 0 } } } } },
+    styles: { default: { document: { run: { font, size: 22, language: { value: 'zh-TW', eastAsia: 'zh-TW' } }, paragraph: { spacing: { before: 0, after: 0 } } } } },
     numbering: {
       config: [
         {

@@ -297,7 +297,11 @@ describe('PDF 缺字的留言（#214）', () => {
   });
 });
 
-describe('Word 細節（#292）', () => {
+describe('Word 細節（#292、#307）', () => {
+  it('文件預設語言為 zh-TW（拼字與校對不把中文標紅線）', async () => {
+    const files = unzipSync(await renderDocx({ blocks: [{ type: 'text', text: '你好', size: 11 }], footerText: 'x', lineH: 18 }));
+    expect(strFromU8(files['word/styles.xml']!)).toMatch(/<w:lang w:val="zh-TW" w:eastAsia="zh-TW"\/>/);
+  });
   it('文字、項目、提示卡與表格內的換行輸出成 <w:br/>，不變成空白', async () => {
     const doc = {
       blocks: [
