@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { commentState, flaggedWords, setComment, setKeywords, setRewrite, type Review } from '../../app/review';
+import { adoptClean, commentState, flaggedWords, reviewCounts, undoAdoptClean, setComment, setKeywords, setRewrite, type Review } from '../../app/review';
 import { updateReview, useApp } from '../../app/store';
 import { strings as S } from '../strings';
 import { extra } from '../strings-extra';
@@ -105,6 +105,58 @@ export function CommentList({ items, mark }: { items: CommentItem[]; mark?: RegE
         <CommentRow key={`${it.key}|${it.text}`} item={it} review={review} mark={mark} />
       ))}
     </ul>
+  );
+}
+
+/** 批次採用沒有命中提醒用詞的留言（#286），按後可復原。 */
+export function BulkAdopt({ items }: { items: CommentItem[] }) {
+  const review = useApp().review;
+  const [last, setLast] = useState<string[] | null>(null);
+  if (!review) return null;
+  const c = reviewCounts(review, items);
+  const n = c.pending - c.flaggedPending;
+  const X = extra().review;
+  if (n === 0 && !last) return null;
+  return (
+    <div class="btn-row">
+      {n > 0 && (
+        <button
+          class="btn small"
+          type="button"
+          data-testid="adopt-clean"
+          onClick={() => {
+            let keys: string[] = [];
+            updateReview((r) => {
+              const res = adoptClean(r, items);
+              keys = res.keys;
+              return res.review;
+            });
+            setLast(keys);
+          }}
+        >
+          {X.adoptClean(n)}
+        </button>
+      )}
+      {last && (
+        <>
+          <span class="hint" role="status">
+            {X.adoptedClean(last.length)}
+          </span>
+          <button
+            class="btn ghost small"
+            type="button"
+            data-testid="adopt-clean-undo"
+            onClick={() => {
+              const keys = last;
+              updateReview((r) => undoAdoptClean(r, keys));
+              setLast(null);
+            }}
+          >
+            {X.undoAdopt}
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 

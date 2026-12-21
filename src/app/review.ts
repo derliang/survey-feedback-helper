@@ -141,6 +141,21 @@ export function staleReviews(r: Review, items: { key: string; text: string }[]):
   return items.filter((it) => fpMismatch(r, it.key, it.text) && (r.status[it.key] !== undefined || r.rewrites[it.key] !== undefined)).length;
 }
 
+/**
+ * 批次採用（#286）：未審且沒有命中提醒用詞的留言全部設為採用；命中提醒用詞的仍留待逐筆處理。
+ * keys 是這次改成採用的留言鍵（給「復原」用）。
+ */
+export function adoptClean(r: Review, items: { key: string; text: string }[]): { review: Review; count: number; keys: string[] } {
+  const keys = items.filter((it) => commentState(r, it.key, it.text) === 'pending' && flaggedWords(it.text, r.keywords).length === 0).map((it) => it.key);
+  const unique = [...new Set(keys)];
+  return { review: unique.reduce((acc, k) => setComment(acc, k, 'adopt'), r), count: unique.length, keys: unique };
+}
+
+/** 復原批次採用：只把仍是「採用」且沒有改寫的鍵改回未審，之後逐筆做的決定不受影響。 */
+export function undoAdoptClean(r: Review, keys: readonly string[]): Review {
+  return keys.reduce((acc, k) => (acc.status[k] === 'adopt' ? setComment(acc, k, 'pending') : acc), r);
+}
+
 export function setTeacher(r: Review, targetKey: string, text: string): Review {
   const teacher = { ...r.teacher };
   if (text.trim() === '') delete teacher[targetKey];

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultStatsOpts, runFeedback } from './analysis';
 import { personalInputs } from './output';
-import { commentState, commentTextAt, emptyReview, finalText, setComment, stampReview, staleReviews } from './review';
+import { adoptClean, commentState, commentTextAt, emptyReview, finalText, reviewCounts, setComment, stampReview, staleReviews, undoAdoptClean } from './review';
 import { studentKey } from './student-key';
 import { testSession } from './test-support';
 import { tableFromCsv } from '../core';
@@ -93,5 +93,28 @@ describe('審稿與選課名單以內容指紋確認（#271）', () => {
     expect(fixed.priority).toEqual(['0']);
     expect(fixed.included).toEqual([]);
     expect(parseCourse(serializeCourse(fixed)).fp).toEqual(fixed.fp);
+  });
+});
+
+describe('批次採用沒有提醒詞的留言（#286）', () => {
+  const items = [
+    { key: 'f0', text: '講得很清楚' },
+    { key: 'f1', text: '你這個白痴' },
+    { key: 'f2', text: '圖表很漂亮' },
+  ];
+  it('命中提醒詞的仍待審，其餘採用', () => {
+    const { review, count, keys } = adoptClean(emptyReview('s1'), items);
+    expect(count).toBe(2);
+    expect(keys).toEqual(['f0', 'f2']);
+    expect(commentState(review, 'f1', '你這個白痴')).toBe('pending');
+    expect(reviewCounts(review, items).pending).toBe(1);
+  });
+  it('已隱藏或改寫的不動；復原只改回這次批次採用且之後沒再改的', () => {
+    let r = setComment(emptyReview('s1'), 'f2', 'hide');
+    const res = adoptClean(r, items);
+    expect(res.keys).toEqual(['f0']);
+    r = undoAdoptClean(setComment(res.review, 'f2', 'adopt'), res.keys);
+    expect(commentState(r, 'f0')).toBe('pending');
+    expect(commentState(r, 'f2')).toBe('adopt');
   });
 });

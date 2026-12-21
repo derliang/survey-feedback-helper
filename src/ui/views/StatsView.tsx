@@ -25,7 +25,7 @@ import { downloadBytes } from '../../storage';
 import { TrendCard } from './TrendCard';
 import { strings as S } from '../strings';
 import { ActBar, Icon, Notice, OptionGroup, useWide } from '../parts/parts';
-import { CommentList, Keywords } from './ReviewParts';
+import { BulkAdopt, CommentList, Keywords } from './ReviewParts';
 import { TeacherComment } from './Phrases';
 import { extra } from '../strings-extra';
 import { vt } from '../strings-vote';
@@ -683,6 +683,7 @@ function ReviewCard(props: { items: { key: string; text: string }[]; total: numb
         <>
           <p class="hint">{R.lead}</p>
           <p class="hint">{R.count(props.items.length)}</p>
+          <BulkAdopt items={props.items} />
           <CommentList items={props.items} />
         </>
       )}
