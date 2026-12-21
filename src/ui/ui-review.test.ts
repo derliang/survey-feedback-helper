@@ -1,0 +1,34 @@
+// 2026-12-21 全面檢視 UI 類 issue 的回歸測試（#311～#338）。
+// 這個專案的單元測試跑在 node（沒有 DOM），元件行為抽成純函式測；只能看原始碼的項目以掃描原始碼把關。
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const UI = join(__dirname);
+function walk(dir: string, out: string[] = []): string[] {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+const TSX = walk(UI).filter((f) => f.endsWith('.tsx'));
+const src = (f: string): string => readFileSync(f, 'utf8');
+const CSS = readFileSync(join(UI, 'app.css'), 'utf8');
+
+describe('#311 選檔按鈕可以用鍵盤操作', () => {
+  it('label.btn 裡的 file input 不用 hidden（display:none 無法聚焦），改用 .sr', () => {
+    const bad: string[] = [];
+    for (const f of TSX) {
+      const s = src(f);
+      for (const m of s.matchAll(/<label class="btn[^"]*">[\s\S]*?<\/label>/g)) {
+        if (/type="file"/.test(m[0]) && !/class="sr"/.test(m[0])) bad.push(f);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it('聚焦 file input 時按鈕外觀有 3px 焦點框', () => {
+    expect(CSS).toMatch(/label\.btn:has\(> input\[type='file'\]:focus-visible\)\s*\{\s*outline: 3px solid var\(--accent\)/);
+  });
+});

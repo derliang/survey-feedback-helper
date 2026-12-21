@@ -221,7 +221,7 @@ export function BackupCard() {
         </button>
         <label class="btn secondary">
           {B.pick}
-          <input type="file" accept={touch ? undefined : '.json,application/json'} hidden onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
+          <input type="file" class="sr" accept={touch ? undefined : '.json,application/json'} data-testid="backup-input" onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
         </label>
       </div>
       {error && <Notice kind="bad">{B.bad}</Notice>}

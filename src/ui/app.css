@@ -322,6 +322,14 @@ select {
   cursor: pointer;
   text-align: center;
 }
+/* 選檔按鈕（#311）：外觀是 label.btn，真正的 file input 用 .sr 藏起來但仍可 Tab 聚焦；焦點框畫在按鈕上（DESIGN §4）。 */
+label.btn {
+  position: relative;
+}
+label.btn:has(> input[type='file']:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
 .btn.small {
   min-height: var(--tap-min);
   padding: 0 var(--sp-3);

@@ -47,7 +47,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
       <p class="hint">{S.trend.lead}</p>
       <label class="btn secondary small">
         {S.trend.add}
-        <input type="file" accept=".xlsx,.csv,.tsv" multiple hidden aria-label={S.trend.addAria} data-testid="trend-input" onChange={(e) => void onFiles((e.target as HTMLInputElement).files)} />
+        <input type="file" accept=".xlsx,.csv,.tsv" multiple class="sr" aria-label={S.trend.addAria} data-testid="trend-input" onChange={(e) => void onFiles((e.target as HTMLInputElement).files)} />
       </label>
       {msg && <Notice kind="warn">{msg}</Notice>}
       {extras.length > 0 && (
