@@ -40,7 +40,7 @@ describe('PDF 表格儲存格換行（#290）', () => {
     const fonts = await loadFonts(nodeFontSource);
     const inp = fakeClassSummary(12);
     const longItem = '報告內容的完整度與組織架構（1 分最低、10 分最高）';
-    const longName = '歐陽娜娜‧阿布都拉‧穆罕默德';
+    const longName = '上官雨晴‧阿布都拉‧穆罕默德';
     inp.items = [longItem, '口語表達清晰度與台風', '投影片設計', '時間掌控', '團隊合作與分工'];
     inp.students[3]!.name = longName;
     const doc = classDocFromTemplate(builtinTemplates()[1]!, inp, { version: 'teacher' });
@@ -66,7 +66,7 @@ describe('PDF 表格儲存格換行（#290）', () => {
   it('表格跨頁時用實際列高換頁，不畫出頁底', async () => {
     const fonts = await loadFonts(nodeFontSource);
     const inp = fakeClassSummary(30);
-    inp.students = inp.students.map((s, i) => ({ ...s, name: i % 3 === 0 ? '歐陽娜娜‧阿布都拉‧穆罕默德' : s.name }));
+    inp.students = inp.students.map((s, i) => ({ ...s, name: i % 3 === 0 ? '上官雨晴‧阿布都拉‧穆罕默德' : s.name }));
     const doc = classDocFromTemplate(builtinTemplates()[1]!, inp, { version: 'teacher' });
     const r = await renderPdf(doc, fonts);
     const { all } = await items(r.bytes);
