@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { courseFileName, parseCourse, serializeCourse, emptyCourseState } from './course-app';
 import { parseReview, reviewFileName, setComment, setTeacher, emptyReview, serializeReview } from './review';
-import { getState, loadCourse, loadReview, restart, set, updateCourse, updateReview } from './store';
+import { getState, loadCourse, loadReview, persist, reauthorize, restart, set, updateCourse, updateReview } from './store';
+import { SETTINGS_FILE, emptyFolderData, mergePhrases, parseFolderData, serializeFolderData } from '../storage/folder-data';
+import * as fsa from '../storage/fsa';
 import { memStore, testSession } from './test-support';
 import { pendingDebouncedWrites } from '../storage/debounced-file';
 
@@ -17,6 +19,7 @@ beforeEach(() => {
 afterEach(async () => {
   await vi.runAllTimersAsync();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('審稿檔讀不到時不覆蓋（#270）', () => {
@@ -124,5 +127,39 @@ describe('讀檔期間換了問卷（#281）', () => {
     release();
     await p;
     expect(getState().session?.course.capacity).toEqual({});
+  });
+});
+
+describe('重新授權不蓋掉記憶體中的修改（#272）與評語庫合併方向（#284）', () => {
+  it('授權前改的名單與評語，授權後仍在，也寫進資料夾', async () => {
+    const fileData = { ...emptyFolderData(), rosters: [{ id: 'r1', name: '舊名單', students: [] }], phrases: [{ id: 'c1', name: '鼓勵', phrases: [{ title: '舊', text: '舊的一句' }] }] };
+    const store = memStore({ [SETTINGS_FILE]: serializeFolderData(fileData) });
+    set({ folder: { state: 'needsPermission', name: 'A' }, data: emptyFolderData(), dirty: false });
+    await persist({ ...emptyFolderData(), rosters: [{ id: 'r1', name: '新名單', students: [] }], phrases: [{ id: 'c1', name: '鼓勵', phrases: [{ title: '新', text: '新的一句' }] }] });
+    expect(getState().dirty).toBe(true);
+    vi.spyOn(fsa, 'reauthorizeFolder').mockResolvedValue(store);
+    await reauthorize();
+    const disk = parseFolderData(store.files[SETTINGS_FILE]!);
+    expect(getState().data.rosters.map((r) => r.name)).toEqual(['新名單']);
+    expect(disk.rosters.map((r) => r.name)).toEqual(['新名單']);
+    expect(disk.phrases![0]!.phrases.map((p) => p.text)).toEqual(['新的一句', '舊的一句']);
+    expect(getState().dirty).toBe(false);
+  });
+  it('沒有未保存的修改時，重新授權直接用資料夾的內容', async () => {
+    const store = memStore({ [SETTINGS_FILE]: serializeFolderData({ ...emptyFolderData(), rosters: [{ id: 'r9', name: '資料夾名單', students: [] }] }) });
+    set({ folder: { state: 'needsPermission', name: 'A' }, data: emptyFolderData(), dirty: false });
+    vi.spyOn(fsa, 'reauthorizeFolder').mockResolvedValue(store);
+    await reauthorize();
+    expect(getState().data.rosters.map((r) => r.name)).toEqual(['資料夾名單']);
+    expect(store.writes).toEqual([]);
+  });
+  it('mergePhrases：同類以 incoming 為準，句子聯集；只有一邊有的類照留', () => {
+    const a = [{ id: 'c1', name: 'A', phrases: [{ title: 'x', text: '一' }, { title: 'y', text: '二' }] }, { id: 'c2', name: 'B', phrases: [] }];
+    const b = [{ id: 'c1', name: 'A2', phrases: [{ title: 'z', text: '二' }, { title: 'w', text: '三' }] }];
+    const m = mergePhrases(a, b)!;
+    expect(m.map((c) => c.name)).toEqual(['A2', 'B']);
+    expect(m[0]!.phrases.map((p) => p.text)).toEqual(['二', '三', '一']);
+    expect(mergePhrases(undefined, b)).toBe(b);
+    expect(mergePhrases(a, undefined)).toBe(a);
   });
 });

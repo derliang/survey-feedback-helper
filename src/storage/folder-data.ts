@@ -102,8 +102,28 @@ export function mergeFolderData(base: FolderData, incoming: FolderData): FolderD
   }
   const rosters = new Map(base.rosters.map((r) => [r.id, r]));
   for (const r of incoming.rosters) rosters.set(r.id, r);
-  const phrases = base.phrases ?? incoming.phrases;
+  const phrases = mergePhrases(base.phrases, incoming.phrases);
   return { version: 1, surveys: [...surveys.values()], rosters: [...rosters.values()], ...(phrases ? { phrases } : {}) };
+}
+
+/**
+ * 評語庫合併（#284）：依分類 id 合併，同一類以 incoming 為準（名稱與句子順序），
+ * base 有而 incoming 沒有的句子（以整句文字判斷）補在後面；只有一邊有的分類照留。
+ * 與名單「incoming 為準」的規則一致，兩邊的評語都不會被整包丟掉。
+ */
+export function mergePhrases(base: PhraseCategory[] | undefined, incoming: PhraseCategory[] | undefined): PhraseCategory[] | undefined {
+  if (!base) return incoming;
+  if (!incoming) return base;
+  const byId = new Map(base.map((c) => [c.id, c]));
+  const out: PhraseCategory[] = incoming.map((c) => {
+    const old = byId.get(c.id);
+    if (!old) return c;
+    const texts = new Set(c.phrases.map((p) => p.text));
+    return { ...c, phrases: [...c.phrases, ...old.phrases.filter((p) => !texts.has(p.text))] };
+  });
+  const seen = new Set(incoming.map((c) => c.id));
+  for (const c of base) if (!seen.has(c.id)) out.push(c);
+  return out;
 }
 
 /** 新增或更新一份問卷設定。 */

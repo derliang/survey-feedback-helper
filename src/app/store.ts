@@ -278,6 +278,7 @@ export async function boot(): Promise<void> {
   if (folder.state === "ready") await loadFromFolder();
 }
 
+/** 開機時讀回資料夾裡的設定（只給 boot 用；重新授權走 adoptFolder 以免蓋掉記憶體中的修改，#272）。 */
 async function loadFromFolder(): Promise<void> {
   const f = getState().folder;
   if (f.state !== "ready") return;
@@ -374,18 +375,37 @@ export async function downloadSettings(): Promise<void> {
   if (r !== "cancelled") set({ dirty: false });
 }
 
+const folderListeners = new Set<(store: FolderStore | null) => void>();
+/** 資料夾換了（選新資料夾、重新授權、忘記資料夾）時通知；範本編輯器靠它重新讀檔再合併（#269）。 */
+export function onFolderChange(fn: (store: FolderStore | null) => void): () => void {
+  folderListeners.add(fn);
+  return () => void folderListeners.delete(fn);
+}
+const notifyFolder = (store: FolderStore | null): void => folderListeners.forEach((fn) => fn(store));
+
+/**
+ * 開始使用一個資料夾：讀回資料夾裡的設定，與記憶體中的合併（#272）。
+ * always：選新資料夾時記憶體的內容一律併進去並寫回；重新授權時只有記憶體有未保存的修改（dirty）才合併寫回，否則直接用檔案內容。
+ */
+async function adoptFolder(store: FolderStore, always: boolean): Promise<void> {
+  set({ folder: { state: "ready", store } });
+  notifyFolder(store);
+  const text = await store.read(SETTINGS_FILE);
+  const { data, dirty } = getState();
+  if (!always && !dirty) {
+    if (text !== null) set({ data: parseFolderData(text) });
+    return;
+  }
+  // 資料夾裡已有設定：與目前記憶體中的合併，不覆蓋
+  await persist(text !== null ? mergeFolderData(parseFolderData(text), data) : data);
+}
+
 export async function choosePickFolder(): Promise<void> {
   set({ folderDialog: false });
   try {
     const store = await pickFolder();
     if (!store) return;
-    set({ folder: { state: "ready", store } });
-    const text = await store.read(SETTINGS_FILE);
-    if (text !== null) {
-      // 資料夾裡已有設定：與目前記憶體中的合併，不覆蓋
-      set((s) => ({ data: mergeFolderData(parseFolderData(text), s.data) }));
-    }
-    await persist(getState().data);
+    await adoptFolder(store, true);
   } catch {
     set({ toast: extra().store.folderUnusable });
   }
@@ -394,13 +414,17 @@ export async function choosePickFolder(): Promise<void> {
 export async function reauthorize(): Promise<void> {
   const store = await reauthorizeFolder().catch(() => null);
   if (!store) return;
-  set({ folder: { state: "ready", store } });
-  await loadFromFolder();
+  try {
+    await adoptFolder(store, false);
+  } catch {
+    set({ error: "settings" });
+  }
 }
 
 export async function forgetThisFolder(): Promise<void> {
   await forgetFolder();
   set({ folder: { state: "none" }, data: emptyFolderData() });
+  notifyFolder(null);
 }
 
 /** 開啟設定檔（.sfh）：還原之前存的欄位對應與名單。 */
@@ -410,7 +434,8 @@ export async function importSettings(
   try {
     const incoming = parseFolderData(await file.text());
     await persist(mergeFolderData(getState().data, incoming));
-    set({ toast: extra().store.configLoaded(incoming.surveys.length) });
+    const n = incoming.phrases?.length ?? 0;
+    set({ toast: extra().store.configLoaded(incoming.surveys.length) + (n > 0 ? extra().store.phrasesMerged(n) : "") });
   } catch {
     set({ error: "settings" });
   }
