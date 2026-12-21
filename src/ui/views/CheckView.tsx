@@ -197,6 +197,7 @@ export function CheckView() {
         </div>
       </div>
       {s.excluded.length > 0 && <Notice kind="info">{S.check.excludedN(s.excluded.length)}</Notice>}
+      {s.table.dropped && s.table.dropped.length > 0 && <Notice kind="info">{S.check.droppedRows(s.table.dropped.join(S.listSep))}</Notice>}
       <ul class="check-list">
         {KEYS.map((k) => {
           const n = counts[k];

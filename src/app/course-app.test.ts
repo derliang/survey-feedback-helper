@@ -3,6 +3,7 @@ import { tableFromCsv } from '../core';
 import {
   type CourseState,
   cannotRun,
+  capacityFromTable,
   courseApplicants,
   courseIssues,
   courseList,
@@ -251,5 +252,41 @@ describe('#321 同一次繪製只掃一次回覆表', () => {
     const m = applicantStats.computed;
     courseApplicants(s, c);
     expect(applicantStats.computed).toBe(m + 1);
+  });
+});
+
+describe('匯入名額檔（Issue #368）', () => {
+  const names = ['文學與電影', '程式設計入門', '創意寫作'];
+  it('兩欄或三欄（課程、名額、最少開班人數）：比對課程名稱帶入名額與最少人數', () => {
+    const t = tableFromCsv('\ufeff課程名稱,名額,最少開班人數\n文學與電影,18,8\n程式設計入門 ,14,\n創意寫作,15,10\n');
+    const r = capacityFromTable(t, names)!;
+    expect(r.capacity).toEqual({ 文學與電影: '18', 程式設計入門: '14', 創意寫作: '15' });
+    expect(r.minSize).toEqual({ 文學與電影: '8', 創意寫作: '10' });
+    expect(r.unmatched).toEqual([]);
+    expect(r.missing).toEqual([]);
+  });
+  it('對不上的課程列出來；名額檔沒寫到的課程也列出來；名額不是整數的列不帶入', () => {
+    const t = tableFromCsv('課程,名額\n文學與電影,18\n天文觀測,20\n程式設計入門,十四\n');
+    const r = capacityFromTable(t, names)!;
+    expect(r.capacity).toEqual({ 文學與電影: '18' });
+    expect(r.unmatched).toEqual(['天文觀測']);
+    expect(r.bad).toEqual(['程式設計入門']);
+    expect(r.missing).toEqual(['程式設計入門', '創意寫作']);
+  });
+  it('寫法相近（全形、少個字）也對得上，但列出來請老師確認', () => {
+    const t = tableFromCsv('課程,名額\n文學與電影課,18\n');
+    const r = capacityFromTable(t, names)!;
+    expect(r.capacity).toEqual({ 文學與電影: '18' });
+    expect(r.fuzzy).toEqual([{ from: '文學與電影課', to: '文學與電影' }]);
+  });
+  it('找不到課程欄或名額欄 → null', () => {
+    expect(capacityFromTable(tableFromCsv('甲,乙\n丙,丁\n'), names)).toBeNull();
+  });
+});
+describe('匯入名額檔：沒有欄名（Issue #368）', () => {
+  it('第一列就是資料時也讀得到', () => {
+    const r = capacityFromTable(tableFromCsv('文學與電影,18,8\n創意寫作,15,10\n'), ['文學與電影', '創意寫作'])!;
+    expect(r.capacity).toEqual({ 文學與電影: '18', 創意寫作: '15' });
+    expect(r.minSize).toEqual({ 文學與電影: '8', 創意寫作: '10' });
   });
 });

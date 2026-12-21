@@ -194,3 +194,22 @@ describe('自評判斷：只有填寫者有班級（Issue #242）', () => {
     expect(s.targets[0]!.selfScores).toBeNull();
   });
 });
+
+describe('互評用文字標籤作答（Issue #258）', () => {
+  it('「非常同意／同意…」讀成分數算平均；不在標籤內的文字仍標「不是數字」', () => {
+    const rec = (id: number, rater: string, v: string) => ({ id, rater: { name: rater }, target: { name: '王' }, scores: { a: v } });
+    const r = summarizeFeedback([rec(0, '甲', '非常同意'), rec(1, '乙', '同意'), rec(2, '丙', '隨便')], [{ id: 'a', label: 'A' }], { scale: { min: 1, max: 5 } });
+    expect(r.targets[0]?.items[0]?.mean).toBe(4.5);
+    expect(r.problems).toEqual([{ recordId: 2, itemId: 'a', kind: 'notNumber' }]);
+  });
+  it('自訂標籤（優／良／可）照給的標籤換算', () => {
+    const labels = [
+      { value: 3, label: '優' },
+      { value: 2, label: '良' },
+      { value: 1, label: '可' },
+    ];
+    const rec = (id: number, rater: string, v: string) => ({ id, rater: { name: rater }, target: { name: '王' }, scores: { a: v } });
+    const r = summarizeFeedback([rec(0, '甲', '優'), rec(1, '乙', '可')], [{ id: 'a', label: 'A' }], { scale: { min: 1, max: 3 }, labels });
+    expect(r.targets[0]?.items[0]?.mean).toBe(2);
+  });
+});

@@ -111,12 +111,14 @@ export interface LikertSummary {
 
 /**
  * 量表題統計（預設 0～10）。小數分數計入平均，但不進整數分布。
+ * reversed：反向題，分數換成「最小值＋最大值－分數」再統計，分布也照換算後的分數（Issue #365）。
  * 作答是標籤文字（「非常同意」）時依 labels 換成分數；沒給 labels 時 1～5 分認得常用標籤組（Issue #258）。
  */
 export function summarizeLikert(
   cells: readonly Cell[],
   scale: { min: number; max: number } = { min: 0, max: 10 },
   labels?: readonly ScaleLabel[] | null,
+  reversed = false,
 ): LikertSummary {
   const lab = labels ?? defaultLabelsFor(scale);
   const values: number[] = [];
@@ -129,7 +131,7 @@ export function summarizeLikert(
     }
     const n = parseNumber(c) ?? labelValue(c, lab);
     if (n === null || n < scale.min || n > scale.max) invalid++;
-    else values.push(n);
+    else values.push(reversed ? scale.min + scale.max - n : n);
   }
   const width = Math.floor(scale.max - scale.min) + 1;
   const distribution = width > 0 && width <= 101 ? Array<number>(width).fill(0) : [];
@@ -220,12 +222,13 @@ export interface GroupMeans {
   skipped: number;
 }
 
-/** 交叉分析（稿 5g）：依一題單選分組，各組在每題量表的平均；平均沿用 summarizeLikert。 */
+/** 交叉分析（稿 5g）：依一題單選分組，各組在每題量表的平均；平均沿用 summarizeLikert（reversed[q] 為反向題，Issue #365）。 */
 export function groupMeans(
   groupCells: readonly Cell[],
   scoreCols: readonly (readonly Cell[])[],
   scale: { min: number; max: number },
   labels?: readonly ScaleLabel[] | null,
+  reversed: readonly boolean[] = [],
 ): GroupMeans {
   const groupLabels: string[] = [];
   const members: number[][] = [];
@@ -244,7 +247,7 @@ export function groupMeans(
     }
     (members[g] as number[]).push(i);
   });
-  const sums = members.map((rows) => scoreCols.map((col) => summarizeLikert(rows.map((r) => col[r] ?? null), scale, labels)));
+  const sums = members.map((rows) => scoreCols.map((col, q) => summarizeLikert(rows.map((r) => col[r] ?? null), scale, labels, reversed[q] === true)));
   return {
     groupLabels,
     sizes: members.map((m) => m.length),

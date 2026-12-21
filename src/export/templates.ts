@@ -20,6 +20,8 @@ export interface PersonalFeedbackInput {
   /** 優點區塊的標題；不分優點與建議、一律放「留言」時改成「同學的留言」。 */
   praiseTitle?: string;
   teacherComment?: string;
+  /** 被評者自評時寫的留言：只在教師版出現（呼叫端只給教師版，Issue #261）。 */
+  selfComment?: string;
   /** 已畫好的圖表（PNG）。 */
   chartPng?: Uint8Array;
   /** 圖的高度（寬固定 440）；沒給就用 190。題數多時圖較高，不能寫死（#144）。 */
@@ -33,6 +35,9 @@ export interface PersonalFeedbackInput {
   /** 自評對照表用：同學給的與自己給的；空陣列或沒有 = 不輸出。 */
   selfCompare?: { item: string; others: number; self: number }[];
 }
+
+/** 教師版個人回饋單「自評留言」區塊的標題（Issue #261）。 */
+export const SELF_COMMENT_TITLE = '自評留言（只給老師看）';
 
 /** 個人回饋單（含平均列）。 */
 export function personalFeedbackDoc(inp: PersonalFeedbackInput): DocModel {
@@ -60,6 +65,10 @@ export function personalFeedbackDoc(inp: PersonalFeedbackInput): DocModel {
   if (inp.advice.length) {
     blocks.push({ type: 'heading', text: '同學的建議', size: 14, color: NAVY, before: 6, after: 6 });
     blocks.push({ type: 'bullets', items: inp.advice, size: 11, after: 10 });
+  }
+  if (inp.selfComment) {
+    blocks.push({ type: 'heading', text: SELF_COMMENT_TITLE, size: 14, color: NAVY, before: 6, after: 6 });
+    blocks.push({ type: 'text', text: inp.selfComment, size: 11, color: '#222222', after: 10 });
   }
   if (inp.teacherComment) {
     blocks.push({ type: 'heading', text: '老師的話', size: 14, color: NAVY, before: 6, after: 6 });

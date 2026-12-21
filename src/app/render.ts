@@ -79,6 +79,8 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
     班級平均: fmt1(inp.average.classMean),
     滿分: inp.scaleMax,
     老師評語: inp.teacherComment ?? '',
+    // 自評留言只給老師看：學生版、家長版一律空白（Issue #261）
+    自評留言: ctx.version === 'teacher' ? (inp.selfComment ?? '') : '',
     // 回饋單對外不顯示名次：學生版、家長版的 {全班名次} 一律空白（摘要數字列的名次卡在 compile 裡同樣只給教師版）
     全班名次: ctx.version === 'teacher' ? (inp.stats?.rank ?? '') : '',
     回收份數: inp.stats?.count ?? '',

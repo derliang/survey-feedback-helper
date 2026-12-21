@@ -41,7 +41,7 @@ export function CrossView({ s }: { s: Session }) {
   const [picked, setPicked] = useState<number[] | null>(null); // 欄位編號；null＝全部
   const [pickOpen, setPickOpen] = useState(false);
   const col = groups[Math.min(sel, groups.length - 1)];
-  const data = useMemo(() => (col ? crossMeans(s, col) : null), [s, col]);
+  const data = useMemo(() => (col ? crossMeans(s, col, st.stats.reversed) : null), [s, col, st.stats.reversed]);
   if (!col || !data) return <Notice kind="info">{T().noGroup}</Notice>;
   if (data.scoreCols.length === 0) return <Notice kind="info">{T().noScore}</Notice>;
   const qIdx = data.scoreCols.map((c, i) => i).filter((i) => picked === null || picked.includes((data.scoreCols[i] as { index: number }).index));

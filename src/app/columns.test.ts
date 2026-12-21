@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareRoster, findDuplicates, splitClassSeat, suggestRoles, tableFromCsv } from '../core';
-import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, judgeScale, personRefs, scaleChoices, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
+import { analyzeColumns, buildCheckRecords, detectScale, detectScaleLabels, inferKind, judgeScale, personRefs, scaleChoices, scaleDoubt, scoreStats, scaleSuspect, suspectScoreColumns } from './columns';
 
 describe('疑似評分欄與量表不符的提示（#145）', () => {
   it('評分欄混了文字與越界值被判成選擇題 → 列為疑似評分欄', () => {
@@ -136,5 +136,144 @@ describe('文字標籤量表的欄位判斷（Issue #258）', () => {
     expect(cols[1]).toMatchObject({ role: 'score', confirm: true });
     expect(detectScale(table, cols)).toEqual({ min: 1, max: 5 });
     expect(detectScaleLabels(table, cols)?.at(-1)?.label).toBe('非常滿意');
+  });
+});
+
+describe('答案短又重複的開放題（Issue #363）', () => {
+  const guess = (header: string, answers: string[]) => {
+    const table = tableFromCsv([`填寫者,${header}`, ...answers.map((a, i) => `甲${i},${a}`)].join('\n'));
+    return analyzeColumns(table).find((c) => c.header === header);
+  };
+  it('欄名像開放題（其他想說的話、補充說明、想對老師說）→ 開放意見', () => {
+    const short = Array.from({ length: 20 }, (_, i) => ['沒有', '謝謝老師', '很好玩'][i % 3] as string);
+    for (const h of ['其他想說的話', '補充說明', '想對老師說']) expect(guess(h, short)?.role).toBe('comment');
+  });
+  it('不同答案超過 15 種的短文字不當選擇題', () => {
+    const col = guess('欄一', Array.from({ length: 80 }, (_, i) => `答案第${i % 20}種`));
+    expect(col?.role).not.toBe('choice');
+  });
+  it('人名欄（票選）不同答案很多仍可當選擇題', () => {
+    const names = Array.from({ length: 80 }, (_, i) => `王${'一二三四五六七八九十'[i % 10]}${'甲乙'[i % 2]}`);
+    expect(guess('1. 班長', names)?.role).toBe('choice');
+  });
+});
+
+describe('選項含全形逗號的選擇題（Issue #360）', () => {
+  const guess = (header: string, answers: string[]) => {
+    const table = tableFromCsv([`填寫者,${header}`, ...answers.map((a, i) => `甲${i},"${a}"`)].join('\n'));
+    return analyzeColumns(table).find((c) => c.header === header);
+  };
+  it('單選只有三種答案、其中一種含全形逗號 → 選擇題', () => {
+    const opts = ['每天都用', '有，但一週不到三次', '幾乎不用'];
+    const col = guess('使用頻率', Array.from({ length: 30 }, (_, i) => opts[i % 3] as string));
+    expect(col?.role).toBe('choice');
+  });
+  it('Google 表單複選（半形逗號串接、選項含全形逗號）→ 選擇題', () => {
+    const opts = ['閱讀討論', '寫作練習', '影音賞析', '實作，動手做', '校外教學'];
+    const answers = Array.from({ length: 40 }, (_, i) => {
+      const picks = opts.filter((_, k) => (i + k) % 3 === 0 || k === i % 5);
+      return picks.join(', ');
+    });
+    const col = guess('希望增加的活動', answers);
+    expect(col?.role).toBe('choice');
+  });
+  it('不重複的全形逗號短句仍當開放意見', () => {
+    const col = guess('感想', Array.from({ length: 12 }, (_, i) => `第${i}次上課，很有收穫`));
+    expect(col?.role).toBe('comment');
+  });
+});
+describe('短選項複選含全形逗號（Issue #360）', () => {
+  it('串接後仍短、組合多 → 選擇題', () => {
+    const opts = ['讀書', '實作，動手', '唱歌', '跑步'];
+    const answers = Array.from({ length: 40 }, (_, i) => opts.filter((_, k) => (i >> k) & 1).join(', ') || '讀書');
+    const table = tableFromCsv(['填寫者,活動', ...answers.map((a, i) => `甲${i},"${a}"`)].join('\n'));
+    expect(analyzeColumns(table)[1]?.role).toBe('choice');
+  });
+});
+
+describe('欄名有「回饋／建議」但內容是分數（Issue #361）', () => {
+  const guess = (header: string, answers: string[]) => {
+    const table = tableFromCsv([`填寫者,${header}`, ...answers.map((a, i) => `甲${i},${a}`)].join('\n'));
+    return analyzeColumns(table).find((c) => c.header === header);
+  };
+  it('作業回饋及時、老師給的建議有幫助：答案全是 1～5 → 評分題（請確認）', () => {
+    const nums = Array.from({ length: 20 }, (_, i) => String((i % 5) + 1));
+    for (const h of ['4. 作業回饋及時', '老師給的建議有幫助']) expect(guess(h, nums)).toMatchObject({ role: 'score', confirm: true });
+  });
+  it('答案是文字量表標籤也判成評分題', () => {
+    const opts = ['非常同意', '同意', '普通'];
+    expect(guess('回饋及時', Array.from({ length: 12 }, (_, i) => opts[i % 3] as string))?.role).toBe('score');
+  });
+  it('答案是文字句子時仍照欄名當開放意見', () => {
+    expect(guess('給老師的建議', ['希望多一點討論', '很好', '作業少一點'])?.role).toBe('comment');
+  });
+});
+
+describe('「推薦」不一定是票選（Issue #362）', () => {
+  const kindOf = (headers: string[], rows: string[][]) => {
+    const table = tableFromCsv([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'));
+    return inferKind(analyzeColumns(table)).kind;
+  };
+  it('量表題「我會推薦學弟妹參加這個社團」不把整份判成票選', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => [`30${i}`, String((i % 5) + 1), String(((i + 2) % 5) + 1)]);
+    expect(kindOf(['班級', '1. 社團活動有趣', '2. 我會推薦學弟妹參加這個社團'], rows)).toBe('opinion');
+  });
+  it('單選題「你會推薦這門課嗎」（是／否）不算票選', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => [String((i % 5) + 1), i % 2 ? '會' : '不會']);
+    expect(kindOf(['課程有趣', '你會推薦這門課嗎'], rows)).toBe('opinion');
+  });
+  it('答案是人名或欄名寫推薦人選 → 票選', () => {
+    const names = ['王小明', '李大華', '陳美玲', '林志強'];
+    const rows = Array.from({ length: 12 }, (_, i) => [names[i % 4] as string]);
+    expect(kindOf(['推薦一位同學'], rows)).toBe('vote');
+    expect(kindOf(['推薦班長人選'], rows)).toBe('vote');
+  });
+});
+describe('推薦程度的選項不是人名（Issue #362）', () => {
+  it('「推薦程度」答案是非常推薦／推薦／不推薦 → 不是票選', () => {
+    const opts = ['非常推薦', '推薦', '不推薦'];
+    const table = tableFromCsv(['推薦程度', ...Array.from({ length: 12 }, (_, i) => opts[i % 3])].join('\n'));
+    expect(inferKind(analyzeColumns(table)).kind).toBe('opinion');
+  });
+});
+
+describe('百分制容錯（Issue #364）', () => {
+  it('60 筆 0～100 分中有一格誤填 105 → 仍判 0～100，105 交給資料檢查', () => {
+    const vals = Array.from({ length: 60 }, (_, i) => String(70 + (i % 30)));
+    vals[3] = '105';
+    const table = tableFromCsv(['填寫者,被評者,內容', ...vals.map((v, i) => `甲${i},乙,${v}`)].join('\n'));
+    const cols = analyzeColumns(table);
+    expect(cols[2]?.role).toBe('score');
+    expect(detectScale(table, cols)).toEqual({ min: 0, max: 100 });
+  });
+  it('超出 100 的不只零星（超過 5%）→ 不判 0～100', () => {
+    const st = { max: 150, min: 50, total: 20, zeros: 0, counts: new Map([[80, 15], [150, 5]]), zeroByCol: [], scoreCols: 1 };
+    expect(judgeScale(st).scale).not.toEqual({ min: 0, max: 100 });
+  });
+});
+
+describe('1～4、1～6 分與欄名寫明的範圍（Issue #246）', () => {
+  const tableOf = (header: string, vals: number[]) => tableFromCsv([`填寫者,${header}`, ...vals.map((v, i) => `甲${i},${v}`)].join('\n'));
+  const scaleOf = (header: string, vals: number[]) => {
+    const t = tableOf(header, vals);
+    const cols = analyzeColumns(t).map((c) => (c.header === header ? { ...c, role: 'score' as const } : c));
+    return detectScale(t, cols);
+  };
+  it('20 筆以上、最高剛好 4 或 6、沒有 0 分 → 1～4、1～6', () => {
+    expect(scaleOf('分數', Array.from({ length: 24 }, (_, i) => (i % 4) + 1))).toEqual({ min: 1, max: 4 });
+    expect(scaleOf('分數', Array.from({ length: 24 }, (_, i) => (i % 6) + 1))).toEqual({ min: 1, max: 6 });
+  });
+  it('筆數少時最高 4 仍當 1～5（可能只是沒人給 5 分）', () => {
+    expect(scaleOf('分數', [1, 2, 3, 4, 4, 3])).toEqual({ min: 1, max: 5 });
+  });
+  it('欄名寫明範圍（0~100分、1～4 分）時照欄名', () => {
+    expect(scaleOf('內容（0~100分）', [8, 9, 10, 7, 9])).toEqual({ min: 0, max: 100 });
+    expect(scaleOf('表達（1～4 分）', [1, 2, 3])).toEqual({ min: 1, max: 4 });
+  });
+  it('欄名寫明範圍時不再提示量表疑慮', () => {
+    const t = tableOf('表達（0-10分）', [0, 1, 2, 3, 4, 5, 3, 4, 5, 2, 3, 4, 5, 1, 2, 3, 4, 5, 2, 3]);
+    const cols = analyzeColumns(t).map((c) => (c.index === 1 ? { ...c, role: 'score' as const } : c));
+    expect(scaleDoubt(t, cols)).toBeNull();
+    expect(detectScale(t, cols)).toEqual({ min: 0, max: 10 });
   });
 });

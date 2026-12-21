@@ -90,3 +90,9 @@ describe('suggestRoles（樣本結構）', () => {
     expect(suggestRoles(['Timestamp', '班級', '被評班級']).map((s) => s.role)).toEqual(['timestamp', 'respondentClass', 'targetClass']);
   });
 });
+
+describe('開放題欄名（Issue #363）', () => {
+  it('想說、想對、補充、留言、…的話 → 開放意見', () => {
+    expect(suggestRoles(['其他想說的話', '想對老師說', '補充說明', '給同學的話']).map((r) => r.role)).toEqual(['comment', 'comment', 'comment', 'comment']);
+  });
+});

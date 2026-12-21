@@ -70,6 +70,29 @@ export function isSentenceLike(text: string): boolean {
   return /[。！？!?，；]/.test(t) || t.length >= 15;
 }
 
+/** 明確的句子：含句末標點（。！？；）或長度達 15 字。全形逗號不算：選項本身常含逗號（「有，但一週不到三次」，Issue #360）。 */
+function isStrongSentence(text: string): boolean {
+  const t = text.trim();
+  return /[。！？!?；]/.test(t) || t.length >= 15;
+}
+
+/** 答案種類少、重複率高（不同答案 ≤ 10 種、不超過作答數的三成）：像選擇題的選項（Issue #360）。 */
+function isRepetitive(texts: readonly string[], distinct: number): boolean {
+  return texts.length >= 5 && distinct <= 10 && distinct <= texts.length * 0.3;
+}
+
+/**
+ * Google 表單的複選：答案用半形逗號串接選項。拆開後的選項種類少（≤ 12 種、不超過拆開片段的兩成），
+ * 而且片段都不像句子，就是複選題，不因串接後字數多被當成開放意見（Issue #360）。
+ */
+function looksLikeJoinedOptions(texts: readonly string[]): boolean {
+  const joined = texts.filter((t) => t.includes(','));
+  if (joined.length < Math.max(2, texts.length * 0.2)) return false;
+  const atoms = texts.flatMap((t) => t.split(',').map((p) => p.trim()).filter((p) => p !== ''));
+  const kinds = new Set(atoms);
+  return kinds.size <= 12 && kinds.size <= atoms.length * 0.2 && !atoms.some(isStrongSentence);
+}
+
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** 只靠內容猜：整欄都是 0～10 的數字 → 評分；選項很少 → 選擇題；文字很長 → 開放意見。 */
@@ -92,18 +115,23 @@ function guessByContent(values: Cell[]): { role: Role; confirm: boolean; uncerta
   const texts = values.map((v) => cellText(v));
   const distinct = new Set(texts);
   const avgLen = texts.reduce((a, t) => a + t.length, 0) / texts.length;
+  if (looksLikeJoinedOptions(texts)) return { role: 'choice', confirm: true };
   if (avgLen >= 12) return { role: 'comment', confirm: true, ...(distinct.size <= 3 ? { uncertain: true } : {}) };
-  // 完整句子傾向開放題：兩成以上的答案像句子，即使只有兩三種答案也不當選擇題（Issue #226）
-  const sentenceShare = texts.filter(isSentenceLike).length / texts.length;
+  // 完整句子傾向開放題：兩成以上的答案像句子，即使只有兩三種答案也不當選擇題（Issue #226）。
+  // 答案種類少又重複出現時，只看句末標點與長度，全形逗號不算（選項本身常含逗號，Issue #360）。
+  const sentence = isRepetitive(texts, distinct.size) ? isStrongSentence : isSentenceLike;
+  const sentenceShare = texts.filter(sentence).length / texts.length;
   if (sentenceShare >= 0.2) return { role: 'comment', confirm: true, uncertain: true };
-  if (distinct.size <= Math.max(6, texts.length / 4) && avgLen <= 12) {
+  // 不同答案超過 15 種、又不是人名長度（票選）的短文字，多半是開放題，不當選擇題（Issue #363）
+  const tooMany = distinct.size > 15 && avgLen >= 5;
+  if (!tooMany && distinct.size <= Math.max(6, texts.length / 4) && avgLen <= 12) {
     // 選項偏長或混有個別句子：仍當選擇題，但標「請確認」，完成對應後也保留
     return { role: 'choice', confirm: true, ...(sentenceShare > 0 || avgLen >= 8 ? { uncertain: true } : {}) };
   }
   return null;
 }
 
-/** 欄位智慧判斷：標題優先，再看內容；沒把握的標「請確認」。 */
+/** 欄位智慧判斷：標題優先，再看內容；沒把握的標「請確認」。標題只猜到開放意見、內容卻是分數時以內容為準（Issue #361）。 */
 export function analyzeColumns(table: Table): ColumnInfo[] {
   const sug = suggestRoles(table.headers);
   const cols = table.headers.map((header, index) => {
@@ -112,6 +140,15 @@ export function analyzeColumns(table: Table): ColumnInfo[] {
     let confirm = s?.confidence === 'low' && role !== null;
     let unsorted = false;
     let uncertain = false;
+    // 欄名像開放題（回饋、建議…）但內容是分數或量表標籤：先看內容，判成評分題（Issue #361）
+    if (role === 'comment') {
+      const g = guessByContent(columnValues(table, index));
+      if (g?.role === 'score') {
+        role = 'score';
+        confirm = true;
+        uncertain = g.uncertain === true;
+      }
+    }
     if (role === null) {
       // 同一欄的值只取一次（Issue #265）
       const values = columnValues(table, index);
@@ -217,6 +254,28 @@ export function toSavedLabels(cols: readonly ColumnInfo[]): Record<string, strin
 
 const has = (cols: readonly ColumnInfo[], role: Role) => cols.some((c) => c.role === role);
 
+const VOTE_WORDS = /班長|幹部|股長|票選|投票|當選/;
+/** 「推薦」後面接職位或人選才算票選字樣（「推薦班長」「推薦人選」）；「我會推薦學弟妹參加」不算（Issue #362）。 */
+const RECOMMEND_PICK = /推薦.*(班長|幹部|股長|人選|候選|代表)/;
+/** 像人名的答案：2～4 個漢字（可帶座號前綴，如「12 王小明」）。 */
+const NAME_LIKE = /^\d{0,2}[\s.、]*\p{Script=Han}{2,4}$/u;
+/** 常見的意見作答字（不是人名）：會、不會、推薦、非常同意… */
+const ANSWER_WORDS = /不|會|是|否|推薦|願意|可能|沒有|非常|普通|同意|滿意|還好|一定/;
+
+/**
+ * 票選的職位欄：只看選擇題或還沒分類的欄（評分、開放題的欄名不算）。
+ * 欄名有「班長、幹部、投票」等字，或欄名有「推薦」且接職位／人選、或答案像人名（Issue #362）。
+ */
+function isVoteColumn(c: ColumnInfo): boolean {
+  if (c.role !== 'choice' && c.role !== 'ignore' && c.role !== null) return false;
+  const h = c.header.normalize('NFKC');
+  if (VOTE_WORDS.test(h) || RECOMMEND_PICK.test(h)) return true;
+  // 問句（「你會推薦這門課嗎？」）是意見題，不是推薦人選
+  if (!/推薦/.test(h) || /[嗎?]\s*$/.test(h) || c.samples.length === 0) return false;
+  const nameLike = (v: string) => NAME_LIKE.test(v) && !ANSWER_WORDS.test(v);
+  return c.samples.filter((v) => nameLike(v.normalize('NFKC').trim())).length / c.samples.length >= 0.8;
+}
+
 /** 問卷類型建議與判斷依據。 */
 export function inferKind(cols: readonly ColumnInfo[]): { kind: SurveyKind; reason: string } {
   const names = cols.filter((c) => c.role === 'respondentName' || c.role === 'targetName').length;
@@ -227,8 +286,7 @@ export function inferKind(cols: readonly ColumnInfo[]): { kind: SurveyKind; reas
   if (has(cols, 'preference')) {
     return { kind: 'course', reason: extra().columns.course };
   }
-  const titles = cols.map((c) => c.header).join(' ');
-  if (/班長|幹部|票選|投票|推薦|當選/.test(titles)) {
+  if (cols.some(isVoteColumn)) {
     return { kind: 'vote', reason: extra().columns.vote };
   }
   return { kind: 'opinion', reason: extra().columns.opinion };
@@ -298,7 +356,28 @@ export function ignoreAllPending(cols: readonly ColumnInfo[]): ColumnInfo[] {
  * 例外：最大值 ≤5 而 0 只有零星一兩筆（不到 5%）時，視為 1～5 的輸入異常，不因此擴成 0～10；那幾筆由資料檢查標成超出範圍。
  */
 export function detectScale(table: Table, cols: readonly ColumnInfo[]): Scale {
-  return judgeScale(scoreStats(table, cols)).scale;
+  return headerScale(cols) ?? judgeScale(scoreStats(table, cols)).scale;
+}
+
+/** 欄名寫明的分數範圍：「（0~100分）」「1～4 分」「0-10分」。 */
+const HEADER_RANGE = /(\d{1,3})\s*分?\s*[~～〜\-－–至到]\s*(\d{1,3})\s*分/;
+
+/**
+ * 評分欄的欄名寫明範圍（「內容（0~100分）」）而且寫的都一樣時，照欄名判量表，不看分數分布（Issue #246）。
+ * 有的欄寫、有的沒寫也照寫的；寫的範圍互相矛盾時回 null（改看分數）。
+ */
+export function headerScale(cols: readonly ColumnInfo[]): Scale | null {
+  let found: Scale | null = null;
+  for (const c of cols) {
+    if (c.role !== 'score') continue;
+    const m = HEADER_RANGE.exec(c.header.normalize('NFKC'));
+    if (!m) continue;
+    const r = { min: Number(m[1]), max: Number(m[2]) };
+    if (r.min >= r.max) return null;
+    if (found && (found.min !== r.min || found.max !== r.max)) return null;
+    found = r;
+  }
+  return found;
 }
 
 export interface ScoreStats {
@@ -337,22 +416,33 @@ export function scoreStats(table: Table, cols: readonly ColumnInfo[]): ScoreStat
 
 /**
  * 判定量表；有疑慮時 `doubt` 寫出為什麼（'sporadic'＝判 1～5 但有零星 0 分；'many'＝最大值 ≤5、0 分不零星而判成 0～10）。
- * 過半分數超過 10（百分制，如 85、90）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
- * 這兩種都會在量表選項上顯示，老師可以改。
+ * 過半分數超過 10、九成五以上在 0～100（百分制，如 85、90，容許零星誤填的 105）判 0～100；1～7 分（最大值剛好 7、沒有 0 分、至少 10 筆）判 1～7（Issue #246）。
+ * 1～4、1～6 分（最高剛好 4 或 6、沒有 0 分、至少 20 筆；6、7 分要至少佔 5%）判 1～4、1～6。
+ * 這些都會在量表選項上顯示，老師可以改。
  */
 export function judgeScale(st: ScoreStats): { scale: Scale; doubt: 'sporadic' | 'many' | null } {
   const { max, min, total, zeros } = st;
   if (max === 0 && min === Infinity) return { scale: { min: 1, max: 5 }, doubt: null };
+  // 1～4 分：至少 20 筆、最高剛好 4 都沒人給 5 分，才當四點量表（筆數少時可能只是沒人給 5 分，Issue #246）
+  if (max === 4 && min >= 1 && total >= 20) return { scale: { min: 1, max: 4 }, doubt: null };
   if (max <= 5 && min >= 1) return { scale: { min: 1, max: 5 }, doubt: null };
   if (max <= 5 && min === 0) {
     if (zeros <= 2 && zeros / total < 0.05) return { scale: { min: 1, max: 5 }, doubt: 'sporadic' };
     return { scale: { min: 0, max: 10 }, doubt: 'many' };
   }
-  // 百分制：過半的分數超過 10（零星打錯的 11、15 仍當 0～10，由資料檢查標出超出範圍）
+  // 百分制：過半的分數超過 10（零星打錯的 11、15 仍當 0～10，由資料檢查標出超出範圍）。
+  // 與 0～10 一樣容錯：九成五以上落在 0～100 就好，零星誤填的 105 交給資料檢查標超出範圍（Issue #364）
   let over10 = 0;
-  for (const [score, n] of st.counts) if (score > 10 && score <= 100) over10 += n;
-  if (max <= 100 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
-  if (max === 7 && min >= 1 && total >= 10) return { scale: { min: 1, max: 7 }, doubt: null };
+  let inHundred = 0;
+  for (const [score, n] of st.counts) {
+    if (score > 10 && score <= 100) over10 += n;
+    if (score >= 0 && score <= 100) inHundred += n;
+  }
+  if (inHundred / total >= 0.95 && over10 / total >= 0.5) return { scale: { min: 0, max: 100 }, doubt: null };
+  // 最高分要不是零星一兩筆（至少 5%）：1～5 分裡打錯的一個 6、7 仍當 0～10，交給「量表疑似不符」提示
+  const topShare = (st.counts.get(max) ?? 0) / total;
+  if (max === 7 && min >= 1 && total >= 10 && topShare >= 0.05) return { scale: { min: 1, max: 7 }, doubt: null };
+  if (max === 6 && min >= 1 && total >= 20 && topShare >= 0.05) return { scale: { min: 1, max: 6 }, doubt: null };
   return { scale: { min: 0, max: 10 }, doubt: null };
 }
 
@@ -387,6 +477,7 @@ export function detectScaleLabels(table: Table, cols: readonly ColumnInfo[]): Sc
 
 /** 量表有沒有需要老師確認的疑慮；沒有就回 null（維持現狀的分段選擇）。 */
 export function scaleDoubt(table: Table, cols: readonly ColumnInfo[]): ScaleDoubt | null {
+  if (headerScale(cols)) return null;
   const st = scoreStats(table, cols);
   const j = judgeScale(st);
   if (!j.doubt) return null;

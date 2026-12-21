@@ -1,4 +1,4 @@
-import { type Cell, levenshtein, normalizeClass, normalizeName, normalizeSeat } from './text';
+import { type Cell, classKey, levenshtein, normalizeClass, normalizeName, normalizeSeat } from './text';
 import { pushTo } from './util';
 
 /** 名單上的一位學生。明細一律輸出「班級、座號、姓名」三欄（R-013）。 */
@@ -35,16 +35,39 @@ export interface RosterProblem {
   rows: number[];
 }
 
+/** 每個班級鍵最常見的寫法（一樣多取先出現的）：班級寫法混用時，顯示用這個。 */
+export function commonClassText(classes: readonly (Cell | undefined)[]): Map<string, string> {
+  const counts = new Map<string, Map<string, number>>();
+  for (const c of classes) {
+    const text = normalizeClass(c);
+    if (text === '') continue;
+    const k = classKey(text);
+    const m = counts.get(k) ?? new Map<string, number>();
+    m.set(text, (m.get(text) ?? 0) + 1);
+    counts.set(k, m);
+  }
+  const out = new Map<string, string>();
+  for (const [k, m] of counts) {
+    let best = '';
+    let n = -1;
+    for (const [t, c] of m) if (c > n) [best, n] = [t, c];
+    out.set(k, best);
+  }
+  return out;
+}
+
 /** 由原始名單列建立名單，並回報名單本身的問題（同班座號重複、同班同名、座號無效、姓名空白）。 */
 export function buildRoster(input: readonly PersonRef[]): { students: Student[]; problems: RosterProblem[] } {
   const students: Student[] = [];
   const problems: RosterProblem[] = [];
   const seatSeen = new Map<string, number[]>();
   const nameSeen = new Map<string, number[]>();
+  const shown = commonClassText(input.map((p) => p.class));
   input.forEach((p, i) => {
     const name = normalizeName(p.name);
     const seat = normalizeSeat(p.seat);
-    const cls = normalizeClass(p.class);
+    // 同一班的不同寫法（301、301班、三年一班）統一成名單裡最常見的寫法（Issue #366）
+    const cls = shown.get(classKey(p.class)) ?? normalizeClass(p.class);
     if (name === '') {
       problems.push({ kind: 'blankName', rows: [i] });
       return;
@@ -99,31 +122,12 @@ function nearest(candidates: readonly Student[], name: string): Student | null {
   return best !== null && bestD <= 1 ? best : null;
 }
 
-const CN_DIGIT: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-
-/** 國字或阿拉伯數字（到九十九）轉數字；看不懂回傳 null。 */
-function smallNumber(t: string): number | null {
-  if (/^[0-9]+$/.test(t)) return Number(t);
-  const m = /^([一二三四五六七八九])?(十)?([一二三四五六七八九])?$/.exec(t);
-  if (!m || t === '') return null;
-  const [, tens, ten, ones] = m;
-  if (ten === undefined) return tens !== undefined && ones === undefined ? (CN_DIGIT[tens] as number) : null;
-  return (tens === undefined ? 1 : (CN_DIGIT[tens] as number)) * 10 + (ones === undefined ? 0 : (CN_DIGIT[ones] as number));
-}
-
 /**
- * 名單比對用的班級寫法統一（Issue #244）：去掉結尾的「班」，「三年一班」「3年1班」改成「301」。
- * 這條規則可能因校而異，所以只用在名單比對；統計的比對鍵（personKey）不受影響。
+ * 名單比對用的班級寫法統一：去掉結尾的「班」，「三年一班」「3年1班」改成「301」（Issue #244）。
+ * 名單、被評者鍵、混班判斷都用同一個規則（Issue #366），實作在 text.ts 的 classKey。
  */
 export function rosterClassKey(v: Cell | undefined): string {
-  const c = normalizeClass(v);
-  const m = /^(?:高|國)?([一二三四五六七八九0-9])年(?:級)?([一二三四五六七八九十0-9]{1,3})班?$/.exec(c);
-  if (m) {
-    const y = smallNumber(m[1] as string);
-    const k = smallNumber(m[2] as string);
-    if (y !== null && k !== null) return `${y}${String(k).padStart(2, '0')}`;
-  }
-  return c.replace(/班$/, '');
+  return classKey(v);
 }
 
 /**

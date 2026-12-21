@@ -3,6 +3,7 @@ import { personKey } from './check';
 import { type PersonRef } from './roster';
 import { DEFAULT_SCALE, effectiveWeights, isSamePerson, type FeedbackItem, type FeedbackRecord, type FeedbackScale, type FeedbackSummary } from './feedback';
 import { mean, trimExtremes } from './mean';
+import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
 
 export interface GapItem {
   itemId: string;
@@ -64,15 +65,16 @@ export function selfVsOthers(summary: FeedbackSummary, opts: { threshold?: numbe
   });
 }
 
-/** 一份回覆的加權分數：只含有效分數的題目，權重在這些題間重新正規化；反向題先換算。沒有任何有效分數為 null。 */
-export function recordScore(record: FeedbackRecord, items: readonly FeedbackItem[], scale: FeedbackScale = DEFAULT_SCALE): number | null {
+/** 一份回覆的加權分數（標籤文字依 labels 換成分數，Issue #258）：只含有效分數的題目，權重在這些題間重新正規化；反向題先換算。沒有任何有效分數為 null。 */
+export function recordScore(record: FeedbackRecord, items: readonly FeedbackItem[], scale: FeedbackScale = DEFAULT_SCALE, labels?: readonly ScaleLabel[] | null): number | null {
   const weights = effectiveWeights(items);
+  const lab = labels ?? defaultLabelsFor(scale);
   let sum = 0;
   let wsum = 0;
   items.forEach((it, i) => {
     const cell = record.scores[it.id];
     if (isBlankCell(cell)) return;
-    const n = parseNumber(cell);
+    const n = parseNumber(cell) ?? labelValue(cell, lab);
     if (n === null || n < scale.min || n > scale.max) return;
     const v = it.reversed ? scale.min + scale.max - n : n;
     sum += v * (weights[i] ?? 0);
@@ -115,7 +117,7 @@ export function peerContribution(
   records: readonly FeedbackRecord[],
   items: readonly FeedbackItem[],
   groupOf: (key: string) => string | null,
-  opts: { scale?: FeedbackScale; trim?: number } = {},
+  opts: { scale?: FeedbackScale; trim?: number; labels?: readonly ScaleLabel[] | null } = {},
 ): GroupContribution[] {
   const trim = Math.max(0, Math.floor(opts.trim ?? 0));
   type M = { person: PersonRef; scores: number[]; self: number | null };
@@ -149,7 +151,7 @@ export function peerContribution(
       g.ignored++;
       continue;
     }
-    const score = recordScore(r, items, opts.scale);
+    const score = recordScore(r, items, opts.scale, opts.labels);
     if (rk === tk || isSamePerson(r.rater, r.target)) {
       if (score !== null) target.self = score;
     } else if (score !== null) target.scores.push(score);

@@ -175,3 +175,10 @@ describe('peerContribution（小組互評貢獻度）', () => {
     expect(formatShare(0)).toBe('0%');
   });
 });
+
+describe('recordScore 讀文字標籤（Issue #258）', () => {
+  it('非常同意＝5、同意＝4 → 平均 4.5', () => {
+    const r = { id: 0, rater: { name: '甲' }, target: { name: '乙' }, scores: { a: '非常同意', b: '同意' } };
+    expect(recordScore(r, [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], { min: 1, max: 5 })).toBe(4.5);
+  });
+});
