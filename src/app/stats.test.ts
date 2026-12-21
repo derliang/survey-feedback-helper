@@ -112,6 +112,20 @@ describe('輸出接線', () => {
 });
 
 describe('意見調查與票選', () => {
+  it('單選選項本身含全形逗號不會被判成複選（Issue #245）', () => {
+    const cells = ['有，每天', '有，偶爾', '沒有', '有，每天', '沒有', '有，偶爾'];
+    expect(looksMulti(cells)).toBe(false);
+    const csv = ['有沒有運動', ...cells].join('\n');
+    const s = session(csv, { 有沒有運動: 'choice' }, 'opinion');
+    const q = opinionQuestions(s, defaultStatsOpts())[0]!;
+    expect(q.kind === 'choice' && q.multi).toBe(false);
+    expect(q.kind === 'choice' && q.stat.counts.map((c) => [c.option, c.count])).toEqual([['有，每天', 2], ['有，偶爾', 2], ['沒有', 2]]);
+    // Google 表單的半形逗號複選照常判斷
+    expect(looksMulti(['國文, 數學', '數學', '英文'])).toBe(true);
+    // 老師手動指定複選時，全形逗號也拆
+    const manual = opinionQuestions(s, { ...defaultStatsOpts(), multi: { 0: true } })[0]!;
+    expect(manual.kind === 'choice' && manual.stat.counts.map((c) => c.option).sort()).toEqual(['偶爾', '有', '每天', '沒有'].sort());
+  });
   it('複選自動判斷與分布', () => {
     const csv = ['喜歡的科目,滿意度,想說的', '國文,4,好', '國文，數學,5,', '數學,3,太難', '英文,x,'].join('\n');
     const s = session(csv, { 喜歡的科目: 'choice', 滿意度: 'score', 想說的: 'comment' }, 'opinion');

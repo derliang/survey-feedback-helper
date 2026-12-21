@@ -134,37 +134,52 @@ function colCells(s: Session, col: ColumnInfo, rows: number[]): Cell[] {
   return rows.map((i) => cellAt(s, i, col.index));
 }
 
+/** Google 表單的複選題只用半形逗號串接選項。 */
+const AUTO_MULTI_SEP = /,/;
+/** 全形逗號與頓號：老師手動指定複選、或自製資料明顯是複選時才當分隔。 */
+const WIDE_MULTI_SEP = /[,，、]/;
+
 /**
- * 選擇題自動判斷複選：有兩成以上的作答含逗號或頓號，而且拆開後的片段真的是「共用的選項」——
- * 片段本身也單獨出現在別人的作答，或同一片段出現在兩種以上不同的組合裡。
- * 只有選項名稱本身含頓號（如單選的「人文、社會」）時，片段不會單獨出現，不算複選，也不會被拆開。
+ * 選擇題自動判斷複選，回傳拆分用的分隔規則；不是複選回傳 null。
+ * - 半形逗號（Google 表單）：有兩成以上的作答含逗號，而且拆開後的片段真的是「共用的選項」——
+ *   片段本身也單獨出現在別人的作答，或同一片段出現在兩種以上不同的組合裡。
+ * - 全形逗號、頓號：常是選項本身的文字（單選的「有，每天」「人文、社會」，Issue #245），
+ *   只有某個作答拆開後「每一段都有人單獨選過」（如「國文，數學」與「國文」「數學」）才當複選。
  */
-export function looksMulti(cells: readonly Cell[]): boolean {
+export function multiSeparator(cells: readonly Cell[]): RegExp | null {
   const filled = cells.map((c) => cellText(c)).filter((t) => t !== '');
-  if (filled.length === 0) return false;
-  const delimited = filled.filter((t) => /[,，、]/.test(t));
-  if (delimited.length / filled.length < 0.2) return false;
-  const whole = new Set(filled.filter((t) => !/[,，、]/.test(t)));
+  if (filled.length === 0) return null;
+  const delimited = filled.filter((t) => WIDE_MULTI_SEP.test(t));
+  if (delimited.length / filled.length < 0.2) return null;
+  const whole = new Set(filled.filter((t) => !WIDE_MULTI_SEP.test(t)));
+  const parts = (t: string, sep: RegExp) => t.split(sep).map((p) => p.trim()).filter((p) => p !== '');
   const partIn = new Map<string, Set<string>>();
-  for (const t of new Set(delimited)) {
-    for (const p of t.split(/[,，、]/)) {
-      const part = p.trim();
-      if (part === '') continue;
-      if (whole.has(part)) return true;
+  for (const t of new Set(delimited.filter((x) => AUTO_MULTI_SEP.test(x)))) {
+    for (const part of parts(t, AUTO_MULTI_SEP)) {
+      if (whole.has(part)) return AUTO_MULTI_SEP;
       const combos = partIn.get(part) ?? new Set<string>();
       combos.add(t);
       partIn.set(part, combos);
     }
   }
-  return [...partIn.values()].some((combos) => combos.size >= 2);
+  if ([...partIn.values()].some((combos) => combos.size >= 2)) return AUTO_MULTI_SEP;
+  for (const t of new Set(delimited)) {
+    const ps = parts(t, WIDE_MULTI_SEP);
+    if (ps.length >= 2 && ps.every((p) => whole.has(p))) return WIDE_MULTI_SEP;
+  }
+  return null;
 }
 
-/** 複選題的選項清單：所有作答拆開後出現過的選項。 */
-function multiOptions(cells: readonly Cell[]): string[] {
+export function looksMulti(cells: readonly Cell[]): boolean {
+  return multiSeparator(cells) !== null;
+}
+
+/** 複選題的選項清單：所有作答依 sep 拆開後出現過的選項。 */
+function multiOptions(cells: readonly Cell[], sep: RegExp): string[] {
   const seen = new Set<string>();
   for (const c of cells) {
     if (isBlankCell(c)) continue;
-    for (const p of cellText(c).split(/[,，、]/)) {
+    for (const p of cellText(c).split(sep)) {
       const t = p.trim();
       if (t) seen.add(t);
     }
@@ -179,8 +194,10 @@ export function opinionQuestions(s: Session, o: StatsOpts): Question[] {
     const cells = colCells(s, col, rows);
     if (col.role === 'score') out.push({ kind: 'score', col, stat: summarizeLikert(cells, s.scale) });
     else if (col.role === 'choice') {
-      const multi = o.multi[col.index] ?? looksMulti(cells);
-      const options = multi ? multiOptions(cells) : [];
+      const manual = o.multi[col.index];
+      const sep = manual === true ? WIDE_MULTI_SEP : manual === false ? null : multiSeparator(cells);
+      const multi = sep !== null;
+      const options = sep !== null ? multiOptions(cells, sep) : [];
       const stat = summarizeChoice(cells, multi ? { multi: true, options } : {});
       out.push({ kind: 'choice', col, multi, options, stat });
     } else if (col.role === 'comment') {
