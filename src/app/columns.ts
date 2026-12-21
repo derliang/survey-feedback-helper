@@ -112,19 +112,21 @@ export function analyzeColumns(table: Table): ColumnInfo[] {
     let unsorted = false;
     let uncertain = false;
     if (role === null) {
-      const g = guessByContent(columnValues(table, index));
+      // 同一欄的值只取一次（Issue #265）
+      const values = columnValues(table, index);
+      const g = guessByContent(values);
       if (g) {
         role = g.role;
         confirm = g.confirm;
         uncertain = g.uncertain === true;
       } else {
         // 標題是「1.班長」「2、副班長」這類編號開頭（票選幹部的職位欄）：視為選擇題，仍請老師確認（Issue #208）
-        if (/^\d{1,2}\s*[.、．]\s*\S/.test(header.normalize('NFKC')) && columnValues(table, index).length > 0) {
+        if (/^\d{1,2}\s*[.、．]\s*\S/.test(header.normalize('NFKC')) && values.length > 0) {
           return { index, header, label: defaultLabel(header), role: 'choice' as Role, confirm: true, samples: samplesOf(table, index) } as ColumnInfo;
         }
         // 有內容卻猜不出題型：標「請確認」，不默默當成不分析
         role = 'ignore';
-        confirm = columnValues(table, index).length > 0;
+        confirm = values.length > 0;
         unsorted = confirm;
       }
     }

@@ -47,8 +47,13 @@ export function decodeXml(s: string): string {
   });
 }
 
+/** 屬性的正規表示式依名稱快取：每個儲存格要讀好幾個屬性，每次重新編譯很浪費（Issue #265）。 */
+const ATTR_RE = new Map<string, RegExp>();
+
 function attr(tag: string, name: string): string | null {
-  const m = new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag);
+  let re = ATTR_RE.get(name);
+  if (!re) ATTR_RE.set(name, (re = new RegExp(`(?:^|\\s)${name}="([^"]*)"`)));
+  const m = re.exec(tag);
   return m ? decodeXml(m[1] as string) : null;
 }
 

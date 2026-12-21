@@ -174,6 +174,17 @@ export function looksMulti(cells: readonly Cell[]): boolean {
   return multiSeparator(cells) !== null;
 }
 
+/** 自動判斷複選的結果依資料表快取（統計頁與交叉分析的分組題清單各判斷一次，Issue #265）；鍵含被排除的列。 */
+const autoMultiCache = new WeakMap<Session['table'], Map<string, RegExp | null>>();
+
+function autoMultiSep(s: Session, col: ColumnInfo, cells: readonly Cell[]): RegExp | null {
+  let byCol = autoMultiCache.get(s.table);
+  if (!byCol) autoMultiCache.set(s.table, (byCol = new Map()));
+  const key = `${col.index}|${s.excluded.join(',')}`;
+  if (!byCol.has(key)) byCol.set(key, multiSeparator(cells));
+  return byCol.get(key) ?? null;
+}
+
 /** 複選題的選項清單：所有作答依 sep 拆開後出現過的選項。 */
 function multiOptions(cells: readonly Cell[], sep: RegExp): string[] {
   const seen = new Set<string>();
@@ -195,7 +206,7 @@ export function opinionQuestions(s: Session, o: StatsOpts): Question[] {
     if (col.role === 'score') out.push({ kind: 'score', col, stat: summarizeLikert(cells, s.scale, s.scaleLabels) });
     else if (col.role === 'choice') {
       const manual = o.multi[col.index];
-      const sep = manual === true ? WIDE_MULTI_SEP : manual === false ? null : multiSeparator(cells);
+      const sep = manual === true ? WIDE_MULTI_SEP : manual === false ? null : autoMultiSep(s, col, cells);
       const multi = sep !== null;
       const options = sep !== null ? multiOptions(cells, sep) : [];
       const stat = summarizeChoice(cells, multi ? { multi: true, options } : {});
@@ -296,7 +307,7 @@ export function voteGuardPending(v: VoteResult, o: StatsOpts): VoteIssueKind[] {
 /** 可當分組依據的題目：單選題（非複選）。 */
 export function crossGroupCols(s: Session, o: StatsOpts): ColumnInfo[] {
   const rows = activeRows(s);
-  return s.cols.filter((c) => c.role === 'choice' && !(o.multi[c.index] ?? looksMulti(colCells(s, c, rows))));
+  return s.cols.filter((c) => c.role === 'choice' && !(o.multi[c.index] ?? autoMultiSep(s, c, colCells(s, c, rows)) !== null));
 }
 
 /** 依 groupCol 分組，各組在每一題量表（score）的平均。 */
