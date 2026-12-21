@@ -19,11 +19,13 @@ import {
   openEditor, patchBlock, removeTemplate, renameTemplate, resetTemplate, select, setConfirm, setEditMode, setMenuFor, setPanel, setView, setZoom, useEditor, useTemplate,
 } from './state';
 import { canRedo, canUndo } from '../../editor/history';
+import { studentKey } from '../../app/student-key';
 
 /** 預覽用的學生：有名單用名單，沒有就用範例學生（依介面語言，#324）。name 是顯示文字，plain 是姓名本身。 */
 function students(): { key: string; name: string; plain: string }[] {
   const rows = getState().session?.rosterRows;
-  if (rows?.length) return rows.map((r) => ({ key: `${r.class}-${r.seat}`, name: ed().studentLabel(r.name, r.seat), plain: r.name }));
+  // 鍵與輸出頁同一個組法（#268），座號正規化、沒有班級時用姓名
+  if (rows?.length) return rows.map((r) => ({ key: studentKey(r), name: ed().studentLabel(r.name, r.seat), plain: r.name }));
   return ed().sampleStudents.map(([name = '', seat = '']) => ({ key: `範例-${seat}`, name: ed().studentLabel(name, seat), plain: name }));
 }
 

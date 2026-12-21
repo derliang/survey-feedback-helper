@@ -1,7 +1,10 @@
 // 編輯器的畫面狀態：自己一個小 store，不碰 app 的 store（只讀資料夾狀態、用它的提示訊息）。
 // 編輯器資料（我的範本、學生覆寫、圖片）寫進資料夾的 EDITOR_FILE；沒有資料夾時只留在記憶體並提示下載。
 import { useEffect, useReducer } from 'preact/hooks';
-import { getState as appState, noteFolderWriteError, set as appSet } from '../../app/store';
+import { getState as appState, noteFolderWriteError, onFolderChange, set as appSet, setSettingsKeywords } from '../../app/store';
+import type { FolderStore } from '../../storage';
+import { createDebouncedFile } from '../../storage/debounced-file';
+import { addUnsavedCheck } from '../../app/update';
 import { downloadText } from '../../storage';
 import { builtinTemplates } from '../../editor/builtin';
 import { type History, canRedo, canUndo, commit, createHistory, redo, undo } from '../../editor/history';
@@ -9,9 +12,10 @@ import { ensureEditable, exportTemplate, importTemplate, resetToBuiltin, Templat
 import { blankBlock, dropBlock, duplicateBlock, findBlock, insertBlock, moveBlock, removeBlock, setColumnCount, setPage, updateBlock } from '../../editor/ops';
 import { type BlockOverride, type OverrideMap, setBlockOverride, setVarOverride } from '../../editor/overrides';
 import { pickTemplates, type TemplatePick } from '../../app/render';
-import { EDITOR_FILE, type EditorData, emptyEditorData, parseEditorData, serializeEditorData } from '../../editor/project';
+import { migrateStudentKeys } from '../../app/student-key';
+import { EDITOR_FILE, type EditorData, emptyEditorData, mergeEditorData, parseEditorData, serializeEditorData } from '../../editor/project';
 import type { EBlock, EBlockKind, EditorTemplate, PageSpec } from '../../editor/types';
-import { type Layer, type ReportSettings, emptyLayers } from '../../editor/settings';
+import { type Layer, type ReportSettings, emptyLayers, resolveSettings } from '../../editor/settings';
 import { extra } from '../strings-extra';
 
 export type Screen = 'library' | 'edit';
@@ -84,30 +88,41 @@ export const current = (): EditorTemplate | null => st.hist?.present ?? null;
 
 // ---- 讀寫 ----
 
+/** 編輯器資料是從哪個資料夾讀回來的（null = 沒有讀過任何資料夾）。寫檔時資料夾不同就先讀回合併，絕不直接覆蓋（#269）。 */
+let loadedFrom: FolderStore | null = null;
+const editorFile = createDebouncedFile();
+
+/** 讀資料夾裡的編輯器檔；沒有檔回傳 null，讀不到或壞檔丟例外。 */
+async function readFolder(store: FolderStore): Promise<EditorData | null> {
+  const text = await store.read(EDITOR_FILE);
+  if (text === null) return null;
+  const r = parseEditorData(text);
+  if (r.skipped) toast(extra().editorState.skipped(r.skipped));
+  return r.data;
+}
+
 let loading: Promise<void> | null = null;
 /** 讀資料夾裡的範本檔；同時呼叫多次只讀一次（#323）。 */
 export function load(): Promise<void> {
-  if (st.loaded) return Promise.resolve();
-  loading ??= readEditorFile().finally(() => {
+  loading ??= loadOnce().finally(() => {
     loading = null;
   });
   return loading;
 }
 
-async function readEditorFile(): Promise<void> {
+async function loadOnce(): Promise<void> {
   const f = appState().folder;
+  if (st.loaded && (f.state !== 'ready' || f.store === loadedFrom)) return;
+  if (st.loaded) return reloadForFolder();
   let data = emptyEditorData();
   let unsaved = f.state !== 'ready';
   if (f.state === 'ready') {
     try {
-      const text = await f.store.read(EDITOR_FILE);
+      const file = await readFolder(f.store);
       // 讀取期間已經還原了整包備份：以還原的內容為準，不用讀到的舊資料蓋掉（#323）
       if (st.loaded) return;
-      if (text !== null) {
-        const r = parseEditorData(text);
-        data = r.data;
-        if (r.skipped) toast(extra().editorState.skipped(r.skipped));
-      }
+      data = file ?? data;
+      loadedFrom = f.store;
       unsaved = false;
     } catch {
       if (st.loaded) return;
@@ -115,16 +130,59 @@ async function readEditorFile(): Promise<void> {
       unsaved = true;
     }
   }
+  if (st.loaded) return; // 讀檔期間已由別的呼叫載入
   put({ loaded: true, data, unsaved, useId: data.settings.global.templateId || null });
+  shareKeywords();
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-async function write(): Promise<void> {
+/** 把設定頁的「關鍵字提醒」交給審稿（新建的審稿會併進去，#273）。 */
+function shareKeywords(): void {
+  setSettingsKeywords((kind) => (st.loaded ? resolveSettings(layers(), kind).keywords : []));
+}
+
+/**
+ * 資料夾換了（重新授權、選了資料夾）：讀回新資料夾的檔，與記憶體中的資料合併（記憶體的修改為準），
+ * 記憶體有新東西就寫回去（#269）。還沒載入過的編輯器不用處理，下次 load 會讀新資料夾。
+ */
+export async function reloadForFolder(): Promise<void> {
+  if (!st.loaded) return;
+  const f = appState().folder;
+  if (f.state !== 'ready' || f.store === loadedFrom) return;
+  const store = f.store;
+  let file: EditorData | null;
+  try {
+    file = await readFolder(store);
+  } catch {
+    toast(extra().editorState.unreadable);
+    return put({ unsaved: true });
+  }
+  if (appState().folder.state !== 'ready' || (appState().folder as { store: FolderStore }).store !== store) return;
+  loadedFrom = store;
+  const merged = file ? mergeEditorData(st.data, file) : st.data;
+  put({ data: merged, useId: st.useId ?? (merged.settings.global.templateId || null) });
+  if (st.unsaved || editorFile.queued()) save(merged);
+}
+onFolderChange(() => void reloadForFolder());
+// 換版前的判斷（#276）：沒有資料夾、編輯器裡有還沒下載的資料
+addUnsavedCheck(() => st.loaded && st.unsaved && serializeEditorData(st.data) !== serializeEditorData(emptyEditorData()));
+
+async function write(data: EditorData): Promise<void> {
   const f = appState().folder;
   if (f.state !== 'ready') return put({ unsaved: true });
+  const store = f.store;
   try {
-    await f.store.write(EDITOR_FILE, serializeEditorData(st.data));
-    put({ unsaved: false });
+    let out = data;
+    if (store !== loadedFrom) {
+      // 這份資料不是從這個資料夾讀來的：先讀回資料夾裡的檔合併，絕不直接覆蓋（#269）
+      const file = await readFolder(store);
+      if (file) {
+        out = mergeEditorData(data, file);
+        put({ data: mergeEditorData(st.data, file) });
+      }
+      loadedFrom = store;
+    }
+    await store.write(EDITOR_FILE, serializeEditorData(out));
+    if (!editorFile.queued()) put({ unsaved: false });
   } catch (e) {
     put({ unsaved: true });
     toast((await noteFolderWriteError(e)) ?? extra().editorState.saveFail);
@@ -132,8 +190,7 @@ async function write(): Promise<void> {
 }
 function save(data: EditorData): void {
   put({ data });
-  clearTimeout(timer);
-  timer = setTimeout(() => void write(), 500);
+  editorFile.schedule(() => write(data));
 }
 export function downloadBackup(): void {
   downloadText(EDITOR_FILE, serializeEditorData(st.data));
@@ -302,7 +359,8 @@ export async function addImage(file: File): Promise<string | null> {
 // ---- 個別學生版本 ----
 
 export const overrideKey = (): string => appState().session?.surveyId ?? '_sample';
-export const currentOverrides = (): OverrideMap => st.data.overrides[overrideKey()] ?? {};
+/** 這份問卷的個別學生版本；舊版以名單原文組的鍵（座號沒正規化）在這裡換成新鍵（#268），下次存檔時一併寫回。 */
+export const currentOverrides = (): OverrideMap => migrateStudentKeys(st.data.overrides[overrideKey()] ?? {}, appState().session?.rosterRows ?? []);
 function saveOverrides(m: OverrideMap): void {
   const overrides = { ...st.data.overrides };
   if (Object.keys(m).length) overrides[overrideKey()] = m;
@@ -335,9 +393,10 @@ export function setLayerValue<K extends keyof ReportSettings>(layer: Layer, kind
     else n[key] = value;
     return n;
   };
-  if (layer === 'run') return put({ run: strip(st.run) });
-  if (layer === 'global') return save({ ...st.data, settings: { ...st.data.settings, global: strip(st.data.settings.global) } });
-  save({ ...st.data, settings: { ...st.data.settings, byKind: { ...st.data.settings.byKind, [kind]: strip(st.data.settings.byKind[kind] ?? {}) } } });
+  if (layer === 'run') put({ run: strip(st.run) });
+  else if (layer === 'global') save({ ...st.data, settings: { ...st.data.settings, global: strip(st.data.settings.global) } });
+  else save({ ...st.data, settings: { ...st.data.settings, byKind: { ...st.data.settings.byKind, [kind]: strip(st.data.settings.byKind[kind] ?? {}) } } });
+  if (key === 'keywords') shareKeywords();
 }
 
 // ---- 備份與還原 ----

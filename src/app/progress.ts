@@ -2,6 +2,7 @@ import { type CheckReport, type PersonRef, type RosterComparison, type Student, 
 import { buildCheckRecords, countToConfirm, mappingProblems, pendingCols, personRefs, scaleDoubt } from './columns';
 import { rosterFromRows } from './roster-input';
 import type { Session } from './store';
+import type { AnalysisInput } from './analysis';
 import { extra } from '../ui/strings-extra';
 
 export type ItemState = 'done' | 'todo' | 'attention' | 'locked' | 'optional';
@@ -17,8 +18,8 @@ export interface PrepItem {
  * 依 Session 快取純函式的結果（Issue #264：資料檢查頁每次重繪、其他頁的 pendingChecks 都會整份重算）。
  * Session 由 setSession 整個換新，但測試等處會直接換掉某個欄位，所以另外比對用到的欄位是否仍是同一個物件。
  */
-function memoBySession<T>(fn: (s: Session) => T, deps: (s: Session) => readonly unknown[]): (s: Session) => T {
-  const cache = new WeakMap<Session, { deps: readonly unknown[]; value: T }>();
+function memoBySession<S extends object, T>(fn: (s: S) => T, deps: (s: S) => readonly unknown[]): (s: S) => T {
+  const cache = new WeakMap<S, { deps: readonly unknown[]; value: T }>();
   return (s) => {
     const d = deps(s);
     const hit = cache.get(s);
@@ -29,14 +30,14 @@ function memoBySession<T>(fn: (s: Session) => T, deps: (s: Session) => readonly 
   };
 }
 
-const identityDeps = (s: Session): readonly unknown[] => [s.table, s.cols, s.excluded, s.resolutions, s.rosterRows, s.kind];
+const identityDeps = (s: AnalysisInput): readonly unknown[] => [s.table, s.cols, s.excluded, s.resolutions, s.rosterRows, s.kind];
 
-export function rosterStudents(s: Session): Student[] {
+export function rosterStudents(s: Pick<Session, 'rosterRows'>): Student[] {
   return s.rosterRows ? rosterFromRows(s.rosterRows).students : [];
 }
 
 /** 老師在名單對照按「是同一人」的列 → 名單上那位學生（Issue #117：統計與資料檢查也要用）。 */
-function acceptedStudents(s: Session, students: Student[]): Map<number, Student> {
+function acceptedStudents(s: AnalysisInput, students: Student[]): Map<number, Student> {
   const accepted = new Map<number, Student>();
   if (students.length === 0 || Object.keys(s.resolutions).length === 0) return accepted;
   const refs = personRefs(s.table, s.cols, 'respondent');
@@ -52,9 +53,9 @@ function acceptedStudents(s: Session, students: Student[]): Map<number, Student>
  * 填寫者身分：照問卷填的，但老師確認過「是同一人」的列改用名單上那位的班級、座號、姓名。
  * 統計（票選去重、自投、互評自評判斷）與資料檢查都用它；原始資料表不動，「復原」後自動還原。
  */
-export const respondentRefs: (s: Session) => PersonRef[] = memoBySession(respondentRefsOf, identityDeps);
+export const respondentRefs: (s: AnalysisInput) => PersonRef[] = memoBySession(respondentRefsOf, identityDeps);
 
-function respondentRefsOf(s: Session): PersonRef[] {
+function respondentRefsOf(s: AnalysisInput): PersonRef[] {
   const refs = personRefs(s.table, s.cols, 'respondent');
   const accepted = acceptedStudents(s, rosterStudents(s));
   return refs.map((p, i) => {

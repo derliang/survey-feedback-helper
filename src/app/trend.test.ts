@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { tableFromCsv } from '../core';
 import { consecutiveDrops, summaryFromTable, trendOf } from './trend';
-import { analyzeColumns, withRole } from './columns';
+import { analyzeColumns, detectScale, withRole } from './columns';
+import { defaultStatsOpts, runFeedback } from './analysis';
 import { linesSvg } from '../ui/chart-svg';
 
 // 全部是虛構資料
@@ -41,5 +42,22 @@ describe('較早問卷沿用目前欄位對應（Issue #222）', () => {
     const withRef = summaryFromTable(t, { cols: fixed, scale: { min: 0, max: 10 } })!;
     expect(withRef.items.map((i) => i.label)).toContain('內容完整');
     expect(summaryFromTable(t)?.items.map((i) => i.label) ?? []).not.toContain('內容完整');
+  });
+});
+
+describe('較早問卷套用目前的反向題與去極端值（#278）', () => {
+  it('同一份檔當較早一次，班均與目前一致', () => {
+    const csv = ['我的名字,被回饋者姓名,我覺得很緊張,台風', '王大明,林雅婷,2,4', '陳家豪,林雅婷,4,4', '林雅婷,王大明,3,4', '陳家豪,王大明,5,4'].join('\n');
+    const t = tableFromCsv(csv);
+    const cols = analyzeColumns(t);
+    const tense = cols.find((c) => c.header === '我覺得很緊張')!.index;
+    const opts = { trim: 0, reversed: [tense] };
+    const current = runFeedback({ table: t, cols, scale: detectScale(t, cols), excluded: [], rosterRows: null, resolutions: {}, kind: 'feedback' }, { ...defaultStatsOpts(), ...opts });
+    // 較早的檔欄位順序不同：反向題以題名對應
+    const swapped = tableFromCsv(['我的名字,被回饋者姓名,台風,我覺得很緊張', '王大明,林雅婷,4,2', '陳家豪,林雅婷,4,4', '林雅婷,王大明,4,3', '陳家豪,王大明,4,5'].join('\n'));
+    const earlier = summaryFromTable(swapped, { cols, scale: detectScale(t, cols), opts })!;
+    expect(earlier.classMean.value).toBeCloseTo(current.classMean.value!, 6);
+    const tr = trendOf([{ id: '1', label: '較早', summary: earlier }], { label: '這次', summary: current });
+    expect(tr.classMean.points.map((p) => p.direction).slice(1)).toEqual(['flat']);
   });
 });

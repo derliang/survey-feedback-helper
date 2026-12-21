@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { feedbackRecords, multiElected, opinionQuestions, runFeedback, runVote, voteGuardPending } from '../../app/analysis';
 import {
   type Audience,
+  type PersonalOutput,
   classSummaryInput,
   displayTopic,
   opinionReport,
@@ -40,17 +41,17 @@ async function docTools() {
   await ed.load();
   const data = ed.es().data;
   const picks = ed.pickedTemplates();
-  const school = resolveSettings({ global: data.settings.global, byKind: data.settings.byKind, run: {} }, 'feedback').school;
+  const school = resolveSettings(ed.layers(), 'feedback').school;
   const overrides = ed.currentOverrides();
   return {
     /** plain：不套這位學生的個別版本（預覽用來找出個別版本多出的文字）。 */
-    personal: (inp: PersonalFeedbackInput, audience: Audience, plain = false): DocModel => {
-      const ov = plain ? undefined : overrides[`${inp.className}-${inp.student.seat}`];
-      return r.personalDocFromTemplate(picks.personal, inp, { version: audience, school, images: data.images, ...(ov ? { override: ov } : {}) });
+    personal: (p: PersonalOutput, audience: Audience, plain = false): DocModel => {
+      const ov = plain ? undefined : overrides[p.overrideKey];
+      return r.personalDocFromTemplate(picks.personal, p.input, { version: audience, school, images: data.images, ...(ov ? { override: ov } : {}) });
     },
     /** 這位學生的範本裡有哪些圖表區塊（已套用個別版本），每種設定畫一張。 */
-    chartSpecs: (inp: PersonalFeedbackInput): DataEB[] => {
-      const t = applyOverrides(picks.personal, overrides[`${inp.className}-${inp.student.seat}`]);
+    chartSpecs: (p: PersonalOutput): DataEB[] => {
+      const t = applyOverrides(picks.personal, overrides[p.overrideKey]);
       const out: DataEB[] = [];
       walk(t.blocks, (b) => {
         if (b.kind === 'data' && b.dataKind === 'chart') out.push(b);
@@ -234,7 +235,15 @@ export function OutputView() {
   const st = useApp();
   const s = st.session;
   const ok = s !== null && canGoStats(s);
-  const [audience, setAudience] = useState<Audience>('teacher');
+  const [audience, setAudienceRaw] = useState<Audience>('teacher');
+  /** 老師自己點過版本後，就不再用設定頁的「預設版本」蓋掉（#273）。 */
+  const audienceTouched = useRef(false);
+  const setAudience = (a: Audience) => {
+    audienceTouched.current = true;
+    setAudienceRaw(a);
+  };
+  /** 設定頁的「檔名規則」（#273）；設定還沒讀到前用預設規則。 */
+  const [fileRule, setFileRule] = useState<string | undefined>(undefined);
   const [who, setWho] = useState<string>('');
   const [busy, setBusy] = useState<string | null>(null);
   /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
@@ -270,6 +279,24 @@ export function OutputView() {
     void registerAssetCache();
     void loadReview();
   }, [ok]);
+  // 設定頁的「預設版本」與「檔名規則」（三層合併後的結果，含這次輸出的單次覆寫）
+  const kindNow = s?.kind;
+  useEffect(() => {
+    if (!ok || !kindNow) return;
+    let alive = true;
+    import('../editor/state')
+      .then(async (ed) => {
+        await ed.load();
+        if (!alive) return;
+        const set = resolveSettings(ed.layers(), kindNow);
+        if (!audienceTouched.current) setAudienceRaw(set.version);
+        setFileRule(set.filenameRule);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [ok, kindNow]);
   useEffect(() => {
     if (msg?.kind !== 'ok') return;
     const t = setTimeout(() => setMsg(null), 8000);
@@ -281,7 +308,7 @@ export function OutputView() {
   const review = useMemo(() => st.review ?? emptyReview(reviewId), [st.review, reviewId]);
   const summary = useMemo(() => (ok && s.kind === 'feedback' ? runFeedback(s, st.stats) : null), [ok, s, st.stats]);
   const raters = useMemo(() => (ok && s.kind === 'feedback' ? feedbackRecords(s).map((r) => r.rater) : []), [ok, s]);
-  const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters) : []), [ok, s, summary, review, audience, raters]);
+  const personal = useMemo(() => (ok && summary ? personalInputs(s, summary, review, audience, raters, { fileNameRule: fileRule }) : []), [ok, s, summary, review, audience, raters, fileRule]);
   const qs = useMemo(() => (ok && s.kind === 'opinion' ? opinionQuestions(s, st.stats) : null), [ok, s, st.stats]);
   const vote = useMemo(() => (ok && s.kind === 'vote' ? runVote(s, st.stats) : null), [ok, s, st.stats]);
   const people = useMemo(() => (ok && summary ? allPeople(s, summary, raters) : []), [ok, s, summary, raters]);
@@ -302,8 +329,8 @@ export function OutputView() {
         if (!alive) return;
         const docs: Record<string, { sig: string; extra: string[] }> = {};
         for (const p of personal) {
-          const doc = tools.personal(p.input, audience);
-          docs[p.key] = { sig: docSignature(doc), extra: overrideTexts(doc, tools.personal(p.input, audience, true)) };
+          const doc = tools.personal(p, audience);
+          docs[p.key] = { sig: docSignature(doc), extra: overrideTexts(doc, tools.personal(p, audience, true)) };
         }
         setPrep({ fast: sig, docs });
       })
@@ -378,7 +405,7 @@ export function OutputView() {
   const base = displayTopic(s);
   /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
   const withCharts = async () => {
-    const list = personalInputs(s, summary!, review, audience, raters);
+    const list = personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule });
     if (audience === 'parent') return list;
     const tools = await docTools();
     const { buildChart } = await import('../chart-types');
@@ -386,7 +413,7 @@ export function OutputView() {
     const text = chartText();
     for (const p of list) {
       const out: NonNullable<PersonalFeedbackInput['charts']> = {};
-      for (const spec of tools.chartSpecs(p.input)) {
+      for (const spec of tools.chartSpecs(p)) {
         const key = chartKey(spec);
         if (out[key]) continue;
         try {
@@ -419,7 +446,7 @@ export function OutputView() {
     run(`one-${fmt}`, async () => {
       const list = await withCharts();
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
-      const doc = (await docTools()).personal(pick.input, audience);
+      const doc = (await docTools()).personal(pick, audience);
       guard(pick.key, doc);
       const name = `${pick.fileName} ${FN().audience[audience]}.${fmt}`;
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
@@ -436,7 +463,7 @@ export function OutputView() {
     try {
       const list = await withCharts();
       const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
-      const doc = (await docTools()).personal(pick.input, audience);
+      const doc = (await docTools()).personal(pick, audience);
       guard(pick.key, doc);
       await (await loadPrint()).printDoc(doc);
     } catch (e) {
@@ -453,7 +480,7 @@ export function OutputView() {
       const { renderBatchZip, loadFonts } = await loadPdf();
       setStage('fonts');
       const items = list.map((p) => {
-        const doc = tools.personal(p.input, audience);
+        const doc = tools.personal(p, audience);
         guard(p.key, doc);
         return { name: `${p.fileName} ${FN().audience[audience]}`, doc };
       });
