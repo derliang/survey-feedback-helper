@@ -56,27 +56,37 @@ export function levenshtein(a: string, b: string): number {
   return prev[t.length] ?? 0;
 }
 
+/** 字串的二字組（bigram）次數與總數；單字元字串視為整個字串一組。大量兩兩比較時先算好再用 diceOfBigrams。 */
+export interface Bigrams {
+  grams: Map<string, number>;
+  total: number;
+}
+
+export function bigramsOf(x: string): Bigrams {
+  const chars = [...x];
+  const grams = new Map<string, number>();
+  if (chars.length === 1) grams.set(x, 1);
+  for (let i = 0; i < chars.length - 1; i++) {
+    const g = (chars[i] ?? '') + (chars[i + 1] ?? '');
+    grams.set(g, (grams.get(g) ?? 0) + 1);
+  }
+  return { grams, total: Math.max(0, chars.length - 1) || (chars.length === 1 ? 1 : 0) };
+}
+
+/** 兩組二字組的 Dice 係數，0～1。 */
+export function diceOfBigrams(a: Bigrams, b: Bigrams): number {
+  const total = a.total + b.total;
+  if (total === 0) return 0;
+  const [small, big] = a.grams.size <= b.grams.size ? [a, b] : [b, a];
+  let inter = 0;
+  for (const [g, n] of small.grams) inter += Math.min(n, big.grams.get(g) ?? 0);
+  return (2 * inter) / total;
+}
+
 /** 二字組（bigram）Dice 係數，0～1。單字元字串視為整個字串一組。 */
 export function diceSimilarity(a: string, b: string): number {
   if (a === b) return a === '' ? 0 : 1;
-  const grams = (x: string): Map<string, number> => {
-    const chars = [...x];
-    const m = new Map<string, number>();
-    if (chars.length === 1) m.set(x, 1);
-    for (let i = 0; i < chars.length - 1; i++) {
-      const g = (chars[i] ?? '') + (chars[i + 1] ?? '');
-      m.set(g, (m.get(g) ?? 0) + 1);
-    }
-    return m;
-  };
-  const ga = grams(a);
-  const gb = grams(b);
-  let inter = 0;
-  let total = 0;
-  for (const n of ga.values()) total += n;
-  for (const n of gb.values()) total += n;
-  for (const [g, n] of ga) inter += Math.min(n, gb.get(g) ?? 0);
-  return total === 0 ? 0 : (2 * inter) / total;
+  return diceOfBigrams(bigramsOf(a), bigramsOf(b));
 }
 
 /** 四捨五入到小數 1 位（避開 0.05 的浮點誤差）。 */

@@ -13,6 +13,24 @@ export interface PrepItem {
   note: string;
 }
 
+/**
+ * 依 Session 快取純函式的結果（Issue #264：資料檢查頁每次重繪、其他頁的 pendingChecks 都會整份重算）。
+ * Session 由 setSession 整個換新，但測試等處會直接換掉某個欄位，所以另外比對用到的欄位是否仍是同一個物件。
+ */
+function memoBySession<T>(fn: (s: Session) => T, deps: (s: Session) => readonly unknown[]): (s: Session) => T {
+  const cache = new WeakMap<Session, { deps: readonly unknown[]; value: T }>();
+  return (s) => {
+    const d = deps(s);
+    const hit = cache.get(s);
+    if (hit && hit.deps.length === d.length && hit.deps.every((x, i) => x === d[i])) return hit.value;
+    const value = fn(s);
+    cache.set(s, { deps: d, value });
+    return value;
+  };
+}
+
+const identityDeps = (s: Session): readonly unknown[] => [s.table, s.cols, s.excluded, s.resolutions, s.rosterRows, s.kind];
+
 export function rosterStudents(s: Session): Student[] {
   return s.rosterRows ? rosterFromRows(s.rosterRows).students : [];
 }
@@ -34,7 +52,9 @@ function acceptedStudents(s: Session, students: Student[]): Map<number, Student>
  * 填寫者身分：照問卷填的，但老師確認過「是同一人」的列改用名單上那位的班級、座號、姓名。
  * 統計（票選去重、自投、互評自評判斷）與資料檢查都用它；原始資料表不動，「復原」後自動還原。
  */
-export function respondentRefs(s: Session): PersonRef[] {
+export const respondentRefs: (s: Session) => PersonRef[] = memoBySession(respondentRefsOf, identityDeps);
+
+function respondentRefsOf(s: Session): PersonRef[] {
   const refs = personRefs(s.table, s.cols, 'respondent');
   const accepted = acceptedStudents(s, rosterStudents(s));
   return refs.map((p, i) => {
@@ -43,7 +63,9 @@ export function respondentRefs(s: Session): PersonRef[] {
   });
 }
 
-export function rosterComparison(s: Session): RosterComparison | null {
+export const rosterComparison: (s: Session) => RosterComparison | null = memoBySession(rosterComparisonOf, identityDeps);
+
+function rosterComparisonOf(s: Session): RosterComparison | null {
   const students = rosterStudents(s);
   if (students.length === 0) return null;
   const refs = personRefs(s.table, s.cols, 'respondent');
@@ -65,7 +87,9 @@ export function rosterComparison(s: Session): RosterComparison | null {
   );
 }
 
-export function checkReport(s: Session): CheckReport {
+export const checkReport: (s: Session) => CheckReport = memoBySession(checkReportOf, (s) => [...identityDeps(s), s.titleMerges, s.scale, s.scaleLabels]);
+
+function checkReportOf(s: Session): CheckReport {
   const resolved = respondentRefs(s);
   const records = buildCheckRecords(s.table, s.cols)
     .filter((r) => !s.excluded.includes(r.id))

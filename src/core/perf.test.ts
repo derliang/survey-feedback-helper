@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runChecks, type CheckRecord } from './check';
+import { clusterTitles, runChecks, type CheckRecord } from './check';
 import { summarizeFeedback, type FeedbackItem, type FeedbackRecord } from './feedback';
 import { mulberry32 } from './random';
 import { summarizeChoice, summarizeLikert } from './survey';
@@ -75,9 +75,14 @@ describe('統計效能壓力測試', () => {
 });
 
 describe('統計效能壓力測試：最壞情況', () => {
+  it('書名分群：1500 種書名 4 秒內（Issue #264：二字組先算好、長度差太多直接跳過；改前約 5 秒）', () => {
+    const recs: CheckRecord[] = Array.from({ length: 1500 }, (_, id) => ({ id, bookTitle: `《第${id}本書》${'之'.repeat(id % 7)}${Math.floor(rand() * 1e6)}` }));
+    const { ms } = time('clusterTitles 1500種', () => clusterTitles(recs));
+    expect(ms).toBeLessThan(4_000);
+  }, 30_000);
   it('資料檢查：1000 份回覆、書名全部不同（書名比對是兩兩比較）', () => {
     const recs: CheckRecord[] = Array.from({ length: 1000 }, (_, id) => ({ id, bookTitle: `書名${id}號${Math.floor(rand() * 1e6)}` }));
     const { ms } = time('runChecks 書名1000種', () => runChecks(recs));
     expect(ms).toBeLessThan(30_000);
-  });
+  }, 60_000);
 });

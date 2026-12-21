@@ -1,4 +1,4 @@
-import { type Cell, cellText, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
+import { type Cell, bigramsOf, cellText, diceOfBigrams, diceSimilarity, isBlankCell, isDayFirstColumn, normalizeClass, normalizeName, normalizeSeat, normalizeTitle, parseNumber, parseTimestamp } from './text';
 import type { PersonRef } from './roster';
 import { type ScaleLabel, defaultLabelsFor, labelValue } from './scale';
 
@@ -150,15 +150,22 @@ export function clusterTitles(records: readonly CheckRecord[]): TitleCluster[] {
     byText.set(text, e);
   }
   const texts = [...byText.keys()];
+  // 每個書名的二字組只算一次（Issue #264：原本兩兩比較時每次都重建，1500 個書名要 3 秒多）
+  const norms = texts.map((t) => (byText.get(t) as { norm: string }).norm);
+  const grams = norms.map(bigramsOf);
   const parent = texts.map((_, i) => i);
   const find = (i: number): number => ((parent[i] as number) === i ? i : (parent[i] = find(parent[i] as number)));
   for (let i = 0; i < texts.length; i++) {
+    const a = norms[i] as string;
+    const ga = grams[i] as ReturnType<typeof bigramsOf>;
     for (let j = i + 1; j < texts.length; j++) {
-      const a = (byText.get(texts[i] as string) as { norm: string }).norm;
-      const b = (byText.get(texts[j] as string) as { norm: string }).norm;
+      const b = norms[j] as string;
+      const gb = grams[j] as ReturnType<typeof bigramsOf>;
       const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+      // Dice ≥ 0.7 時兩邊二字組數量差距有上限：2×較少÷合計 < 0.7 就不可能相似，直接跳過
+      const reachable = ga.total + gb.total > 0 && (2 * Math.min(ga.total, gb.total)) / (ga.total + gb.total) >= TITLE_SIMILARITY;
       const similar =
-        a === b || (short.length >= 4 && long.includes(short)) || diceSimilarity(a, b) >= TITLE_SIMILARITY;
+        a === b || (short.length >= 4 && long.includes(short)) || (reachable && a !== '' && b !== '' && diceOfBigrams(ga, gb) >= TITLE_SIMILARITY);
       if (similar) parent[find(i)] = find(j);
     }
   }
