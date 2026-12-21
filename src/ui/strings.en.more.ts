@@ -293,6 +293,7 @@ export const enMore: DeepPartial<Strings> = {
     nearest: 'Possible match on the roster:',
     notInRoster: 'This person is not on the roster',
     seatDiffers: (seat) => `The name matches, but the roster seat number is ${seat}`,
+    classDiffers: (cls) => `The name matches, but the class differs from the roster (roster: ${cls})`,
     ambiguous: 'Several people on the roster have this name; cannot tell who',
     same: 'Confirm it is the same student',
     sameAll: (n) => `Confirm all as the same student (${n})`,

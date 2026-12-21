@@ -317,6 +317,7 @@ export const strings = {
     nearest: '名單中可能對應的學生：',
     notInRoster: '名單裡找不到這個人',
     seatDiffers: (seat: number) => `姓名對得上，但名單座號是 ${seat} 號`,
+    classDiffers: (cls: string) => `姓名對得上，但填的班級和名單不同（名單上是 ${cls}）`,
     ambiguous: '名單裡有同名的人，分不出是誰',
     same: '確認為同一位學生',
     sameAll: (n: number) => `全部確認為同一位（${n} 筆）`,

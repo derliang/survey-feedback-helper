@@ -35,7 +35,7 @@ export function CompareView() {
 
   const refs = personRefs(s.table, s.cols, 'respondent');
   const nameOf = (id: number | string) => cellText(refs[id as number]?.name) || extra().compare.noName;
-  const confirmItems = [...c.unknown, ...c.seatMismatches, ...c.ambiguous.map((id) => ({ id, match: { status: 'ambiguous', student: null, suggestion: null } as PersonMatch }))];
+  const confirmItems = [...c.unknown, ...c.seatMismatches, ...c.classMismatches, ...c.ambiguous.map((id) => ({ id, match: { status: 'ambiguous', student: null, suggestion: null } as PersonMatch }))];
   const accepted = Object.entries(s.resolutions).filter(([, v]) => v === 'accept').map(([k]) => Number(k));
   const filled = students.length - c.missing.length;
   const tiles: [string, number, Tab | null][] = [
@@ -136,6 +136,7 @@ export function CompareView() {
                   <span class="hint">{S.compare.answered}</span>
                   <strong class="big-name">{nameOf(id)}</strong>
                   {match.status === 'seatMismatch' && match.student && <p>{S.compare.seatDiffers(match.student.seat)}</p>}
+                  {match.status === 'classMismatch' && match.student && <p>{S.compare.classDiffers(match.student.class)}</p>}
                   {match.status === 'ambiguous' && <p>{S.compare.ambiguous}</p>}
                   {match.status === 'unknownName' && match.suggestion && (
                     <p>

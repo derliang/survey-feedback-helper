@@ -97,10 +97,10 @@ export function pendingChecks(s: Session): CheckKey[] {
   return (Object.keys(counts) as CheckKey[]).filter((k) => counts[k] > 0 && !s.checkHandled.includes(k));
 }
 
-/** 名單對照要老師看的筆數（座號對不上、不在名單、同名分不出）。 */
+/** 名單對照要老師看的筆數（座號對不上、班級對不上、不在名單、同名分不出）。 */
 export function rosterToConfirm(s: Session): number {
   const c = rosterComparison(s);
-  return c ? c.unknown.length + c.seatMismatches.length + c.ambiguous.length : 0;
+  return c ? c.unknown.length + c.seatMismatches.length + c.classMismatches.length + c.ambiguous.length : 0;
 }
 
 /** 量表有疑慮、老師還沒確認。 */
