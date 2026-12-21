@@ -1,0 +1,128 @@
+// 資料夾檔案的安全：讀不到時不覆蓋、示範資料不寫、延遲寫入不遺失、非同步讀取不串到別份問卷（#270、#277、#279、#280、#281）。
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { courseFileName, parseCourse, serializeCourse, emptyCourseState } from './course-app';
+import { parseReview, reviewFileName, setComment, setTeacher, emptyReview, serializeReview } from './review';
+import { getState, loadCourse, loadReview, restart, set, updateCourse, updateReview } from './store';
+import { memStore, testSession } from './test-support';
+import { pendingDebouncedWrites } from '../storage/debounced-file';
+
+const CSV = ['填寫者,被評者,內容,意見', '王大明,林雅婷,4,很好'].join('\n');
+const ROLES = { 填寫者: 'respondentName', 被評者: 'targetName', 內容: 'score', 意見: 'comment' };
+const tick = () => vi.advanceTimersByTimeAsync(600);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  restart();
+});
+afterEach(async () => {
+  await vi.runAllTimersAsync();
+  vi.useRealTimers();
+});
+
+describe('審稿檔讀不到時不覆蓋（#270）', () => {
+  it('讀取失敗後的修改另存復原檔，原檔不動；重試成功後合併寫回', async () => {
+    const id = 's-lock';
+    const old = serializeReview(setTeacher(emptyReview(id), 'k1', '老師寫了一整學期的評語'));
+    const store = memStore({ [reviewFileName(id)]: old });
+    store.failRead.add(reviewFileName(id));
+    set({ folder: { state: 'ready', store }, session: testSession(CSV, ROLES, 'feedback', { surveyId: id }) });
+    await loadReview();
+    expect(getState().reviewLocked).toBe(true);
+    updateReview((r) => setTeacher(r, 'k2', '新的一句'));
+    await tick();
+    expect(store.files[reviewFileName(id)]).toBe(old);
+    const rec = Object.keys(store.files).find((f) => f.includes('復原'))!;
+    expect(rec).toMatch(/^審稿進度-s-lock-復原-\d{8}-\d{6}\.json$/);
+    expect(parseReview(store.files[rec]!, id).teacher).toEqual({ k2: '新的一句' });
+    expect(getState().reviewUnsaved).toBe(true);
+    // 老師檢查好資料夾，按「重試讀取」
+    store.failRead.clear();
+    await loadReview({ force: true });
+    expect(getState().reviewLocked).toBe(false);
+    await tick();
+    expect(parseReview(store.files[reviewFileName(id)]!, id).teacher).toEqual({ k1: '老師寫了一整學期的評語', k2: '新的一句' });
+    expect(getState().reviewUnsaved).toBe(false);
+  });
+  it('選課檔讀不到時同樣不覆蓋', async () => {
+    const id = 's-lock2';
+    const old = serializeCourse({ ...emptyCourseState(), capacity: { 舊課: '9' } });
+    const store = memStore({ [courseFileName(id)]: old });
+    store.failRead.add(courseFileName(id));
+    set({ folder: { state: 'ready', store }, session: testSession(CSV, ROLES, 'course', { surveyId: id }) });
+    await loadCourse();
+    expect(getState().courseLocked).toBe(true);
+    updateCourse((c) => ({ ...c, capacity: { 新課: '3' } }));
+    await tick();
+    expect(store.files[courseFileName(id)]).toBe(old);
+    store.failRead.clear();
+    await loadCourse({ force: true });
+    await tick();
+    expect(parseCourse(store.files[courseFileName(id)]!).capacity).toEqual({ 舊課: '9', 新課: '3' });
+  });
+});
+
+describe('先開頁面、後選資料夾也不覆蓋（#269 同類）', () => {
+  it('沒有資料夾時改審稿，之後選了已有審稿檔的資料夾：合併而不是蓋掉', async () => {
+    const id = 's-late';
+    const store = memStore({ [reviewFileName(id)]: serializeReview(setComment(emptyReview(id), 'f1', 'adopt')) });
+    set({ folder: { state: 'none' }, session: testSession(CSV, ROLES, 'feedback', { surveyId: id }) });
+    await loadReview();
+    set({ folder: { state: 'ready', store } });
+    updateReview((r) => setComment(r, 'f2', 'hide'));
+    await tick();
+    expect(parseReview(store.files[reviewFileName(id)]!, id).status).toEqual({ f1: 'adopt', f2: 'hide' });
+  });
+});
+
+describe('示範資料不寫進資料夾（#277）', () => {
+  it('審稿只改記憶體', async () => {
+    const store = memStore();
+    set({ folder: { state: 'ready', store }, session: testSession(CSV, ROLES, 'feedback', { surveyId: 's-demo', demo: true }) });
+    await loadReview();
+    updateReview((r) => setComment(r, 'f0', 'adopt'));
+    await tick();
+    expect(store.writes).toEqual([]);
+    expect(getState().review?.status).toEqual({ f0: 'adopt' });
+    expect(getState().reviewUnsaved).toBe(false);
+  });
+});
+
+describe('延遲寫入（#279、#280）', () => {
+  it('打完評語 0.5 秒內按「重新開始」，最後一筆仍寫出', async () => {
+    const store = memStore();
+    set({ folder: { state: 'ready', store }, session: testSession(CSV, ROLES, 'feedback', { surveyId: 's-fast' }) });
+    await loadReview();
+    updateReview((r) => setTeacher(r, 'k', '最後一句'));
+    expect(pendingDebouncedWrites()).toBeGreaterThan(0);
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(parseReview(store.files[reviewFileName('s-fast')]!, 's-fast').teacher).toEqual({ k: '最後一句' });
+  });
+  it('重新開始會清掉選課與鎖定狀態', () => {
+    set({ courseUnsaved: true, courseLocked: true, reviewLocked: true, statSel: 'x' });
+    restart();
+    const s = getState();
+    expect([s.courseUnsaved, s.courseLocked, s.reviewLocked, s.statSel]).toEqual([false, false, false, null]);
+  });
+  it('沒有資料夾時進選課畫面，還沒修改不算未存', async () => {
+    set({ folder: { state: 'none' }, session: testSession(CSV, ROLES, 'course', { surveyId: 's-c' }) });
+    await loadCourse();
+    expect(getState().courseUnsaved).toBe(false);
+  });
+});
+
+describe('讀檔期間換了問卷（#281）', () => {
+  it('舊問卷的名額不會套到新問卷', async () => {
+    const store = memStore({ [courseFileName('old')]: serializeCourse({ ...emptyCourseState(), capacity: { 舊課: '9' } }) });
+    let release!: () => void;
+    const slow = { ...store, read: (f: string) => new Promise<string | null>((r) => (release = () => r(store.files[f] ?? null))) };
+    set({ folder: { state: 'ready', store: slow }, session: testSession(CSV, ROLES, 'course', { surveyId: 'old' }) });
+    const p = loadCourse();
+    await vi.advanceTimersByTimeAsync(0);
+    restart();
+    set({ session: testSession(CSV, ROLES, 'course', { surveyId: 'new' }) });
+    release();
+    await p;
+    expect(getState().session?.course.capacity).toEqual({});
+  });
+});

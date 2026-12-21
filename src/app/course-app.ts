@@ -75,6 +75,28 @@ export function parseCourse(text: string): CourseState {
   };
 }
 
+/**
+ * 合併兩份選課狀態（#270「重試讀取」用）：base 是資料夾裡的檔，newer 是讀不到檔期間在記憶體做的修改。
+ * 名額、最低人數、合併逐項以 newer 為準；名單取聯集；分配結果 newer 有就用 newer 的（連同種子與快照）。
+ */
+export function mergeCourse(base: CourseState, newer: CourseState): CourseState {
+  const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+  const res = newer.result !== null ? newer : base;
+  return {
+    capacity: { ...base.capacity, ...newer.capacity },
+    minSize: { ...base.minSize, ...newer.minSize },
+    merges: { ...base.merges, ...newer.merges },
+    declined: union(base.declined, newer.declined),
+    priority: union(base.priority, newer.priority),
+    included: union(base.included, newer.included),
+    seed: res.seed,
+    result: res.result,
+    ranAt: res.ranAt,
+    basis: res.basis,
+    fixed: res.fixed,
+  };
+}
+
 export interface Person {
   id: string;
   seat: string;

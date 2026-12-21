@@ -86,6 +86,23 @@ export function reviewCounts(r: Review, items: { key: string; text: string }[]):
   return { total: items.length, pending, flaggedPending };
 }
 
+/**
+ * 合併兩份審稿（#269、#270）：base 是資料夾裡的檔，newer 是記憶體中較新的修改。
+ * 同一則留言以 newer 為準（採用／隱藏與改寫互斥，一併換掉）；老師評語逐人合併；提醒用詞 newer 改過才用它的。
+ */
+export function mergeReview(base: Review, newer: Review): Review {
+  const status = { ...base.status };
+  const rewrites = { ...base.rewrites };
+  for (const k of new Set([...Object.keys(newer.status), ...Object.keys(newer.rewrites)])) {
+    delete status[k];
+    delete rewrites[k];
+    if (newer.status[k] !== undefined) status[k] = newer.status[k];
+    if (newer.rewrites[k] !== undefined) rewrites[k] = newer.rewrites[k];
+  }
+  const sameAsDefault = newer.keywords.length === DEFAULT_KEYWORDS.length && newer.keywords.every((k, i) => k === DEFAULT_KEYWORDS[i]);
+  return { ...base, status, rewrites, teacher: { ...base.teacher, ...newer.teacher }, keywords: sameAsDefault ? base.keywords : newer.keywords };
+}
+
 export function serializeReview(r: Review): string {
   return JSON.stringify(r, null, 2);
 }

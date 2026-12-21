@@ -22,7 +22,8 @@ import {
   upsertRoster,
   upsertSurvey,
 } from "../storage";
-import type { PhraseCategory, SurveyKind } from "../storage";
+import type { FolderStore, PhraseCategory, SurveyKind } from "../storage";
+import { createDebouncedFile, flushAllDebounced } from "../storage/debounced-file";
 import { applyLang } from "../ui/locale";
 import type { SaveFailure } from "../google/quota";
 import { strings as S } from "../ui/strings";
@@ -37,6 +38,7 @@ import { type StatsOpts, defaultStatsOpts } from "./analysis";
 import {
   type Review,
   emptyReview,
+  mergeReview,
   parseReview,
   reviewFileName,
   serializeReview,
@@ -64,6 +66,7 @@ import {
   type CourseState,
   courseFileName,
   emptyCourseState,
+  mergeCourse,
   parseCourse,
   serializeCourse,
 } from "./course-app";
@@ -172,6 +175,10 @@ export interface AppState {
   statSel: string | null;
   /** 選課分組結果存不進資料夾（沒有資料夾或寫入失敗）。 */
   courseUnsaved: boolean;
+  /** 審稿進度檔讀取失敗：原檔鎖住不寫，修改改存復原檔，等老師按「重試讀取」（#270）。 */
+  reviewLocked: boolean;
+  /** 選課分組檔讀取失敗：同上。 */
+  courseLocked: boolean;
   /** Service Worker 有新版本在等待。 */
   updateReady: boolean;
   /** 使用者已按「稍後再說」。 */
@@ -203,6 +210,8 @@ const initial: AppState = {
   reviewUnsaved: false,
   statSel: null,
   courseUnsaved: false,
+  reviewLocked: false,
+  courseLocked: false,
   updateReady: false,
   updateDismissed: false,
   offlineReady: false,
@@ -601,20 +610,32 @@ function startSession(
     checkHandled: [],
     course: emptyCourseState(),
   };
+  set({ ...sessionReset(), session, route: "prepare", sub: null });
+}
+
+/**
+ * 換問卷（含更換工作表）或重新開始時歸零的欄位（#280）。先把排程中的審稿、選課寫入送出（#279）：
+ * 寫入工作已帶著當下的內容與鎖定狀態，歸零之後才完成也不會寫錯檔。
+ */
+function sessionReset(): Partial<AppState> {
+  void flushAllDebounced();
   courseLoadedFor = null;
-  set({
-    session,
+  reviewLoaded = null;
+  courseLoaded = null;
+  reviewRecovery = null;
+  courseRecovery = null;
+  return {
     sheetPick: null,
-    route: "prepare",
-    sub: null,
     error: null,
     pendingRecent: null,
     stats: defaultStatsOpts(),
     review: null,
     reviewUnsaved: false,
+    reviewLocked: false,
     statSel: null,
     courseUnsaved: false,
-  });
+    courseLocked: false,
+  };
 }
 
 /** 「是之前的問卷」：帶入已存的對應，跳過欄位對應精靈。 */
@@ -695,18 +716,7 @@ export function requestRestart(): void {
 }
 
 export function restart(): void {
-  courseLoadedFor = null;
-  set({
-    confirmRestart: false,
-    session: null,
-    route: "home",
-    sub: null,
-    error: null,
-    pendingRecent: null,
-    review: null,
-    reviewUnsaved: false,
-    statSel: null,
-  });
+  set({ ...sessionReset(), confirmRestart: false, session: null, route: "home", sub: null });
 }
 
 /** 存常用評語庫（跟著設定檔：有資料夾就寫進去，沒有就等老師下載）。 */
@@ -725,50 +735,124 @@ export function setStats(patch: Partial<StatsOpts>): void {
   set((s) => ({ stats: { ...s.stats, ...patch } }));
 }
 
-/** 進統計畫面時讀回這份問卷的審稿進度（資料夾沒有就從空白開始）。 */
-export async function loadReview(): Promise<void> {
+/** 這份審稿是從哪個資料夾讀回來的（id → 資料夾）；寫檔時資料夾不同（或還沒讀完）就先讀回合併，不直接覆蓋（#269、#270）。 */
+let reviewLoaded: { id: string; store: FolderStore } | null = null;
+/** 原檔讀不到時，這次修改改存的復原檔名（#270）。 */
+let reviewRecovery: { id: string; file: string } | null = null;
+const reviewFile = createDebouncedFile();
+
+/** 復原檔名的時間戳（本機時間，到秒）。 */
+function stamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+export const recoveryFileName = (file: string, at = new Date()): string => file.replace(/\.json$/, `-復原-${stamp(at)}.json`);
+
+/**
+ * 進統計畫面時讀回這份問卷的審稿進度（資料夾沒有就從空白開始）。
+ * 讀取失敗（不是「沒有檔」）時鎖住原檔：之後的修改改存復原檔，老師按「重試讀取」（force）成功才解鎖（#270）。
+ * 示範資料不讀也不寫資料夾（#277）。
+ */
+export async function loadReview(opts: { force?: boolean } = {}): Promise<void> {
   const { session, folder, review } = getState();
-  if (!session || review?.surveyId === session.surveyId) return;
-  let loaded = emptyReview(session.surveyId);
-  if (folder.state === "ready") {
+  if (!session) return;
+  if (!opts.force && review?.surveyId === session.surveyId) return;
+  const id = session.surveyId;
+  await reviewFile.flush(); // 先寫完排程中的修改再讀，避免讀到舊檔
+  let loaded = emptyReview(id);
+  let locked = false;
+  let from: FolderStore | null = null;
+  if (folder.state === "ready" && !session.demo) {
     try {
-      const text = await folder.store.read(reviewFileName(session.surveyId));
-      if (text !== null) loaded = parseReview(text, session.surveyId);
+      const text = await folder.store.read(reviewFileName(id));
+      if (text !== null) loaded = parseReview(text, id);
+      from = folder.store;
     } catch {
-      set({ toast: extra().store.reviewUnreadable });
+      locked = true;
     }
   }
-  // 剛讀進來、老師還沒動過審稿，沒有東西會遺失，所以不亮「尚未儲存」（Issue #90）；改了而存不進資料夾時 writeReview 才會亮。
-  set({ review: loaded, reviewUnsaved: false });
-}
-
-let reviewTimer: ReturnType<typeof setTimeout> | undefined;
-
-async function writeReview(): Promise<void> {
-  const { review, folder } = getState();
-  if (!review) return;
-  if (folder.state !== "ready") {
-    set({ reviewUnsaved: true });
+  // 讀檔期間換了問卷：這份結果不屬於目前的問卷（#281）
+  if (getState().session?.surveyId !== id) return;
+  const cur = getState().review;
+  const edited = cur?.surveyId === id && (getState().reviewUnsaved || reviewFile.pending());
+  if (locked) {
+    reviewRecovery = { id, file: recoveryFileName(reviewFileName(id)) };
+    set({ review: cur?.surveyId === id ? cur : loaded, reviewLocked: true, toast: extra().store.reviewUnreadable });
     return;
   }
-  try {
-    await folder.store.write(
-      reviewFileName(review.surveyId),
-      serializeReview(review),
-    );
-    set({ reviewUnsaved: false });
-  } catch {
-    set({ reviewUnsaved: true, toast: extra().store.reviewWriteFail });
-  }
+  if (from) reviewLoaded = { id, store: from };
+  reviewRecovery = null;
+  // 讀檔期間或鎖住期間老師已經改過：與檔案合併，記憶體中的修改為準
+  const next = edited && cur ? mergeReview(loaded, cur) : loaded;
+  // 剛讀進來、老師還沒動過審稿，沒有東西會遺失，所以不亮「尚未儲存」（Issue #90）；改了而存不進資料夾時 writeReview 才會亮。
+  set({ review: next, reviewLocked: false, reviewUnsaved: edited ? getState().reviewUnsaved : false });
+  if (edited) scheduleReviewWrite();
 }
 
-/** 改審稿並稍後存回資料夾（連續打字時合併成一次寫入）。 */
+interface ReviewJob {
+  review: Review;
+  demo: boolean;
+  recovery: string | null;
+}
+
+async function writeReview(job: ReviewJob): Promise<void> {
+  if (job.demo) return;
+  const id = job.review.surveyId;
+  const isCurrent = () => getState().review?.surveyId === id;
+  const folder = getState().folder;
+  if (folder.state !== "ready") {
+    if (isCurrent()) set({ reviewUnsaved: true });
+    return;
+  }
+  const store = folder.store;
+  try {
+    if (job.recovery) {
+      // 原檔讀不到：絕不覆蓋，改存復原檔
+      await store.write(job.recovery, serializeReview(job.review));
+      if (isCurrent()) set({ reviewUnsaved: true });
+      if (!recoveryNoticed.has(job.recovery)) {
+        recoveryNoticed.add(job.recovery);
+        set({ toast: extra().store.recoverySaved(job.recovery) });
+      }
+      return;
+    }
+    let out = job.review;
+    if (reviewLoaded?.id !== id || reviewLoaded.store !== store) {
+      // 讀的不是這個資料夾（或還沒讀完）：先讀回資料夾裡的檔合併，不直接蓋掉
+      const old = await store.read(reviewFileName(id));
+      if (old !== null) {
+        const file = parseReview(old, id);
+        out = mergeReview(file, job.review);
+        if (isCurrent()) set((st) => ({ review: st.review ? mergeReview(file, st.review) : out }));
+      }
+      reviewLoaded = { id, store };
+    }
+    await store.write(reviewFileName(id), serializeReview(out));
+    if (isCurrent() && !reviewFile.queued()) set({ reviewUnsaved: false });
+  } catch {
+    if (isCurrent()) set({ reviewUnsaved: true, toast: extra().store.reviewWriteFail });
+  }
+}
+const recoveryNoticed = new Set<string>();
+
+function scheduleReviewWrite(): void {
+  const { review, session, reviewLocked } = getState();
+  if (!review || !session || session.demo) return;
+  const job: ReviewJob = {
+    review,
+    demo: session.demo,
+    recovery: reviewLocked && reviewRecovery?.id === review.surveyId ? reviewRecovery.file : null,
+  };
+  reviewFile.schedule(() => writeReview(job));
+}
+
+/** 改審稿並稍後存回資料夾（連續打字時合併成一次寫入）。示範資料只改記憶體（#277）。 */
 export function updateReview(fn: (r: Review) => Review): void {
   const { review, session } = getState();
   if (!session) return;
-  set({ review: fn(review ?? emptyReview(session.surveyId)) });
-  clearTimeout(reviewTimer);
-  reviewTimer = setTimeout(() => void writeReview(), 500);
+  const base = review?.surveyId === session.surveyId ? review : emptyReview(session.surveyId);
+  set({ review: fn(base) });
+  scheduleReviewWrite();
 }
 
 export async function downloadReview(): Promise<void> {
@@ -785,38 +869,99 @@ export async function downloadReview(): Promise<void> {
 /* ───────── 選課分組志願 ───────── */
 
 let courseLoadedFor: string | null = null;
+/** 選課狀態是從哪個資料夾讀回來的；寫檔時不同就先讀回合併（#269 同類問題）。 */
+let courseLoaded: { id: string; store: FolderStore } | null = null;
+let courseRecovery: { id: string; file: string } | null = null;
+const courseFile = createDebouncedFile();
 
-/** 進名額與分配畫面時讀回這份問卷的名額與結果（資料夾沒有就從空白開始）。 */
-export async function loadCourse(): Promise<void> {
-  const { session, folder } = getState();
-  if (!session || courseLoadedFor === session.surveyId) return;
-  courseLoadedFor = session.surveyId;
-  if (folder.state === "ready") {
-    try {
-      const text = await folder.store.read(courseFileName(session.surveyId));
-      if (text !== null) setSession({ course: parseCourse(text) });
-    } catch {
-      set({ toast: extra().store.courseUnreadable });
-    }
-  }
-  set({ courseUnsaved: getState().folder.state !== "ready" });
-}
-
-let courseTimer: ReturnType<typeof setTimeout> | undefined;
-
-async function writeCourse(): Promise<void> {
+/**
+ * 進名額與分配畫面時讀回這份問卷的名額與結果（資料夾沒有就從空白開始）。
+ * 讀取失敗時鎖住原檔，修改改存復原檔（#270）；讀檔期間換了問卷就丟掉結果（#281）。
+ */
+export async function loadCourse(opts: { force?: boolean } = {}): Promise<void> {
   const { session, folder } = getState();
   if (!session) return;
-  if (folder.state !== "ready") {
-    set({ courseUnsaved: true });
+  if (!opts.force && courseLoadedFor === session.surveyId) return;
+  const id = session.surveyId;
+  courseLoadedFor = id;
+  if (folder.state !== "ready" || session.demo) {
+    set({ courseLocked: false });
     return;
   }
+  let file: CourseState | null = null;
+  let locked = false;
+  await courseFile.flush();
   try {
-    await folder.store.write(courseFileName(session.surveyId), serializeCourse(session.course));
-    set({ courseUnsaved: false });
+    const text = await folder.store.read(courseFileName(id));
+    if (text !== null) file = parseCourse(text);
   } catch {
-    set({ courseUnsaved: true, toast: extra().store.courseWriteFail });
+    locked = true;
   }
+  const s = getState().session;
+  if (s?.surveyId !== id) return;
+  if (locked) {
+    courseRecovery = { id, file: recoveryFileName(courseFileName(id)) };
+    set({ courseLocked: true, toast: extra().store.courseUnreadable });
+    return;
+  }
+  courseLoaded = { id, store: folder.store };
+  courseRecovery = null;
+  const edited = (opts.force && getState().courseUnsaved) || courseFile.pending();
+  if (file) setSession({ course: edited ? mergeCourse(file, s.course) : file });
+  set({ courseLocked: false });
+  if (edited) scheduleCourseWrite();
+}
+
+interface CourseJob {
+  id: string;
+  course: CourseState;
+  recovery: string | null;
+}
+
+async function writeCourse(job: CourseJob): Promise<void> {
+  const isCurrent = () => getState().session?.surveyId === job.id;
+  const folder = getState().folder;
+  if (folder.state !== "ready") {
+    if (isCurrent()) set({ courseUnsaved: true });
+    return;
+  }
+  const store = folder.store;
+  try {
+    if (job.recovery) {
+      await store.write(job.recovery, serializeCourse(job.course));
+      if (isCurrent()) set({ courseUnsaved: true });
+      if (!recoveryNoticed.has(job.recovery)) {
+        recoveryNoticed.add(job.recovery);
+        set({ toast: extra().store.recoverySaved(job.recovery) });
+      }
+      return;
+    }
+    let out = job.course;
+    if (courseLoaded?.id !== job.id || courseLoaded.store !== store) {
+      const old = await store.read(courseFileName(job.id));
+      if (old !== null) {
+        const file = parseCourse(old);
+        out = mergeCourse(file, job.course);
+        if (isCurrent()) setSession((cur) => ({ course: mergeCourse(file, cur.course) }));
+      }
+      courseLoaded = { id: job.id, store };
+    }
+    await store.write(courseFileName(job.id), serializeCourse(out));
+    if (isCurrent() && !courseFile.queued()) set({ courseUnsaved: false });
+  } catch {
+    if (isCurrent()) set({ courseUnsaved: true, toast: extra().store.courseWriteFail });
+  }
+}
+
+function scheduleCourseWrite(): void {
+  const { session, courseLocked } = getState();
+  if (!session || session.demo) return;
+  const job: CourseJob = {
+    id: session.surveyId,
+    course: session.course,
+    recovery: courseLocked && courseRecovery?.id === session.surveyId ? courseRecovery.file : null,
+  };
+  courseFile.schedule(() => writeCourse(job));
 }
 
 /** 改名額、規則或結果，稍後存回資料夾（連續輸入時合併成一次寫入）。示範資料不寫入。 */
@@ -824,7 +969,5 @@ export function updateCourse(fn: (c: CourseState) => CourseState): void {
   const s = getState().session;
   if (!s) return;
   setSession({ course: fn(s.course) });
-  if (s.demo) return;
-  clearTimeout(courseTimer);
-  courseTimer = setTimeout(() => void writeCourse(), 500);
+  scheduleCourseWrite();
 }
