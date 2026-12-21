@@ -196,3 +196,28 @@ describe('#319 工作區不再整區設成 aria-live', () => {
     expect(extraEn.nowShowing('Q1')).toBe('Now showing: Q1');
   });
 });
+
+describe('#320 投影唱票：Esc 先確認；10 位以上候選人不標沒有作用的鍵位', () => {
+  it('數字鍵只對應前 9 位', async () => {
+    const { tallyKeyIndex, tallyKeyLabel } = await import('./keys');
+    expect(tallyKeyIndex('1', 11)).toBe(0);
+    expect(tallyKeyIndex('9', 11)).toBe(8);
+    expect(tallyKeyIndex('0', 11)).toBeNull();
+    expect(tallyKeyIndex('5', 3)).toBeNull();
+    expect(tallyKeyIndex('b', 3)).toBeNull();
+    expect(tallyKeyLabel(8)).toBe('9');
+    expect(tallyKeyLabel(9)).toBeNull(); // 第 10 位
+    expect(tallyKeyLabel(10)).toBeNull();
+  });
+  it('已唱過票時 Esc 要確認', async () => {
+    const { tallyEscape } = await import('./keys');
+    expect(tallyEscape(0)).toBe('close');
+    expect(tallyEscape(3)).toBe('confirm');
+  });
+  it('確認與超票提示有中英文', async () => {
+    const { voteZh, voteEn } = await import('./strings-vote');
+    expect(voteZh.tally.leaveBody(3)).toMatch(/3 票/);
+    expect(voteEn.tally.leaveBody(3)).toMatch(/3 ballots/);
+    expect(voteZh.tally.over(2)).toMatch(/2 票/);
+  });
+});

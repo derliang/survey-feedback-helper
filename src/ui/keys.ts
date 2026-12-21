@@ -4,3 +4,20 @@
 export function moveEnterConfirms(key: string, target: { closest(sel: string): unknown } | null, picked: boolean): boolean {
   return key === 'Enter' && picked && !!target && !!target.closest('[data-move-opt]');
 }
+
+/** 投影唱票的數字鍵（#320）：只有 1～9，對應前 9 位候選人；第 10 位起沒有數字鍵（卡片也不標鍵位）。 */
+export function tallyKeyIndex(key: string, n: number): number | null {
+  if (!/^[1-9]$/.test(key)) return null;
+  const i = Number(key) - 1;
+  return i < n ? i : null;
+}
+
+/** 候選人卡片上標的鍵位：前 9 位顯示 1～9，其餘不顯示。 */
+export function tallyKeyLabel(i: number): string | null {
+  return i >= 0 && i < 9 ? String(i + 1) : null;
+}
+
+/** 唱票中按 Esc：還沒唱任何票就直接離開；已唱過要先確認（離開會清除計數）。 */
+export function tallyEscape(read: number): 'close' | 'confirm' {
+  return read > 0 ? 'confirm' : 'close';
+}

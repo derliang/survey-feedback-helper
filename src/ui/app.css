@@ -3677,6 +3677,31 @@ ul.chips {
   font-size: clamp(16px, 2vw, 28px);
   font-weight: 700;
 }
+.tally-over {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 700;
+}
+/* 唱票中按 Esc 的離開確認（#320）：浮在全螢幕唱票上，紙色卡片、深色字 */
+.tally-leave {
+  position: absolute;
+  inset: auto 0 0 0;
+  margin: auto;
+  top: 0;
+  width: min(92vw, 440px);
+  height: fit-content;
+  padding: var(--sp-5);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 32px var(--shadow);
+}
+.tally-leave h3 {
+  margin: 0 0 var(--sp-2);
+}
 .tally-keys {
   margin: 0 0 0 auto;
   font-size: var(--fs-sm);
