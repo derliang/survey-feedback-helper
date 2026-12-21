@@ -165,3 +165,15 @@ describe('#317 彈出面板疊兩層：Esc 只關上層、焦點不掉到 body�
     expect(CSS).toMatch(/overscroll-behavior: contain/);
   });
 });
+
+describe('#318 「移到…」面板：在 ✕ 上按 Enter 是關閉，不是移動', () => {
+  it('只有焦點在選項列上的 Enter 才確認移動', async () => {
+    const { moveEnterConfirms } = await import('./keys');
+    const opt = { closest: (q: string) => (q === '[data-move-opt]' ? {} : null) };
+    const closeBtn = { closest: () => null };
+    expect(moveEnterConfirms('Enter', opt, true)).toBe(true);
+    expect(moveEnterConfirms('Enter', closeBtn, true)).toBe(false);
+    expect(moveEnterConfirms('Enter', opt, false)).toBe(false);
+    expect(moveEnterConfirms('Space', opt, true)).toBe(false);
+  });
+});

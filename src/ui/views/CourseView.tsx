@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Assignment } from '../../core';
 import { cleanPrefs } from '../../core';
 import { newSeed } from '../../app/analysis';
@@ -25,6 +25,7 @@ import { loadXlsx } from '../../export';
 import { courseXlsxName, oneCourseSheets } from '../../app/course-out';
 import { strings as S } from '../strings';
 import { ActBar, Notice, Sheet, useWide } from '../parts/parts';
+import { moveEnterConfirms } from '../keys';
 
 const C = () => S.course;
 const PENDING = '__pending__';
@@ -361,8 +362,12 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
   const [pick, setPick] = useState<string | null | undefined>(undefined);
   const cs = (name: string) => sum.courses.find((x) => x.name === name)!;
 
+  // 監聽只掛一次；按鍵當下要用的值放在 ref（#318）
+  const live = useRef({ pick, options, current, onMove: props.onMove });
+  live.current = { pick, options, current, onMove: props.onMove };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { pick, options, current, onMove } = live.current;
       const idx = pick === undefined ? -1 : options.indexOf(pick);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -374,16 +379,15 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
         }
         setPick(options[n] as string | null);
         requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-move-opt][aria-checked="true"]')?.focus());
-      } else if (e.key === 'Enter' && pick !== undefined) {
-        const t = e.target as HTMLElement;
-        if (t.closest('.sheet-foot') && t.tagName === 'BUTTON') return;
+      } else if (moveEnterConfirms(e.key, e.target as HTMLElement | null, pick !== undefined)) {
+        // 只有焦點在選項列上才確認；✕、取消等按鈕照原本的作用
         e.preventDefault();
-        props.onMove(pick);
+        onMove(pick as string | null);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const label = personLabel(people.get(props.id));
   /** 選項列單行：人數／名額＋短標籤（已滿、第 N 志願、目前所在）；較長的超額說明在選取後以一行提示出現。 */
