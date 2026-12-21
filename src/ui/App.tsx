@@ -5,7 +5,7 @@ import { boot, go, set, useApp } from '../app/store';
 import { strings as S } from './strings';
 import { Notice } from './parts/parts';
 import { TopBar } from './parts/Chrome';
-import { lazyView } from './lazy-view';
+import { lazyView, ScreenBoundary } from './lazy-view';
 import { UpdateDialog } from './views/UpdateDialog';
 import { Home } from './views/Home';
 import { SheetPick } from './views/SheetPick';
@@ -121,15 +121,18 @@ export function App() {
           </Notice>
         </div>
       )}
-      {st.sheetPick && <SheetPick />}
-      {!st.sheetPick && st.route === 'home' && <Home />}
-      {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
-      {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
-      {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
-      {st.route === 'method' && <MethodView />}
-      {st.route === 'editor' && <EditorRoute />}
-      {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}
-      {st.route === 'settings' && <Settings />}
+      {/* 畫面錯誤邊界（#350）：某個畫面 render 出錯時只換掉這一塊，頁首與資料都還在 */}
+      <ScreenBoundary resetKey={`${st.route}|${st.sheetPick ? 1 : 0}`}>
+        {st.sheetPick && <SheetPick />}
+        {!st.sheetPick && st.route === 'home' && <Home />}
+        {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
+        {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
+        {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
+        {st.route === 'method' && <MethodView />}
+        {st.route === 'editor' && <EditorRoute />}
+        {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}
+        {st.route === 'settings' && <Settings />}
+      </ScreenBoundary>
       <FolderDialog />
       <CloudAlert />
       <RestartDialog />

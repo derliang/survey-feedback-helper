@@ -32,6 +32,13 @@ export const extraZh = {
   },
   boot: { title: '問卷回饋小幫手', preparing: '正在準備…', note: '載入的是網頁程式本身，不含任何學生資料。' },
   loadState: { loading: '載入中…', failTitle: '這個畫面沒有載入成功', failBody: '可能是網路中斷。你的資料還在，按「重新載入」再試一次。', retry: '重新載入', back: '回上一步' },
+  crash: {
+    title: '這個畫面出了問題，你的資料還在',
+    body: '按「回上一步」回到前一個畫面繼續。按「重新整理」會清掉還沒輸出的資料，要重新選檔。',
+    back: '回上一步',
+    reload: '重新整理',
+    async: '剛才的動作沒有完成，請再試一次；一直發生的話，先輸出需要的檔案再重新整理。',
+  },
   loadFail: { view: '畫面載入失敗，請檢查網路後重新整理。', guide: '教學頁載入失敗，請檢查網路後重新整理。', editor: '編輯器載入失敗，請檢查網路後重新整理。' },
   check: { rows: (list: string) => `第 ${list} 列`, more: (n: number) => `…還有 ${n} 筆`, sep: '、' },
   compare: {
@@ -244,6 +251,13 @@ export const extraEn: Extra = {
   },
   boot: { title: 'Survey Feedback Helper', preparing: 'Getting ready…', note: 'What is loading is the web app itself, with no student data.' },
   loadState: { loading: 'Loading…', failTitle: 'This screen did not load', failBody: 'The network may have dropped. Your data is still here; press Reload to try again.', retry: 'Reload', back: 'Back' },
+  crash: {
+    title: 'Something went wrong on this screen. Your data is still here',
+    body: 'Press Back to return to the previous screen. Refresh clears data that has not been exported, and you will need to choose the file again.',
+    back: 'Back',
+    reload: 'Refresh',
+    async: 'The last action did not finish. Please try again. If it keeps happening, export what you need first, then refresh.',
+  },
   loadFail: {
     view: 'This screen could not be loaded. Please check your network and reload.',
     guide: 'The guide could not be loaded. Please check your network and reload.',
