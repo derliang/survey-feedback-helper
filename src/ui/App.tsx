@@ -87,12 +87,12 @@ export function App() {
       window.removeEventListener('drop', drop);
     };
   }, []);
-  // 提示訊息 5 秒後自動收起
+  // 提示訊息 5 秒後自動收起（#334）：每出現一則都重新計時；雲端警示蓋住時先不計時，警示關掉後才開始算
   useEffect(() => {
-    if (!st.toast) return;
+    if (!st.toast || st.cloudAlert) return;
     const t = setTimeout(() => set({ toast: null }), 5000);
     return () => clearTimeout(t);
-  }, [st.toast]);
+  }, [st.toastSeq, st.cloudAlert]);
 
   /** 檔案讀不了時「重新選擇」：直接再開檔案挑選視窗（不在首頁就先回首頁）。 */
   const repick = () => {

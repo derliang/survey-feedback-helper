@@ -157,6 +157,8 @@ export interface AppState {
   folderDialog: boolean;
   confirmRestart: boolean;
   toast: string | null;
+  /** 每出現一則 toast 加 1（#334）：同樣文字連續出現也會重新計時。由 set() 自動維護。 */
+  toastSeq: number;
   /** 雲端備份失敗提示（不自動消失，可有動作鈕）。 */
   cloudAlert: SaveFailure | null;
   /** 雲端備份狀態（設定頁用）；權杖與時間都只在記憶體。 */
@@ -195,6 +197,7 @@ const initial: AppState = {
   folderDialog: false,
   confirmRestart: false,
   toast: null,
+  toastSeq: 0,
   cloudAlert: null,
   cloud: { lastSaved: null, paused: null },
   error: null,
@@ -220,7 +223,9 @@ export function getState(): AppState {
 export function set(
   patch: Partial<AppState> | ((s: AppState) => Partial<AppState>),
 ): void {
-  state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  const p = typeof patch === "function" ? patch(state) : patch;
+  const seq = p.toast ? { toastSeq: state.toastSeq + 1 } : null;
+  state = { ...state, ...p, ...seq };
   listeners.forEach((l) => l());
 }
 

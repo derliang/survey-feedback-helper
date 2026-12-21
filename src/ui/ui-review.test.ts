@@ -483,3 +483,23 @@ describe('#333 「是之前的問卷嗎？」按 Esc／點遮罩只是先關掉�
     expect(s).toMatch(/data-testid="recognition-later"/);
   });
 });
+
+describe('#334 toast：同樣文字再出現要重新計時；雲端警示擋住時不計時', async () => {
+  const store = await import('../app/store');
+  it('每次 set 一則 toast（即使文字一樣）toastSeq 都加 1；收起（null）不加', () => {
+    store.set({ toast: null });
+    const a = store.getState().toastSeq;
+    store.set({ toast: '已複製' });
+    store.set({ toast: '已複製' });
+    expect(store.getState().toastSeq).toBe(a + 2);
+    store.set({ toast: null });
+    expect(store.getState().toastSeq).toBe(a + 2);
+    store.set({ dirty: false });
+    expect(store.getState().toastSeq).toBe(a + 2);
+  });
+  it('App 的計時 effect 依 toastSeq 與 cloudAlert 重跑，有雲端警示時不啟動計時', () => {
+    const s = code(join(UI, 'App.tsx'));
+    expect(s).toMatch(/\[st\.toastSeq, st\.cloudAlert\]/);
+    expect(s).toMatch(/if \(!st\.toast \|\| st\.cloudAlert\) return/);
+  });
+});
