@@ -461,3 +461,25 @@ describe('#332 學生名單可刪除、新增單一列，清除後可以復原',
     expect(s).toMatch(/data-testid="roster-undo-clear"/);
   });
 });
+
+describe('#333 「是之前的問卷嗎？」按 Esc／點遮罩只是先關掉，不等於「不是」', async () => {
+  const store = await import('../app/store');
+  const fake = (): import('../app/store').Session =>
+    ({ name: 'x', recognition: { survey: { id: 's1', name: '舊問卷' }, similarity: 0.9 } }) as unknown as import('../app/store').Session;
+  it('deferRecognition 保留辨識結果、只標記先不回答；rejectRecognition 才真的清掉', () => {
+    store.set({ session: fake() });
+    store.deferRecognition();
+    expect(store.getState().session?.recognition?.survey.name).toBe('舊問卷');
+    expect(store.getState().session?.recognitionDeferred).toBe(true);
+    store.rejectRecognition();
+    expect(store.getState().session?.recognition).toBeNull();
+    expect(store.getState().session?.recognitionDeferred).toBeFalsy();
+    store.set({ session: null });
+  });
+  it('面板的 onClose 用 deferRecognition，頁頭有「套用」提示', () => {
+    const s = src(join(UI, 'views/Prepare.tsx'));
+    expect(s).not.toMatch(/onClose=\{rejectRecognition\}/);
+    expect(s).toMatch(/onClose=\{deferRecognition\}/);
+    expect(s).toMatch(/data-testid="recognition-later"/);
+  });
+});

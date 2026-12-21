@@ -103,6 +103,8 @@ export interface Session {
   sheetPool: SheetPool | null;
   /** 之前存過、欄位標題相似的設定，等老師回答「是不是之前的」。 */
   recognition: { survey: SavedSurvey; similarity: number } | null;
+  /** 老師按 Esc／點遮罩先關掉詢問面板（#333）：辨識結果還在，改在頁頭提示「套用」。 */
+  recognitionDeferred?: boolean;
   surveyId: string;
   /** 之前讀到的筆數，null 表示第一次讀。 */
   previousRows: number | null;
@@ -649,6 +651,7 @@ export function acceptRecognition(): void {
     : undefined;
   setSession({
     recognition: null,
+    recognitionDeferred: false,
     // 快速範本不是老師存過的問卷：每份新問卷各用自己的編號，不互相覆蓋
     surveyId: saved.id.startsWith(TEMPLATE_ID_PREFIX) ? newId() : saved.id,
     name: saved.name,
@@ -676,7 +679,12 @@ export function acceptRecognition(): void {
 }
 
 export function rejectRecognition(): void {
-  setSession({ recognition: null });
+  setSession({ recognition: null, recognitionDeferred: false });
+}
+
+/** 先關掉「是不是之前的問卷」面板，不回答（#333）：之後還能在頁頭按「套用」。 */
+export function deferRecognition(): void {
+  setSession({ recognitionDeferred: true });
 }
 
 /** 把目前的對應存進設定（資料夾或待下載）。不含任何作答資料。 */

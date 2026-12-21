@@ -60,7 +60,12 @@ export const extraZh = {
     alt: '可以改成一位一位輸出，或改輸出班級總表 Excel。',
   },
   phrases: { shortTitle: '短標題' },
-  prep: { optional: '（選用）' },
+  prep: {
+    optional: '（選用）',
+    recognitionLater: (n: string) => `這份可能和《${n}》是同一份，要套用那份的設定嗎？`,
+    recognitionApply: '套用',
+    recognitionNo: '不是',
+  },
   source: { 'Excel 檔': 'Excel 檔', 'CSV／TSV 檔': 'CSV／TSV 檔', 'Google 試算表': 'Google 試算表' } as Record<string, string>,
   review: { original: '原文：' },
   roster: {
@@ -289,7 +294,12 @@ export const extraEn: Extra = {
     alt: 'You can export one student at a time, or export the class summary as Excel instead.',
   },
   phrases: { shortTitle: 'Short title' },
-  prep: { optional: ' (optional)' },
+  prep: {
+    optional: ' (optional)',
+    recognitionLater: (n: string) => `This may be the same survey as "${n}". Use its settings?`,
+    recognitionApply: 'Apply',
+    recognitionNo: 'No',
+  },
   source: { 'Excel 檔': 'Excel file', 'CSV／TSV 檔': 'CSV/TSV file', 'Google 試算表': 'Google Sheets' } as Record<string, string>,
   review: { original: 'Original: ' },
   roster: {
