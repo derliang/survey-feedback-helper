@@ -224,3 +224,32 @@ describe('名單外填答者（納入）', () => {
     expect(parseCourse('{}').included).toEqual([]);
   });
 });
+
+describe('#321 同一次繪製只掃一次回覆表', () => {
+  it('courseApplicants 依用到的欄位記住結果；摘要、是否過期、問題檢查共用同一份', async () => {
+    const { applicantStats, courseSummary } = await import('./course-app');
+    const s = session();
+    let c = withCaps(emptyCourseState(), { 甲課: '2', 乙課: '2', 丙課: '2' });
+    c = runAllocation(s, c);
+    const before = applicantStats.computed;
+    courseApplicants(s, c);
+    courseSummary(s, c);
+    resultStale(s, c);
+    courseIssues(s, c);
+    moveTo(s, c, '0', null);
+    expect(applicantStats.computed - before).toBeLessThanOrEqual(1);
+    // 拖曳移動學生只改 result：不用重掃
+    const moved = moveTo(s, c, '0', null);
+    const n = applicantStats.computed;
+    courseApplicants(s, moved);
+    expect(applicantStats.computed).toBe(n);
+    // 改了排除的列、優先名單：要重算，結果正確
+    const s2 = { ...s, excluded: [0] };
+    expect(courseApplicants(s2, c).list.map((a) => a.id)).not.toContain('0');
+    expect(courseApplicants(s, { ...c, priority: ['1'] }).list.find((a) => a.id === '1')?.priority).toBe(true);
+    s.resolutions = { 1: 'accept' }; // 測試會直接改欄位：換了參照就要重算
+    const m = applicantStats.computed;
+    courseApplicants(s, c);
+    expect(applicantStats.computed).toBe(m + 1);
+  });
+});

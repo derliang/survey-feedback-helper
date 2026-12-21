@@ -7,12 +7,72 @@ export interface DragInfo {
   before: boolean;
 }
 
+/** 把手元素需要的最小介面（測試用假元素也能用）。 */
+export interface HandleEl {
+  addEventListener(type: string, fn: (e: PointerEvent) => void, opts?: AddEventListenerOptions): void;
+  setPointerCapture?(id: number): void;
+}
+
+/**
+ * 按下把手後掛的暫時監聽（#327）：全部掛在同一個 AbortController 上，放開或取消時一次拿掉，
+ * 不會每按一次就在把手上累積 pointermove／pointercancel 監聽。
+ * - 滑鼠：移動超過 4px 才開始拖曳。
+ * - 觸控：長按 350ms 才開始；還沒開始前移動超過 8px 就當作捲動，取消長按。
+ * 回傳結束函式（放開、取消時也會自動呼叫）。
+ */
+export function armDrag(
+  el: HandleEl,
+  e: { pointerType: string; pointerId: number; clientX: number; clientY: number },
+  cb: { start: () => void; moved: (x: number, y: number) => void; dragging: () => boolean; vibrate?: () => void },
+): () => void {
+  const ac = new AbortController();
+  const o = { signal: ac.signal };
+  const sx = e.clientX;
+  const sy = e.clientY;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = () => {
+    clearTimeout(timer);
+    ac.abort();
+  };
+  if (e.pointerType === 'mouse') {
+    let armed = false;
+    el.setPointerCapture?.(e.pointerId);
+    el.addEventListener(
+      'pointermove',
+      (m) => {
+        if (armed || Math.hypot(m.clientX - sx, m.clientY - sy) <= 4) return;
+        armed = true;
+        cb.start();
+        cb.moved(m.clientX, m.clientY);
+      },
+      o,
+    );
+  } else {
+    timer = setTimeout(() => {
+      cb.start();
+      cb.vibrate?.();
+    }, 350);
+    el.addEventListener(
+      'pointermove',
+      (m) => {
+        if (!cb.dragging() && Math.hypot(m.clientX - sx, m.clientY - sy) > 8) clearTimeout(timer);
+      },
+      o,
+    );
+  }
+  el.addEventListener('pointerup', end, o);
+  el.addEventListener('pointercancel', end, o);
+  return end;
+}
+
 export function useDragSort(onDrop: (id: string, target: string, before: boolean) => void) {
   const [drag, setDrag] = useState<DragInfo | null>(null);
   const ref = useRef<DragInfo | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const update = (d: DragInfo | null) => {
+    const p = ref.current;
+    // 目標與前後位置都沒變就不更新，避免每次滑鼠移動都重繪（#321）
+    if (p && d && p.id === d.id && p.target === d.target && p.before === d.before) return;
     ref.current = d;
     setDrag(d);
   };
@@ -26,40 +86,15 @@ export function useDragSort(onDrop: (id: string, target: string, before: boolean
   const handleProps = (id: string) => ({
     onPointerDown: (e: PointerEvent) => {
       const el = e.currentTarget as HTMLElement;
-      const pid = e.pointerId;
-      const sx = e.clientX,
-        sy = e.clientY;
-      const start = () => {
-        el.setPointerCapture(pid);
-        update({ id, target: null, before: true });
-      };
-      if (e.pointerType === 'mouse') {
-        const arm = (m: PointerEvent) => {
-          if (Math.hypot(m.clientX - sx, m.clientY - sy) <= 4) return;
-          el.removeEventListener('pointermove', arm);
-          start();
-          update({ id, ...locate(m.clientX, m.clientY, id) });
-        };
-        el.setPointerCapture(pid);
-        el.addEventListener('pointermove', arm);
-        const off = () => el.removeEventListener('pointermove', arm);
-        el.addEventListener('pointerup', off, { once: true });
-        el.addEventListener('pointercancel', off, { once: true });
-      } else {
-        timer.current = setTimeout(() => {
-          start();
-          navigator.vibrate?.(15);
-        }, 350);
-        const cancel = (m: PointerEvent) => {
-          if (!ref.current && Math.hypot(m.clientX - sx, m.clientY - sy) > 8) {
-            clearTimeout(timer.current);
-            el.removeEventListener('pointermove', cancel);
-          }
-        };
-        el.addEventListener('pointermove', cancel);
-        el.addEventListener('pointerup', () => clearTimeout(timer.current), { once: true });
-        el.addEventListener('pointercancel', () => clearTimeout(timer.current), { once: true });
-      }
+      armDrag(el, e, {
+        start: () => {
+          el.setPointerCapture(e.pointerId);
+          update({ id, target: null, before: true });
+        },
+        moved: (x, y) => update({ id, ...locate(x, y, id) }),
+        dragging: () => ref.current !== null,
+        vibrate: () => navigator.vibrate?.(15),
+      });
     },
     onPointerMove: (e: PointerEvent) => {
       if (!ref.current) return;

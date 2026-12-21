@@ -221,3 +221,61 @@ describe('#320 投影唱票：Esc 先確認；10 位以上候選人不標沒有�
     expect(voteZh.tally.over(2)).toMatch(/2 票/);
   });
 });
+
+describe('#321 拖曳時停在同一個目標不重設狀態', () => {
+  it('changeGate 只在值改變時放行', async () => {
+    const { changeGate } = await import('./gate');
+    const g = changeGate<string | null>();
+    expect([g(null), g(null), g('甲'), g('甲'), g('甲'), g(null)]).toEqual([true, false, true, false, false, true]);
+  });
+});
+
+/** 假的把手元素：記錄目前還掛著的監聽（支援 once 與 signal）。 */
+class FakeHandle {
+  live = new Set<{ type: string; fn: (e: PointerEvent) => void; once: boolean }>();
+  addEventListener(type: string, fn: (e: PointerEvent) => void, o?: AddEventListenerOptions) {
+    const rec = { type, fn, once: !!o?.once };
+    if (o?.signal?.aborted) return;
+    this.live.add(rec);
+    o?.signal?.addEventListener('abort', () => this.live.delete(rec));
+  }
+  setPointerCapture() {}
+  fire(type: string, x = 0, y = 0) {
+    for (const r of [...this.live]) {
+      if (r.type !== type) continue;
+      if (r.once) this.live.delete(r);
+      r.fn({ clientX: x, clientY: y } as PointerEvent);
+    }
+  }
+}
+
+describe('#327 觸控拖曳把手不會累積事件監聽', () => {
+  it('觸控按放 5 次、滑鼠按放、取消後，把手上沒有殘留監聽', async () => {
+    const { armDrag } = await import('./editor/drag');
+    const el = new FakeHandle();
+    const cb = { start: () => {}, moved: () => {}, dragging: () => false };
+    for (let i = 0; i < 5; i++) {
+      armDrag(el, { pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 0 }, cb);
+      el.fire('pointermove', 2, 2);
+      el.fire('pointerup');
+    }
+    armDrag(el, { pointerType: 'mouse', pointerId: 1, clientX: 0, clientY: 0 }, cb);
+    el.fire('pointermove', 20, 0);
+    el.fire('pointerup');
+    armDrag(el, { pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 0 }, cb);
+    el.fire('pointercancel');
+    expect(el.live.size).toBe(0);
+  });
+  it('滑鼠移動超過 4px 才開始，只開始一次', async () => {
+    const { armDrag } = await import('./editor/drag');
+    const el = new FakeHandle();
+    let starts = 0;
+    armDrag(el, { pointerType: 'mouse', pointerId: 1, clientX: 0, clientY: 0 }, { start: () => starts++, moved: () => {}, dragging: () => starts > 0 });
+    el.fire('pointermove', 3, 0);
+    expect(starts).toBe(0);
+    el.fire('pointermove', 10, 0);
+    el.fire('pointermove', 20, 0);
+    expect(starts).toBe(1);
+    el.fire('pointerup');
+  });
+});

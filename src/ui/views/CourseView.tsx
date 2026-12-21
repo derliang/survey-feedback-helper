@@ -27,6 +27,7 @@ import { strings as S } from '../strings';
 import { ActBar, LiveStatus, Notice, Sheet, useWide } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { moveEnterConfirms } from '../keys';
+import { changeGate } from '../gate';
 
 const C = () => S.course;
 const PENDING = '__pending__';
@@ -599,16 +600,19 @@ function Result(props: { onRules: () => void }) {
     const sy = e.clientY;
     let active = false;
     const overAt = (x: number, y: number): string | null => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')?.dataset.drop ?? null);
+    // 所有監聽掛在同一個 AbortController 上，結束（放開、取消、Esc）時一次拿掉（#327）
+    const ac = new AbortController();
+    // 滑鼠停在同一個目標上不重設狀態，避免整頁一直重繪（#321）
+    const overChanged = changeGate<string | null>();
     const stop = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('keydown', key);
+      ac.abort();
       setDrag(null);
     };
     const move = (ev: PointerEvent) => {
       if (!active && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
       active = true;
-      setDrag({ id, over: overAt(ev.clientX, ev.clientY) });
+      const over = overAt(ev.clientX, ev.clientY);
+      if (overChanged(over)) setDrag({ id, over });
     };
     const up = (ev: PointerEvent) => {
       const over = active ? overAt(ev.clientX, ev.clientY) : null;
@@ -618,9 +622,10 @@ function Result(props: { onRules: () => void }) {
     const key = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') stop();
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('keydown', key);
+    window.addEventListener('pointermove', move, { signal: ac.signal });
+    window.addEventListener('pointerup', up, { signal: ac.signal });
+    window.addEventListener('pointercancel', stop, { signal: ac.signal });
+    window.addEventListener('keydown', key, { signal: ac.signal });
   };
 
   const dropState = (name: string | null): { over: boolean; warn: boolean } => {

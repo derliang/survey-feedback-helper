@@ -168,8 +168,27 @@ export interface Applicants {
   people: Map<string, Person>;
 }
 
-/** 每位填答者（排除資料檢查排除的列）與其志願；志願套用合併。 */
+/**
+ * 每位填答者（排除資料檢查排除的列）與其志願；志願套用合併。
+ * 選課頁同一次繪製會從多處（規則、名單、結果、摘要、是否過期）呼叫，每次都掃整張回覆表；
+ * 這裡依「真正用到的欄位」記住上一次的結果（#321）。回傳值是共用的，呼叫端不可修改。
+ */
 export function courseApplicants(s: Session, c: CourseState): Applicants {
+  const deps = applicantDeps(s, c);
+  const hit = applicantCache.get(s);
+  if (hit && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.value;
+  const value = computeApplicants(s, c);
+  applicantCache.set(s, { deps, value });
+  return value;
+}
+
+const applicantCache = new WeakMap<Session, { deps: unknown[]; value: Applicants }>();
+const applicantDeps = (s: Session, c: CourseState): unknown[] => [s.table, s.cols, s.excluded, s.kind, s.rosterRows, s.resolutions, c.priority, c.merges, c.included];
+/** 測試用：實際掃表的次數。 */
+export const applicantStats = { computed: 0 };
+
+function computeApplicants(s: Session, c: CourseState): Applicants {
+  applicantStats.computed++;
   const cols = prefColumns(s.cols).map((x) => x.index);
   const seatCol = colOf(s, 'respondentSeat');
   const nameCol = colOf(s, 'respondentName');
