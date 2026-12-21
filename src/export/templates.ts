@@ -1,12 +1,8 @@
 // 預設範本：把統計結果（一般資料結構）排成文件模型。範本不碰統計運算，只負責呈現。
-import { A4_LANDSCAPE, A4_PORTRAIT, type DocModel, type Block, contentWidth, fillVars } from './model';
+import { A4_LANDSCAPE, A4_PORTRAIT, type DocModel, type Block, contentWidth, diffText, fillVars } from './model';
 
 const NAVY = '#1f4e79';
 const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toFixed(1));
-const signed = (n: number): string => {
-  const s = n.toFixed(1);
-  return Number(s) === 0 ? '+0.0' : (n > 0 ? '+' : '') + s;
-};
 
 export interface PersonalFeedbackInput {
   school?: string;
@@ -48,13 +44,13 @@ export function personalFeedbackDoc(inp: PersonalFeedbackInput): DocModel {
     it.label,
     fmt1(it.mine),
     fmt1(it.classMean),
-    it.mine !== null && it.classMean !== null ? signed(it.mine - it.classMean) : '—',
+    it.mine !== null && it.classMean !== null ? diffText(it.mine, it.classMean) : '—',
   ]);
   rows.push([
     '平均',
     fmt1(inp.average.mine),
     fmt1(inp.average.classMean),
-    inp.average.mine !== null && inp.average.classMean !== null ? signed(inp.average.mine - inp.average.classMean) : '—',
+    inp.average.mine !== null && inp.average.classMean !== null ? diffText(inp.average.mine, inp.average.classMean) : '—',
   ]);
   const blocks: Block[] = [
     { type: 'heading', text: fillVars(inp.titleTemplate ?? '{姓名} 的{事項}回饋單', v), size: 22, color: NAVY, after: 4 },

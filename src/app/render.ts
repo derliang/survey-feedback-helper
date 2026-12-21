@@ -5,14 +5,10 @@ import type { StudentOverride } from '../editor/overrides';
 import { walk } from '../editor/ops';
 import { chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
 import * as advanced from '../export/advanced';
-import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel } from '../export/model';
+import { cleanTopic, contentWidth, diffText, tidyFilled, type Block, type DocModel } from '../export/model';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 
 const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toFixed(1));
-const signed = (n: number): string => {
-  const s = n.toFixed(1);
-  return Number(s) === 0 ? '+0.0' : (n > 0 ? '+' : '') + s;
-};
 
 /** 範本是不是「班級總表」類（含班級總表資料槽）。 */
 export function isSummaryTemplate(t: EditorTemplate): boolean {
@@ -68,8 +64,8 @@ interface CommonCtx {
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 function scoreTable(inp: PersonalFeedbackInput, width: number): Block {
-  const rows = inp.items.map((it) => [it.label, fmt1(it.mine), fmt1(it.classMean), it.mine !== null && it.classMean !== null ? signed(it.mine - it.classMean) : '—']);
-  rows.push(['平均', fmt1(inp.average.mine), fmt1(inp.average.classMean), inp.average.mine !== null && inp.average.classMean !== null ? signed(inp.average.mine - inp.average.classMean) : '—']);
+  const rows = inp.items.map((it) => [it.label, fmt1(it.mine), fmt1(it.classMean), it.mine !== null && it.classMean !== null ? diffText(it.mine, it.classMean) : '—']);
+  rows.push(['平均', fmt1(inp.average.mine), fmt1(inp.average.classMean), inp.average.mine !== null && inp.average.classMean !== null ? diffText(inp.average.mine, inp.average.classMean) : '—']);
   const w1 = Math.min(100, width / 4);
   return {
     type: 'table',

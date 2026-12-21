@@ -7,7 +7,7 @@ import { wordFontFor } from '../fonts/word-fonts';
 import { BatchPartialError, renderBatchZip, safeFileName, uniqueNames } from './batch';
 import { renderDocx } from './docx';
 import { wrap } from './layout';
-import { collectChars, fillVars, normalizeText, parseDoc, serializeDoc } from './model';
+import { collectChars, diffText, fillVars, normalizeText, parseDoc, serializeDoc } from './model';
 import { dropBlankBullets, renderPdf } from './pdf';
 import { classSummaryDoc, personalFeedbackDoc } from './templates';
 import { fakeClassSummary, fakeFeedback, nodeFontSource, RARE_BMP, RARE_OUTSIDE_FONT, stressFeedback } from './test-support';
@@ -377,5 +377,21 @@ describe('文字正規化（#302）', () => {
   it('xlsx：\\uFFFE、\\uFFFF 與孤立代理字元也被去掉', async () => {
     const rows = (await xlsxSource(buildXlsx([{ name: 'a', rows: [['x\uFFFEy\uFFFF\uD83Dz']] }])).sheets())[0]!.rows;
     expect(rows[0]![0]).toBe('xyz');
+  });
+});
+
+describe('差距以顯示值計算（#297）', () => {
+  it('diffText：先四捨五入到顯示位數再相減，表上數字相減對得起來', () => {
+    expect(diffText(6.66, 7.94)).toBe('-1.2');
+    expect(diffText(7.94, 6.66)).toBe('+1.2');
+    expect(diffText(5, 5.04)).toBe('+0.0');
+    expect(diffText(9.5, 8)).toBe('+1.5');
+    expect(diffText(1.234, 1.0, 2)).toBe('+0.23');
+  });
+  it('個人回饋單每列：差距 = 你的平均 − 班級平均（以顯示值計）', () => {
+    const inp = { ...fakeFeedback(), items: [{ label: '表達', mine: 6.66, classMean: 7.94 }], average: { mine: 6.66, classMean: 7.94 } };
+    const t = personalFeedbackDoc(inp).blocks.find((b) => b.type === 'table');
+    if (t?.type !== 'table') throw new Error('應有表格');
+    for (const r of t.rows) expect(Number(r[3])).toBeCloseTo(Number(r[1]) - Number(r[2]), 6);
   });
 });

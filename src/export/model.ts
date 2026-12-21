@@ -128,6 +128,16 @@ export function fillVars(text: string, vars: Record<string, string | number | un
   return text.replace(/\{([^{}]+)\}/g, (_, k: string) => String(vars[k] ?? ''));
 }
 
+/**
+ * 差距文字（#297）：兩個值先四捨五入到顯示位數再相減，表上的數字自己相減才對得起來；
+ * 結果為 0 時顯示「+0.0」（不出現 -0.0，#152）。
+ */
+export function diffText(a: number, b: number, digits = 1): string {
+  const r = (n: number) => Number(n.toFixed(digits));
+  const s = (r(a) - r(b)).toFixed(digits);
+  return Number(s) === 0 ? `+${(0).toFixed(digits)}` : (Number(s) > 0 ? '+' : '') + s;
+}
+
 /** 去掉表單檔名帶來的「(回覆)」「(Responses)」「(Form Responses 1)」與多餘空白（#144）。 */
 export function cleanTopic(topic: string): string {
   return topic.replace(/\s*\((回覆|responses|form responses \d*)\)/gi, '').replace(/\s+/g, ' ').trim();

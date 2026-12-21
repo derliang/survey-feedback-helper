@@ -33,6 +33,7 @@ import { VoteGuard } from './VoteGuard';
 import { TallyProjector } from './TallyProjector';
 import { CommentsView, CrossView, type OpinionView, ViewTabs } from './OpinionTabs';
 import { SCALE_PRESETS, type ScaleLabel, scoreText, validateLabels } from '../../core';
+import { diffText } from '../../export/model';
 
 const ui = () => extra().statsUi;
 
@@ -275,7 +276,7 @@ function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: s
                     <td>{summary.items[i]?.label}</td>
                     <td>{f1(g.self)}</td>
                     <td>{f1(g.others)}</td>
-                    <td>{g.gap === null ? '—' : (g.gap > 0 ? '+' : '') + g.gap.toFixed(1)}</td>
+                    <td>{g.gap === null || g.self === null || g.others === null ? '—' : diffText(g.self, g.others)}</td>
                     <td>{g.kind === 'over' ? S.stats.selfOver : g.kind === 'under' ? S.stats.selfUnder : g.kind === 'aligned' ? S.stats.selfAligned : S.stats.selfUnknown}</td>
                   </tr>
                 ))}
