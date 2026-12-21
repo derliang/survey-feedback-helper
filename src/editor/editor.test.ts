@@ -400,7 +400,7 @@ describe('compile 進階區塊與版面', () => {
     ];
     const d = compile(t, ctx('student')).blocks;
     expect(d.map((b) => b.type)).toEqual(['hero', 'callout']);
-    expect(d[1]).toMatchObject({ tone: 'praise', text: '很用心；表達清楚' });
+    expect(d[1]).toMatchObject({ tone: 'praise', text: '很用心\n表達清楚' });
   });
 });
 
