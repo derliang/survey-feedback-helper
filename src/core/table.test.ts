@@ -91,6 +91,10 @@ describe('parseXlsxParts 邊界', () => {
   });
   it('xml 實體與序號轉日期', () => {
     expect(decodeXml('&lt;a&gt; &amp;amp; &#x4e2d;&#25991;')).toBe('<a> &amp; 中文');
+    // Issue #253：數字實體寫成的「&」不可再被當成實體開頭多解一次
+    expect(decodeXml('&#38;amp;')).toBe('&amp;');
+    expect(decodeXml('&#x26;lt;')).toBe('&lt;');
+    expect(decodeXml('沒有實體')).toBe('沒有實體');
     expect(serialToDate(25569, false).toISOString()).toBe('1970-01-01T00:00:00.000Z');
   });
 });
