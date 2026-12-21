@@ -4,6 +4,7 @@ import { useEffect, useReducer } from 'preact/hooks';
 import { getState as appState, onFolderChange, set as appSet } from '../../app/store';
 import type { FolderStore } from '../../storage';
 import { createDebouncedFile } from '../../storage/debounced-file';
+import { addUnsavedCheck } from '../../app/update';
 import { downloadText } from '../../storage';
 import { builtinTemplates } from '../../editor/builtin';
 import { type History, canRedo, canUndo, commit, createHistory, redo, undo } from '../../editor/history';
@@ -143,6 +144,8 @@ export async function reloadForFolder(): Promise<void> {
   if (st.unsaved || editorFile.queued()) save(merged);
 }
 onFolderChange(() => void reloadForFolder());
+// 換版前的判斷（#276）：沒有資料夾、編輯器裡有還沒下載的資料
+addUnsavedCheck(() => st.loaded && st.unsaved && serializeEditorData(st.data) !== serializeEditorData(emptyEditorData()));
 
 async function write(data: EditorData): Promise<void> {
   const f = appState().folder;
