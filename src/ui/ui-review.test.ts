@@ -436,3 +436,28 @@ describe('#331 去識別化預覽的「留著」不是沒有作用的按鈕', ()
     expect(s).toMatch(/data-testid="pv-kept"/);
   });
 });
+
+describe('#332 學生名單可刪除、新增單一列，清除後可以復原', () => {
+  it('刪除第 2 列後人數少 1、問題標籤重算；刪到沒有列等於沒有名單；加一列帶入班級', async () => {
+    const { addRosterRow, removeRosterRow, rosterFromRows } = await import('../app/roster-input');
+    const rows = [
+      { class: '', seat: '1', name: '王小明' },
+      { class: '', seat: '1', name: '李小華' }, // 多貼了一列：座號重複
+      { class: '', seat: '2', name: '陳大文' },
+    ];
+    const before = rosterFromRows(rows);
+    const after = rosterFromRows(removeRosterRow(rows, 1)!);
+    expect(after.students.length).toBe(before.students.length - 1);
+    expect(before.problems.length).toBeGreaterThan(0);
+    expect(after.problems).toEqual([]);
+    expect(removeRosterRow([rows[1]!], 0)).toBeNull();
+    expect(addRosterRow(rows, '三年二班').at(-1)).toEqual({ class: '三年二班', seat: '', name: '' });
+  });
+  it('列用穩定 key；清除改成可復原', () => {
+    const s = src(join(UI, 'views/RosterView.tsx'));
+    expect(s).not.toMatch(/<tr key=\{i\}/);
+    expect(s).toMatch(/data-testid="roster-row-del"/);
+    expect(s).toMatch(/data-testid="roster-row-add"/);
+    expect(s).toMatch(/data-testid="roster-undo-clear"/);
+  });
+});

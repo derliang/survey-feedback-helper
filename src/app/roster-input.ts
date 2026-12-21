@@ -43,6 +43,17 @@ export function rosterClassValue(rows: readonly RosterRow[], draft: string): str
   return rows.length > 0 ? (rows[0] as RosterRow).class : draft;
 }
 
+/** 刪除第 i 列（#332）；刪到沒有列時回傳 null（等同沒有名單）。 */
+export function removeRosterRow(rows: readonly RosterRow[], i: number): RosterRow[] | null {
+  const next = rows.filter((_, n) => n !== i);
+  return next.length > 0 ? next : null;
+}
+
+/** 在最後加一列空白列（#332）；「同一班」模式帶入目前的班級。 */
+export function addRosterRow(rows: readonly RosterRow[], cls: string): RosterRow[] {
+  return [...rows, { class: cls, seat: '', name: '' }];
+}
+
 /** 名單檔（xlsx／csv 轉出的資料表）：找「班級」「座號」「姓名」欄。 */
 export function rosterRowsFromTable(headers: readonly string[], rows: readonly (readonly Cell[])[]): RosterRow[] | null {
   const norm = headers.map(normalizeHeader);
