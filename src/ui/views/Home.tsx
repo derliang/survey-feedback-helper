@@ -14,7 +14,8 @@ import { sourceName } from "../strings-extra";
 import { Icon, Notice } from "../parts/parts";
 import { LazyFig } from "../parts/LazyDiagram";
 import { rich } from "../parts/rich";
-import { GoogleConnectDialog, googleConfigured } from "./GoogleConnect";
+import { googleConfigured } from "./google-on";
+import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
 
 // iOS 的「檔案」選擇器遇到不認得的副檔名會把檔案灰掉：試算表加上 MIME，設定檔在觸控裝置不設限（讀進來再檢查格式）。
 const SURVEY_ACCEPT =

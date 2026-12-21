@@ -9,7 +9,7 @@ import { lazyView, ScreenBoundary } from './lazy-view';
 import { UpdateDialog } from './views/UpdateDialog';
 import { Home } from './views/Home';
 import { SheetPick } from './views/SheetPick';
-import { FolderDialog, RestartDialog, Settings } from './views/Misc';
+import { FolderDialog, RestartDialog } from './views/Misc';
 import { EditorRoute } from './editor/Loader';
 import { GuideRoute } from './guide/Loader';
 import { CourseRoute } from './views/CourseLoader';
@@ -20,6 +20,7 @@ const MethodView = lazyView(() => import('./views/MethodView').then((m) => m.Met
 const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView));
 const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView));
 const Prepare = lazyView(() => import('./views/Prepare').then((m) => m.Prepare));
+const Settings = lazyView(() => import('./views/SettingsPage').then((m) => m.Settings));
 
 /** 第一次載入畫面（D55／12e）：品牌、進度、骨架與「不含學生資料」說明；index.html 內有同樣的靜態版，JS 還沒載入時就看得到。 */
 function Boot() {
