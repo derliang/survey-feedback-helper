@@ -9,7 +9,8 @@ import { tableFromCsv } from '../core';
 import { QUICK_TEMPLATES, templateHeaders } from './quick-templates';
 import { acceptRecognition, getState, openSurveyTable, restart, set } from './store';
 import { emptyFolderData } from '../storage/folder-data';
-import { emptyCourseState, parseCourse, reconcileCourse, serializeCourse, stampCourse, validPriority } from './course-app';
+import { courseApplicants, emptyCourseState, parseCourse, personLabel, reconcileCourse, runAllocation, serializeCourse, stampCourse, validPriority } from './course-app';
+import { listSheets, pendingSheets } from './course-out';
 import { roleLabelsOf } from './method';
 
 const session = testSession;
@@ -137,5 +138,27 @@ describe('設定頁的檔名規則接到個人回饋單（#273）', () => {
     expect(personalFileName('{班級}_{座號}_{姓名}_回饋單', { 班級: '', 座號: '', 姓名: '林雅婷', 事項: '報告' })).toBe('林雅婷_回饋單');
     expect(personalFileName('{事項}/{姓名}', { 班級: '', 座號: '5', 姓名: '王大明', 事項: 'A:B' })).toBe('A_B_王大明');
     expect(personalFileName('{班級}', { 班級: '', 座號: '', 姓名: '王大明', 事項: '' })).toBe('王大明');
+  });
+});
+
+describe('跨班選修的名單帶班級（#274）', () => {
+  const CSVC = ['班級,座號,姓名,第一志願', '102,1,林雅婷,美術', '101,1,王大明,美術', '102,2,陳家豪,音樂', '101,2,張小華,音樂'].join('\n');
+  const ROLESC = { 班級: 'respondentClass', 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference' };
+  it('依班級→座號排序；標籤與總表帶班級', () => {
+    const s = session(CSVC, ROLESC, 'course');
+    const c = { ...emptyCourseState(), capacity: { 美術: '5', 音樂: '5' } };
+    const s2 = { ...s, course: runAllocation(s, c) };
+    const { list, people } = courseApplicants(s2, s2.course);
+    expect(list.map((a) => personLabel(people.get(a.id)))).toEqual(['101-01 王大明', '101-02 張小華', '102-01 林雅婷', '102-02 陳家豪']);
+    const total = listSheets(s2)[0]!;
+    expect(total.rows[0]!.slice(0, 3).map((h) => (h as { v: string }).v)).toEqual(['班級', '座號', '姓名']);
+    expect(total.rows[1]![0]).toBe('101');
+    expect(pendingSheets(s2)[0]!.rows[0]![0]).toMatchObject({ v: '班級' });
+  });
+  it('沒有班級欄時與原本相同', () => {
+    const s = session(CSVC.split('\n').map((l) => l.split(',').slice(1).join(',')).join('\n'), { 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference' }, 'course');
+    const { list, people } = courseApplicants(s, s.course);
+    expect(personLabel(people.get(list[0]!.id))).toMatch(/^01 (林雅婷|王大明)$/);
+    expect((listSheets(s)[0]!.rows[0]![0] as { v: string }).v).toBe('座號');
   });
 });

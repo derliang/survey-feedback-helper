@@ -170,18 +170,21 @@ export function mergeCourse(base: CourseState, newer: CourseState): CourseState 
 
 export interface Person {
   id: string;
+  /** 班級（表單的班級欄；比對到名單時用名單的班級，#274）。沒有就是空字串。 */
+  cls: string;
   seat: string;
   name: string;
 }
 
-/** 顯示用：「03 王小明」。 */
+/** 顯示用：「03 王小明」；有班級時「101-03 王小明」（#274）。 */
 export function personLabel(p: Person | undefined): string {
   if (!p) return '';
   const seat = /^\d+$/.test(p.seat) ? p.seat.padStart(2, '0') : p.seat;
-  return `${seat} ${p.name}`.trim();
+  const head = p.cls !== '' && seat !== '' ? `${p.cls}-${seat}` : p.cls !== '' ? p.cls : seat;
+  return `${head} ${p.name}`.trim();
 }
 
-function colOf(s: Session, role: 'respondentSeat' | 'respondentName'): number | null {
+function colOf(s: Session, role: 'respondentSeat' | 'respondentName' | 'respondentClass'): number | null {
   return s.cols.find((c) => c.role === role)?.index ?? null;
 }
 
@@ -266,6 +269,9 @@ export function courseApplicants(s: Session, c: CourseState): Applicants {
   const cols = prefColumns(s.cols).map((x) => x.index);
   const seatCol = colOf(s, 'respondentSeat');
   const nameCol = colOf(s, 'respondentName');
+  const clsCol = colOf(s, 'respondentClass');
+  const rosterCls = new Map<string, string>();
+  for (const r of rosterComparison(s)?.results ?? []) if (r.match.student) rosterCls.set(String(r.id), r.match.student.class);
   const gone = new Set(s.excluded);
   const pri = new Set(validPriority(s, c));
   const outside = outsideIds(s, c);
@@ -277,13 +283,16 @@ export function courseApplicants(s: Session, c: CourseState): Applicants {
     const prefs = readPrefSlots(r, cols).map((v) => (v === '' ? v : mergedName(c, v)));
     while (prefs.length > 0 && prefs[prefs.length - 1] === '') prefs.pop();
     list.push({ id, prefs, ...(pri.has(id) ? { priority: true } : {}) });
-    people.set(id, { id, seat: seatCol === null ? '' : cellText(r[seatCol]), name: nameCol === null ? '' : cellText(r[nameCol]) });
+    const cls = rosterCls.get(id) || (clsCol === null ? '' : cellText(r[clsCol]));
+    people.set(id, { id, cls, seat: seatCol === null ? '' : cellText(r[seatCol]), name: nameCol === null ? '' : cellText(r[nameCol]) });
   });
+  // 排序：班級 → 座號 → 姓名（跨班選修時同號的人不會穿插，#274）
   const num = (p: Person) => (/^\d+$/.test(p.seat) ? Number(p.seat) : Number.POSITIVE_INFINITY);
+  const byCls = (a: Person, b: Person) => (a.cls === b.cls ? 0 : a.cls === '' ? 1 : b.cls === '' ? -1 : a.cls.localeCompare(b.cls, 'zh-Hant', { numeric: true }));
   list.sort((a, b) => {
     const pa = people.get(a.id) as Person;
     const pb = people.get(b.id) as Person;
-    return num(pa) - num(pb) || pa.name.localeCompare(pb.name, 'zh-Hant') || Number(a.id) - Number(b.id);
+    return byCls(pa, pb) || num(pa) - num(pb) || pa.name.localeCompare(pb.name, 'zh-Hant') || Number(a.id) - Number(b.id);
   });
   return { list, people };
 }

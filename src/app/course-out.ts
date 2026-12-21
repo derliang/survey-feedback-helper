@@ -36,8 +36,15 @@ function rows(s: Session) {
   return list.map((a) => {
     const asg = byId.get(a.id);
     const p = people.get(a.id);
-    return { a, asg, seat: p?.seat ?? '', name: p?.name ?? '', prefs: cleanPrefs(a.prefs, courses), priority: pri.has(a.id) };
+    return { a, asg, cls: p?.cls ?? '', seat: p?.seat ?? '', name: p?.name ?? '', prefs: cleanPrefs(a.prefs, courses), priority: pri.has(a.id) };
   });
+}
+
+type Row = ReturnType<typeof rows>[number];
+/** 任一人有班級時，名單前面加「班級」欄（跨班選修，#274）。 */
+function classCols(all: Row[]): { head: ReturnType<typeof H>[]; cell: (r: Row) => string[]; width: number[] } {
+  const on = all.some((r) => r.cls !== '');
+  return on ? { head: [H('班級')], cell: (r) => [r.cls], width: [8] } : { head: [], cell: () => [], width: [] };
 }
 
 const rankText = (r: number | null): string => (r === null ? '（非志願）' : `第 ${r} 志願`);
@@ -45,13 +52,14 @@ const rankText = (r: number | null): string => (r === null ? '（非志願）' :
 /** 分組名單：總表加每課一張工作表，最後附分配紀錄。 */
 export function listSheets(s: Session): XSheet[] {
   const all = rows(s);
+  const k = classCols(all);
   const total: XSheet = {
     name: '總表',
-    colWidths: [8, 14, 22, 12, 10],
+    colWidths: [...k.width, 8, 14, 22, 12, 10],
     freezeRows: 1,
     rows: [
-      [H('座號'), H('姓名'), H('課程'), H('第幾志願'), H('備註')],
-      ...all.map((r) => [seatCell(r.seat), r.name, r.asg?.course ?? '（待安排）', r.asg?.course ? rankText(r.asg.rank) : '', r.asg?.manual ? '手動調整' : r.priority ? '優先' : '']),
+      [...k.head, H('座號'), H('姓名'), H('課程'), H('第幾志願'), H('備註')],
+      ...all.map((r) => [...k.cell(r), seatCell(r.seat), r.name, r.asg?.course ?? '（待安排）', r.asg?.course ? rankText(r.asg.rank) : '', r.asg?.manual ? '手動調整' : r.priority ? '優先' : '']),
     ],
   };
   const per = courseList(s, s.course).map((co): XSheet => oneSheet(s, co.name));
@@ -59,14 +67,16 @@ export function listSheets(s: Session): XSheet[] {
 }
 
 function oneSheet(s: Session, course: string): XSheet {
-  const mine = rows(s).filter((r) => r.asg?.course === course);
+  const all = rows(s);
+  const k = classCols(all);
+  const mine = all.filter((r) => r.asg?.course === course);
   return {
     name: course,
-    colWidths: [8, 14, 12, 10, 10],
+    colWidths: [...k.width, 8, 14, 12, 10, 10],
     freezeRows: 1,
     rows: [
-      [H('座號'), H('姓名'), H('第幾志願'), H('優先'), H('手動調整')],
-      ...mine.map((r) => [seatCell(r.seat), r.name, rankText(r.asg?.rank ?? null), r.priority ? '是' : '', r.asg?.manual ? '是' : '']),
+      [...k.head, H('座號'), H('姓名'), H('第幾志願'), H('優先'), H('手動調整')],
+      ...mine.map((r) => [...k.cell(r), seatCell(r.seat), r.name, rankText(r.asg?.rank ?? null), r.priority ? '是' : '', r.asg?.manual ? '是' : '']),
     ],
   };
 }
@@ -78,16 +88,18 @@ export function oneCourseSheets(s: Session, course: string): XSheet[] {
 
 /** 待安排名單：沒分到的人與原因。 */
 export function pendingSheets(s: Session): XSheet[] {
-  const pend = rows(s).filter((r) => r.asg && r.asg.course === null);
+  const all = rows(s);
+  const k = classCols(all);
+  const pend = all.filter((r) => r.asg && r.asg.course === null);
   const n = Math.max(1, ...pend.map((r) => r.prefs.length));
   return [
     {
       name: '待安排',
-      colWidths: [8, 14, 14, ...Array<number>(n).fill(16)],
+      colWidths: [...k.width, 8, 14, 14, ...Array<number>(n).fill(16)],
       freezeRows: 1,
       rows: [
-        [H('座號'), H('姓名'), H('原因'), ...Array.from({ length: n }, (_, i) => H(`第 ${i + 1} 志願`))],
-        ...pend.map((r) => [seatCell(r.seat), r.name, r.asg?.reason === 'noPrefs' ? '沒填志願' : '志願都滿了', ...Array.from({ length: n }, (_, i) => r.prefs[i] ?? '')]),
+        [...k.head, H('座號'), H('姓名'), H('原因'), ...Array.from({ length: n }, (_, i) => H(`第 ${i + 1} 志願`))],
+        ...pend.map((r) => [...k.cell(r), seatCell(r.seat), r.name, r.asg?.reason === 'noPrefs' ? '沒填志願' : '志願都滿了', ...Array.from({ length: n }, (_, i) => r.prefs[i] ?? '')]),
       ],
     },
   ];
