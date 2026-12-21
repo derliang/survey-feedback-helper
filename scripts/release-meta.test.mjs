@@ -92,3 +92,33 @@ describe('發布前的阻擋條件（#354）', () => {
     expect(pkg.engines).toEqual({ node: '>=24 <25', npm: '>=11' });
   });
 });
+
+describe('發布時保留最近幾版的 assets（#339）', () => {
+  it('assets/ 底下只刪不在任何保留清單裡的舊檔；其他檔案全部換新', async () => {
+    const { pagesFilesToRemove } = await import('./release-meta.mjs');
+    const current = ['index.html', 'sw.js', 'version.json', '.nojekyll', 'assets/a-1.js', 'assets/b-1.js', 'assets/c-0.js', 'fonts/NotoSansTC-VF.woff2', 'icons/x.png'];
+    const keep = [['index.html', 'assets/a-1.js'], ['assets/b-1.js']];
+    const removed = pagesFilesToRemove(current, keep);
+    expect(removed).toContain('assets/c-0.js');
+    expect(removed).not.toContain('assets/a-1.js');
+    expect(removed).not.toContain('assets/b-1.js');
+    expect(removed).toEqual(expect.arrayContaining(['index.html', 'sw.js', 'version.json', '.nojekyll', 'fonts/NotoSansTC-VF.woff2', 'icons/x.png']));
+  });
+
+  it('沒有任何保留清單（舊版沒有 files.json）時 assets 全部保留，不冒險刪', async () => {
+    const { pagesFilesToRemove } = await import('./release-meta.mjs');
+    expect(pagesFilesToRemove(['index.html', 'assets/a.js'], [])).toEqual(['index.html']);
+  });
+
+  it('不會碰 .git', async () => {
+    const { pagesFilesToRemove } = await import('./release-meta.mjs');
+    expect(pagesFilesToRemove(['.git', '.git/HEAD', 'index.html'], [[]])).toEqual(['index.html']);
+  });
+
+  it('讀檔案清單：files.json 優先，沒有就用 precache.json；壞掉的回 null', async () => {
+    const { parseFileList } = await import('./release-meta.mjs');
+    expect(parseFileList('["assets/a.js","index.html"]')).toEqual(['assets/a.js', 'index.html']);
+    expect(parseFileList('not json')).toBeNull();
+    expect(parseFileList('{"a":1}')).toBeNull();
+  });
+});

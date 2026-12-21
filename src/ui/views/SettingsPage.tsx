@@ -10,6 +10,7 @@ import { ActBar, Sheet } from '../parts/parts';
 import { LazySteps } from '../parts/LazyDiagram';
 import { rich } from '../parts/rich';
 import { CloudCard } from './CloudBackup';
+import { checkForUpdate } from '../../fonts/register-sw';
 import { BackupCard, DefaultsCard } from './SettingsExtra';
 
 type Panel = 'common' | 'backup' | 'look' | 'help';
@@ -157,10 +158,29 @@ const REPO = 'https://github.com/derliang/survey-feedback-helper';
 /** 關於（D54、5.15）：版本、授權、原始碼、第三方元件授權、回報問題。 */
 function AboutCard() {
   const X = extra().about;
+  const [check, setCheck] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const runCheck = async () => {
+    setBusy(true);
+    setCheck(X.checking);
+    const r = await checkForUpdate(__APP_VERSION__);
+    setBusy(false);
+    setCheck(r.state === 'failed' ? X.checkFailed : r.state === 'newer' ? X.newer(r.online) : X.latest(r.online));
+  };
   return (
     <section class="card" data-testid="about-card">
       <h2>{X.title}</h2>
       <p>{X.version(__APP_VERSION__)}</p>
+      <p>
+        <button class="btn secondary small" type="button" data-testid="check-update" disabled={busy} onClick={() => void runCheck()}>
+          {X.checkUpdate}
+        </button>
+      </p>
+      {check && (
+        <p class="hint" role="status" data-testid="check-update-result">
+          {check}
+        </p>
+      )}
       <p>{X.license}</p>
       <ul class="plain-list">
         <li>

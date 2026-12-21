@@ -15,11 +15,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NO_GOOGLE_MESSAGE, distHasGoogleConfig, trackedEnvFiles } from './release-env.mjs';
 import {
+  KEEP_RELEASES,
   RELEASE_AUTHOR,
   buildVersionJson,
   changelogHint,
   isValidVersion,
   nodeVersionProblem,
+  pagesFilesToRemove,
+  parseFileList,
   releaseBlockers,
   releaseNotes,
   tagName,
@@ -141,9 +144,34 @@ try {
   git(root, 'worktree', 'add', '--detach', wt, hasRemote ? 'origin/gh-pages' : 'HEAD');
   added = true;
   if (!hasRemote) git(wt, 'checkout', '--orphan', 'gh-pages-new');
-  for (const name of readdirSync(wt)) {
-    if (name !== '.git') rmSync(join(wt, name), { recursive: true, force: true });
+  // 保留最近幾版的 assets：開著舊版的分頁之後還要延遲載入舊檔（例如輸出頁），全刪會 404（#339）
+  const keepLists = [];
+  if (hasRemote) {
+    for (let n = 0; n < KEEP_RELEASES; n++) {
+      for (const file of ['files.json', 'precache.json']) {
+        let list = null;
+        try {
+          list = parseFileList(git(root, 'show', `origin/gh-pages~${n}:${file}`));
+        } catch {
+          /* 這一版沒有這個檔，或歷史不夠長 */
+        }
+        if (list) {
+          keepLists.push(list);
+          break;
+        }
+      }
+    }
   }
+  const current = hasRemote ? git(wt, 'ls-files').split('\n').filter(Boolean) : [];
+  const toRemove = pagesFilesToRemove(current, keepLists);
+  for (const f of toRemove) rmSync(join(wt, f), { force: true });
+  for (const name of readdirSync(wt)) {
+    // 沒有被 git 追蹤的殘留（理論上沒有）：除了 .git 與 assets 一律清掉
+    if (name !== '.git' && name !== 'assets' && !current.some((f) => f === name || f.startsWith(`${name}/`))) {
+      rmSync(join(wt, name), { recursive: true, force: true });
+    }
+  }
+  console.log(`保留最近 ${keepLists.length} 版清單裡的舊 assets；刪除 ${toRemove.filter((f) => f.startsWith('assets/')).length} 個更舊的檔案。`);
   cpSync(join(root, 'dist'), wt, { recursive: true });
   writeFileSync(join(wt, '.nojekyll'), '');
   const versionJson = buildVersionJson({ version, commit: mainSha });

@@ -16,6 +16,11 @@ export const extraZh = {
     thirdParty: '第三方元件與授權',
     report: '回報問題',
     note: '連結會在新分頁開啟 GitHub；本程式不會因此傳送任何問卷資料。',
+    checkUpdate: '檢查更新',
+    checking: '檢查中…',
+    latest: (v: string) => `已經是最新版本（${v}）。`,
+    newer: (v: string) => `線上已有 ${v}，正在背景下載；下載好會跳出「有新版本」。`,
+    checkFailed: '現在連不上正式站，請稍後再試。',
   },
   offline: {
     banner: '目前沒有網路。已載入的畫面可以繼續用；輸出用的字型若還沒存過，輸出可能失敗。',
@@ -235,6 +240,11 @@ export const extraEn: Extra = {
     thirdParty: 'Third-party components and licenses',
     report: 'Report a problem',
     note: 'Links open GitHub in a new tab; no survey data is sent by this app.',
+    checkUpdate: 'Check for updates',
+    checking: 'Checking…',
+    latest: (v) => `You have the latest version (${v}).`,
+    newer: (v) => `Version ${v} is available and is downloading in the background; you will be asked to update when it is ready.`,
+    checkFailed: 'Cannot reach the site right now. Please try again later.',
   },
   offline: {
     banner: 'You are offline. Screens already loaded keep working; export may fail if the export fonts have not been saved yet.',

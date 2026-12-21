@@ -11,28 +11,38 @@ export interface FontSource {
   fetchFont(): Promise<Uint8Array>;
   /** 取得 HarfBuzz 子集化 wasm（位元組或 fetch 的 Response）。 */
   fetchWasm(): Promise<BufferSource | Response>;
-  /** 選用：解壓後 TTF 的快取（以 WOFF2 位元組數當版本）。手機 6 倍降速下解壓要數秒，快取後只剩讀取。 */
+  /** 選用：字型版本（建置時算的 woff2 雜湊）。沒有時用內容雜湊當快取鍵。 */
+  version?: string;
+  /** 選用：解壓後 TTF 的快取（鍵見 ttfCacheKey）。手機 6 倍降速下解壓要數秒，快取後只剩讀取。 */
   ttfCache?: {
-    get(version: number): Promise<Uint8Array | undefined>;
-    put(version: number, ttf: Uint8Array): Promise<void>;
+    get(key: string): Promise<Uint8Array | undefined>;
+    put(key: string, ttf: Uint8Array): Promise<void>;
   };
 }
 
-const TTF_CACHE = 'sfh-ttf-v1';
+const TTF_CACHE = 'sfh-ttf-v2';
+
+/** TTF 快取鍵：有字型版本用版本，否則用 woff2 內容的 SHA-256（不用長度，避免換字型但大小相同時讀到舊檔）。 */
+export async function ttfCacheKey(woff2: Uint8Array, version?: string): Promise<string> {
+  if (version) return `v-${version}`;
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', woff2 as BufferSource));
+  return `sha-${Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
 /** 瀏覽器的解壓後 TTF 快取（Cache Storage，約 11 MB）；不支援或失敗時視為沒有快取。 */
 export const browserTtfCache: NonNullable<FontSource['ttfCache']> = {
-  async get(version) {
+  async get(key) {
     try {
-      const hit = await (await caches.open(TTF_CACHE)).match(`ttf/${version}`);
+      const hit = await (await caches.open(TTF_CACHE)).match(`ttf/${key}`);
       return hit ? new Uint8Array(await hit.arrayBuffer()) : undefined;
     } catch {
       return undefined;
     }
   },
-  async put(version, ttf) {
+  async put(key, ttf) {
     try {
       await caches.delete(TTF_CACHE); // 只留最新版
-      await (await caches.open(TTF_CACHE)).put(`ttf/${version}`, new Response(ttf as BlobPart));
+      await caches.delete('sfh-ttf-v1'); // 舊版以長度當鍵的快取
+      await (await caches.open(TTF_CACHE)).put(`ttf/${key}`, new Response(ttf as BlobPart));
     } catch {
       /* 配額不足等：下次再解壓即可 */
     }
@@ -41,10 +51,13 @@ export const browserTtfCache: NonNullable<FontSource['ttfCache']> = {
 
 /** 瀏覽器預設來源。字型放在 public/fonts，wasm 由 Vite 打成獨立檔案（?url）。 */
 export function browserFontSource(): FontSource {
+  const version = typeof __FONT_VERSION__ === 'string' ? __FONT_VERSION__ : undefined;
   return {
+    version,
     ttfCache: typeof caches === 'undefined' ? undefined : browserTtfCache,
     async fetchFont() {
-      const res = await fetch(`${import.meta.env.BASE_URL}${FONT_FILE}`);
+      // 網址帶版本：Service Worker 以完整網址快取，換字型後不會拿到舊檔（#341）
+      const res = await fetch(`${import.meta.env.BASE_URL}${FONT_FILE}${version ? `?v=${version}` : ''}`);
       if (!res.ok) throw new Error(`字型下載失敗（${res.status}）`);
       return new Uint8Array(await res.arrayBuffer());
     },
@@ -69,10 +82,11 @@ export function loadFonts(source: FontSource = browserFontSource()): Promise<Fon
   if (cache?.source === source) return cache.fonts;
   const fonts = (async () => {
     const [woff2] = await Promise.all([source.fetchFont(), source.fetchWasm().then(initSubset)]);
-    const cached = await source.ttfCache?.get(woff2.length);
+    const key = source.ttfCache ? await ttfCacheKey(woff2, source.version) : '';
+    const cached = await source.ttfCache?.get(key);
     if (cached) return { ttf: cached };
     const ttf = await woff2ToTtf(woff2);
-    void source.ttfCache?.put(woff2.length, ttf);
+    void source.ttfCache?.put(key, ttf);
     return { ttf };
   })();
   cache = { source, fonts };
