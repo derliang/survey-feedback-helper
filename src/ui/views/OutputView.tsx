@@ -5,6 +5,7 @@ import {
   AUDIENCE_NAMES,
   type Audience,
   classSummaryInput,
+  displayTopic,
   opinionReport,
   opinionSheets,
   personalInputs,
@@ -311,7 +312,7 @@ export function OutputView() {
     }
   }
 
-  const base = s.name;
+  const base = displayTopic(s);
   /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
   const withCharts = async () => {
     const list = personalInputs(s, summary!, review, audience, raters);

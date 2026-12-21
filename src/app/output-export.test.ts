@@ -1,9 +1,9 @@
 // 輸出接線（src/app/output.ts、render.ts）與輸出檔內容的測試：2026-12-21 檢視的輸出類 issue。全部是虛構資料。
 import { describe, expect, it } from 'vitest';
 import { tableFromCsv } from '../core';
-import { defaultStatsOpts, opinionQuestions, runVote } from './analysis';
+import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
 import { analyzeColumns, detectScale } from './columns';
-import { opinionReport, opinionSheets, voteSheets } from './output';
+import { classSummaryInput, displayTopic, opinionReport, opinionSheets, voteReport, voteSheets } from './output';
 import { emptyReview } from './review';
 import type { Session } from './store';
 import { emptyCourseState } from './course-app';
@@ -19,6 +19,9 @@ function session(csv: string, roles: Record<string, string>, kind: Session['kind
     ...extra,
   };
 }
+
+const FB = ['填寫者,被評者,內容,台風,意見', '王大明,林雅婷,8,9,講得很清楚', '陳家豪,林雅婷,6,7,不錯', '林雅婷,王大明,7,8,很好', '陳家豪,王大明,5,6,'].join('\n');
+const FB_ROLES = { 填寫者: 'respondentName', 被評者: 'targetName', 內容: 'score', 台風: 'score', 意見: 'comment' };
 
 const OPINION = ['喜歡的科目,滿意度,想說的', '國文,4,好', '國文,5,', '數學,3,太難', '英文,4,', '數學,5,'].join('\n');
 const OPINION_ROLES = { 喜歡的科目: 'choice', 滿意度: 'score', 想說的: 'comment' };
@@ -88,5 +91,24 @@ describe('意見調查 Word／PDF 報告有評分題分布（#308）與自訂量
     // 沒自訂：不加欄、報告第一欄只有分數
     const plain = opinionSheets(opinionQuestions(base, defaultStatsOpts()), emptyReview('s1'), base.scale.min, null).find((x) => x.name === '選項與分布')!;
     expect(plain.rows[0]).toHaveLength(4);
+  });
+});
+
+describe('標題與檔名不帶「(回覆)」（#298）', () => {
+  it('displayTopic 去掉表單檔名的「(回覆)」；班級總表 Excel、意見調查與票選報告標題都用它', async () => {
+    const s = session(OPINION, OPINION_ROLES, 'opinion', { name: '分組專題報告 (回覆)' });
+    expect(displayTopic(s)).toBe('分組專題報告');
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const rep = opinionReport(s, qs, emptyReview('s1'));
+    expect(rep.title).toBe('分組專題報告 統計報告');
+    expect(JSON.stringify(rep)).not.toContain('(回覆)');
+    const vs = session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote', { name: '班級幹部選舉 (回覆)' });
+    expect(JSON.stringify(voteReport(vs, runVote(vs, defaultStatsOpts())))).not.toContain('(回覆)');
+    const fs = session(FB, FB_ROLES, 'feedback', { name: '分組專題報告 (回覆)' });
+    const c = classSummaryInput(fs, runFeedback(fs, defaultStatsOpts()));
+    expect(c.topic).toBe('分組專題報告');
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    const { strFromU8, unzipSync } = await import('fflate');
+    expect(strFromU8(unzipSync(classSummaryXlsx(c))['xl/worksheets/sheet1.xml']!)).not.toContain('(回覆)');
   });
 });

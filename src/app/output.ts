@@ -19,8 +19,12 @@ import { type Question, type VoteResult } from './analysis';
 import { finalText, type Review } from './review';
 import type { Session } from './store';
 import { fillName } from './phrases';
+import { cleanTopic } from '../export/model';
 
 export type Audience = ViewKind;
+
+/** 對外顯示的事項名稱：去掉表單檔名帶來的「(回覆)」等（#144、#298）；所有輸出檔的標題與檔名都用它。 */
+export const displayTopic = (s: Pick<Session, 'name'>): string => cleanTopic(s.name) || s.name;
 
 export const AUDIENCE_NAMES: Record<Audience, string> = { teacher: '教師版', student: '學生版', parent: '家長版' };
 
@@ -105,7 +109,7 @@ export function personalInputs(
     const seat = seatText(t.person);
     const input: PersonalFeedbackInput = {
       className: classText(t.person),
-      topic: s.name,
+      topic: displayTopic(s),
       student: { seat, name: nameText(t.person) },
       scaleMax: s.scale.max,
       items,
@@ -134,7 +138,7 @@ export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSu
   const sorted = [...summary.targets].sort((a, b) => Number(seatText(a.person)) - Number(seatText(b.person)));
   return {
     className: classText(sorted[0]?.person ?? ref('')),
-    topic: s.name,
+    topic: displayTopic(s),
     items: summary.items.map((i) => i.label),
     students: sorted.map((t) => ({ seat: seatText(t.person), name: nameText(t.person), values: t.averageRow, mean: t.total, raters: t.raters, lowSample: isLowSample(t.raters) })),
     classMeans: summary.classItemMeans,
@@ -230,7 +234,7 @@ export function reportDoc(title: string, sections: { heading: string; lines?: st
 
 export function opinionReport(s: Session, qs: Question[], review: Review): DocModel {
   return reportDoc(
-    `${s.name} 統計報告`,
+    `${displayTopic(s)} 統計報告`,
     qs.map((q) => {
       if (q.kind === 'score') {
         const st = q.stat;
@@ -255,7 +259,7 @@ export function opinionReport(s: Session, qs: Question[], review: Review): DocMo
 
 export function voteReport(s: Session, v: VoteResult): DocModel {
   return reportDoc(
-    `${s.name} 票選結果`,
+    `${displayTopic(s)} 票選結果`,
     v.positions.map((p) => {
       const { rows, omitted } = listedVoteRows(p);
       return {
