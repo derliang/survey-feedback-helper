@@ -503,3 +503,24 @@ describe('#334 toast：同樣文字再出現要重新計時；雲端警示擋住
     expect(s).toMatch(/if \(!st\.toast \|\| st\.cloudAlert\) return/);
   });
 });
+
+describe('#338 大名單分頁、名單驗證不每次重算', async () => {
+  const { pageSlice } = await import('./paging');
+  it('200 列以下不分頁', () => {
+    expect(pageSlice(200, 0)).toEqual({ paged: false, page: 0, pages: 1, from: 0, to: 200 });
+  });
+  it('超過 200 列每頁 100 列，頁碼超出範圍會夾回最後一頁', () => {
+    expect(pageSlice(1000, 0)).toEqual({ paged: true, page: 0, pages: 10, from: 0, to: 100 });
+    expect(pageSlice(250, 2)).toEqual({ paged: true, page: 2, pages: 3, from: 200, to: 250 });
+    expect(pageSlice(250, 9).page).toBe(2);
+    expect(pageSlice(250, -1).page).toBe(0);
+  });
+  it('名單編輯表：rosterFromRows 用 useMemo（在 early return 之前），表格只畫目前這頁', () => {
+    const s = code(join(UI, 'views/RosterView.tsx'));
+    const memo = s.indexOf('useMemo(() => rosterFromRows(');
+    expect(memo).toBeGreaterThan(0);
+    expect(memo).toBeLessThan(s.indexOf('if (!s) return null'));
+    expect(s).toMatch(/rows\.slice\(pg\.from, pg\.to\)/);
+    expect(s).toMatch(/data-testid="roster-pager"/);
+  });
+});

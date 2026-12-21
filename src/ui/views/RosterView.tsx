@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { tableFromCsv, tableFromRows } from '../../core';
 import { xlsxSource } from '../../core/xlsx';
 import { type RosterRow, addRosterRow, isMixedClasses, parsePastedRoster, removeRosterRow, rosterClassValue, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
@@ -8,6 +8,7 @@ import { strings as S } from '../strings';
 import { ActBar, Notice, OptionGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { RowIds } from '../row-ids';
+import { pageSlice } from '../paging';
 
 async function rowsFromFile(file: File): Promise<RosterRow[] | null> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -32,10 +33,15 @@ export function RosterView() {
   const [cleared, setCleared] = useState<RosterRow[] | null>(null);
   const rowIds = useRef(new RowIds()).current;
   const fileRef = useRef<HTMLInputElement>(null);
+  const [page, setPage] = useState(0);
+  // 名單驗證只在名單本身改變時重算（#338）；打其他欄位、toast 出現都不必重跑
+  const parsed = useMemo(() => rosterFromRows(s?.rosterRows ?? []), [s?.rosterRows]);
   if (!s) return null;
 
   const rows = s.rosterRows ?? [];
-  const { students, problems } = rosterFromRows(rows);
+  const { students, problems } = parsed;
+  // 超過 200 列時分頁（每頁 100 列），避免一次畫上千個輸入框
+  const pg = pageSlice(rows.length, page);
   const flagged = new Map<number, string>();
   for (const p of problems) for (const r of p.rows) flagged.set(r, S.roster.problem[p.kind]);
   const sameNames = problems.filter((p) => p.kind === 'duplicateName').length;
@@ -47,6 +53,7 @@ export function RosterView() {
   /** 整份名單換掉（貼上、讀檔、選已存名單）：列的 key 重新配。 */
   const replaceRows = (next: RosterRow[]) => {
     rowIds.reset();
+    setPage(0);
     setRows(next);
   };
   const ids = rowIds.sync(rows.length);
@@ -187,37 +194,53 @@ export function RosterView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
-                  <tr key={ids[i]} class={flagged.has(i) ? 'flag' : ''}>
-                    <td>
-                      <input class={`cell${s.rosterMixed ? '' : ' faint'}`} aria-label={extra().roster.rowClass(i + 1)} value={r.class} onInput={(e) => edit(i, { class: e.currentTarget.value })} />
-                    </td>
-                    <td>
-                      <input class="cell narrow" inputMode="numeric" aria-label={extra().roster.rowSeat(i + 1)} value={r.seat} onInput={(e) => edit(i, { seat: e.currentTarget.value })} />
-                    </td>
-                    <td>
-                      <input class="cell" aria-label={extra().roster.rowName(i + 1)} value={r.name} onInput={(e) => edit(i, { name: e.currentTarget.value })} />
-                    </td>
-                    <td>{flagged.has(i) && <span class="tag warn">{flagged.get(i)}</span>}</td>
-                    <td class="row-del">
-                      <button
-                        class="icbtn"
-                        type="button"
-                        aria-label={extra().roster.rowDel(i + 1)}
-                        data-testid="roster-row-del"
-                        onClick={() => {
-                          rowIds.remove(i);
-                          setRows(removeRosterRow(rows, i));
-                        }}
-                      >
-                        <span aria-hidden="true">✕</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {rows.slice(pg.from, pg.to).map((r, k) => {
+                  const i = pg.from + k;
+                  return (
+                    <tr key={ids[i]} class={flagged.has(i) ? 'flag' : ''}>
+                      <td>
+                        <input class={`cell${s.rosterMixed ? '' : ' faint'}`} aria-label={extra().roster.rowClass(i + 1)} value={r.class} onInput={(e) => edit(i, { class: e.currentTarget.value })} />
+                      </td>
+                      <td>
+                        <input class="cell narrow" inputMode="numeric" aria-label={extra().roster.rowSeat(i + 1)} value={r.seat} onInput={(e) => edit(i, { seat: e.currentTarget.value })} />
+                      </td>
+                      <td>
+                        <input class="cell" aria-label={extra().roster.rowName(i + 1)} value={r.name} onInput={(e) => edit(i, { name: e.currentTarget.value })} />
+                      </td>
+                      <td>{flagged.has(i) && <span class="tag warn">{flagged.get(i)}</span>}</td>
+                      <td class="row-del">
+                        <button
+                          class="icbtn"
+                          type="button"
+                          aria-label={extra().roster.rowDel(i + 1)}
+                          data-testid="roster-row-del"
+                          onClick={() => {
+                            rowIds.remove(i);
+                            setRows(removeRosterRow(rows, i));
+                          }}
+                        >
+                          <span aria-hidden="true">✕</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          {pg.paged && (
+            <div class="btn-row" data-testid="roster-pager">
+              <button class="btn secondary small" type="button" disabled={pg.page === 0} onClick={() => setPage(pg.page - 1)}>
+                {extra().roster.prevPage}
+              </button>
+              <span class="hint" aria-live="polite">
+                {extra().roster.pageInfo(pg.from + 1, pg.to, rows.length)}
+              </span>
+              <button class="btn secondary small" type="button" disabled={pg.page >= pg.pages - 1} onClick={() => setPage(pg.page + 1)}>
+                {extra().roster.nextPage}
+              </button>
+            </div>
+          )}
           <div class="btn-row">
             <button
               class="btn secondary small"
@@ -226,6 +249,7 @@ export function RosterView() {
               onClick={() => {
                 rowIds.insert(rows.length);
                 setRows(addRosterRow(rows, defaultClass));
+                setPage(Number.MAX_SAFE_INTEGER); // 跳到最後一頁看到新加的列（pageSlice 會夾回範圍內）
               }}
             >
               {extra().roster.rowAdd}
