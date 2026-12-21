@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv, tableFromCsv, tableFromRows, tableFromSource } from './table';
+import { parseCsv, tableFromCsv, tableFromRows } from './table';
 import { xlsxSource, parseXlsxParts, decodeXml, serialToDate } from './xlsx';
 import { FIXTURE_XLSX_BASE64 } from './xlsx.fixture';
 import { cellText, isDayFirstColumn, normalizeSeat, normalizeName, parseNumber, parseTimestamp, round1, diceSimilarity, levenshtein } from './text';
@@ -50,10 +50,6 @@ describe('tableFromRows', () => {
   it('只有標題沒有資料', () => {
     expect(tableFromCsv('a,b\n')).toEqual({ headers: ['a', 'b'], rows: [] });
   });
-  it('tableFromSource：沒有工作表時回空表，工作表索引超出也回空表', async () => {
-    expect(await tableFromSource({ sheets: async () => [] })).toEqual({ headers: [], rows: [] });
-    expect(await tableFromSource({ sheets: async () => [{ name: 's', rows: [['x']] }] }, 3)).toEqual({ headers: [], rows: [] });
-  });
 });
 
 describe('xlsx 讀取（ExcelJS 產生的虛構檔）', () => {
@@ -63,7 +59,7 @@ describe('xlsx 讀取（ExcelJS 產生的虛構檔）', () => {
     expect(sheets.map((s) => s.name)).toEqual(['回覆 & 資料', '第二頁']);
   });
   it('字串、日期、數字、小數、布林、公式結果與空格都對', async () => {
-    const t = await tableFromSource(xlsxSource(bytes), 0);
+    const t = tableFromRows((await xlsxSource(bytes).sheets())[0]!.rows);
     expect(t.headers).toEqual(['時間戳記', '我的名字', '分數（0～10）：', '備註', '已讀']);
     expect(t.rows).toHaveLength(3);
     const [a, b, c] = t.rows;
@@ -73,7 +69,7 @@ describe('xlsx 讀取（ExcelJS 產生的虛構檔）', () => {
     expect(c).toEqual([null, '陳大文', 9, '末列', null]);
   });
   it('第二個工作表', async () => {
-    expect(await tableFromSource(xlsxSource(bytes.buffer.slice(0) as ArrayBuffer), 1)).toEqual({ headers: ['a', 'b'], rows: [['x', 1]] });
+    expect(tableFromRows((await xlsxSource(bytes.buffer.slice(0) as ArrayBuffer).sheets())[1]!.rows)).toEqual({ headers: ['a', 'b'], rows: [['x', 1]] });
   });
   it('壞檔（不是 zip）會丟錯而不是回傳假資料', async () => {
     await expect(xlsxSource(new Uint8Array([1, 2, 3, 4])).sheets()).rejects.toThrow();

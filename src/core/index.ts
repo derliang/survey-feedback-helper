@@ -8,7 +8,7 @@ export * from './vote';
 export * from './survey';
 export * from './feedback';
 export * from './diff';
-export { mean, trimmedMean, trimExtremes, median } from './mean';
+export { mean, trimExtremes, median } from './mean';
 export * from './scale';
 export * from './advanced';
 export * from './trend';

@@ -152,10 +152,3 @@ export function tableFromRows(raw: readonly (readonly Cell[])[]): Table {
 export function tableFromCsv(text: string, delimiter = ','): Table {
   return tableFromRows(parseCsv(text, delimiter));
 }
-
-/** 從 RowSource 取第 n 個工作表（預設第一個）；沒有工作表時回傳空表。 */
-export async function tableFromSource(src: RowSource, sheetIndex = 0): Promise<Table> {
-  const sheets = await src.sheets();
-  const s = sheets[sheetIndex];
-  return s ? tableFromRows(s.rows) : { headers: [], rows: [] };
-}
