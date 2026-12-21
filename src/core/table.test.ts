@@ -20,6 +20,13 @@ describe('parseCsv', () => {
   });
   it('空字串得到空陣列；保留空欄位', () => {
     expect(parseCsv('')).toEqual([]);
+  });
+  it('分隔逗號後有空白時，引號照樣有效（Issue #254）', () => {
+    expect(parseCsv('a, "b,c", d')).toEqual([['a', 'b,c', ' d']]);
+    expect(parseCsv('a, "b,c" ,d\n')).toEqual([['a', 'b,c', 'd']]);
+    expect(tableFromCsv('x,y,z\na, "b,c", d').rows).toEqual([['a', 'b,c', 'd']]);
+    // 欄位中間的引號仍是內容
+    expect(parseCsv('a,b "c" d')).toEqual([['a', 'b "c" d']]);
     expect(parseCsv('a,,c')).toEqual([['a', '', 'c']]);
   });
   it('最後一列沒有換行也要收進來', () => {

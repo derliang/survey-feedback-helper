@@ -19,6 +19,8 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   let row: string[] = [];
   let field = '';
   let inQuotes = false;
+  /** 剛結束引號欄位：到分隔符之前的空白略過（`"b,c" , d`）。 */
+  let afterQuote = false;
   let touched = false;
   const endRow = () => {
     row.push(field);
@@ -34,19 +36,29 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
         if (src[i + 1] === '"') {
           field += '"';
           i++;
-        } else inQuotes = false;
+        } else {
+          inQuotes = false;
+          afterQuote = true;
+        }
       } else field += ch;
-    } else if (ch === '"' && field === '') {
+    } else if (ch === '"' && field.trim() === '' && !afterQuote) {
+      // 分隔逗號後面習慣加空白（`a, "b,c"`）：引號前的空白不算內容，照樣進入引號模式（Issue #254）
+      field = '';
       inQuotes = true;
       touched = true;
     } else if (ch === delimiter) {
       row.push(field);
       field = '';
+      afterQuote = false;
       touched = true;
     } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && src[i + 1] === '\n') i++;
+      afterQuote = false;
       endRow();
+    } else if (afterQuote && (ch === ' ' || ch === '\t')) {
+      touched = true;
     } else {
+      afterQuote = false;
       field += ch;
       touched = true;
     }
