@@ -108,9 +108,31 @@ export interface CompareEB extends Base {
   kind: 'compare';
 }
 export type EBlock = HeadingEB | TextEB | BulletsEB | DataEB | ImageEB | DividerEB | PageBreakEB | ColumnsEB | HeroEB | StatsEB | CalloutEB | CompareEB;
+export type EBlockKind = EBlock['kind'];
+/**
+ * 全部區塊種類的單一來源（#289）：由 `Record<EBlockKind, …>` 推導，新增種類時漏列會直接編譯失敗。
+ * 範本清理（library.ts）、加入面板等處都從這裡取，不要各自另列清單。
+ */
+const KIND_SET: Record<EBlockKind, true> = {
+  heading: true,
+  text: true,
+  bullets: true,
+  data: true,
+  image: true,
+  divider: true,
+  pageBreak: true,
+  columns: true,
+  hero: true,
+  stats: true,
+  callout: true,
+  compare: true,
+};
+export const BLOCK_KINDS: readonly EBlockKind[] = Object.keys(KIND_SET) as EBlockKind[];
+export const isBlockKind = (v: unknown): v is EBlockKind => typeof v === 'string' && Object.hasOwn(KIND_SET, v);
 /** 進階區塊的種類（加入面板分「基本」「進階」兩組）。 */
 export const ADVANCED_KINDS: EBlockKind[] = ['hero', 'stats', 'callout', 'compare'];
-export type EBlockKind = EBlock['kind'];
+/** 顏色欄位一律 #rrggbb（匯入的範本與覆寫都要驗證，避免奇怪的值流進 HTML／Word 輸出）。 */
+export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
 export interface PageSpec {
   size: 'A4' | 'A5' | 'Letter';
