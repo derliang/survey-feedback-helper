@@ -40,6 +40,17 @@ describe('scrubNames', () => {
     const one = pseudonymize([{ name: '王' }]);
     expect(scrubNames('王老師', one)).toBe('王老師');
   });
+  it('只寫名字（去姓、至少 2 字、名單中唯一）也遮；一般詞不誤遮（Issue #256）', () => {
+    const roster = pseudonymize([{ name: '王小明' }, { name: '林美玲' }, { name: '歐陽志遠' }]);
+    expect(scrubNames('小明上台很穩，美玲的投影片很漂亮，王小明加油', roster, '某同學')).toBe('某同學上台很穩，某同學的投影片很漂亮，某同學加油');
+    expect(scrubNames('志遠很認真', roster, '某同學')).toBe('某同學很認真');
+    expect(scrubNames('明天交報告，畫面很美麗', roster, '某同學')).toBe('明天交報告，畫面很美麗');
+    // 用代號時換成本人的代號
+    expect(scrubNames('小明很好', roster)).toBe(`${codeOf({ name: '王小明' }, roster)}很好`);
+    // 兩人同名：名不唯一，不遮（避免遮錯人），全名照遮
+    const twins = pseudonymize([{ name: '王小明' }, { name: '李小明' }]);
+    expect(scrubNames('小明很好，王小明也是', twins, '某同學')).toBe('小明很好，某同學也是');
+  });
 });
 
 describe('deidentifySummary 與三種版本', () => {

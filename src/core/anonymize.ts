@@ -3,6 +3,7 @@ import { personKey } from './check';
 import { type PersonRef } from './roster';
 import { seededShuffle } from './random';
 import { type FeedbackSummary, type TargetResult } from './feedback';
+import { uniqueGivenNames } from './possible-names';
 
 export interface PseudonymMap {
   /** 比對鍵 → 代號。 */
@@ -49,7 +50,10 @@ export function codeOf(person: PersonRef, map: PseudonymMap, keyOf?: (p: PersonR
   return map.codes.get((keyOf ?? map.keyOf ?? personKey)(person) ?? '') ?? null;
 }
 
-/** 把文字中出現的已知姓名換成 replacement（預設各人的代號；長姓名先換）。名單外的姓名無法辨識，不處理。 */
+/**
+ * 把文字中出現的已知姓名換成 replacement（預設各人的代號；長姓名先換）。名單外的姓名無法辨識，不處理。
+ * 全名換完後，再換只寫名字的稱呼（三字以上姓名去姓、至少 2 字、在名單中唯一，例如「小明」，Issue #256）。
+ */
 export function scrubNames(text: string, map: PseudonymMap, replacement?: string): string {
   const names = map.table
     .map((t) => ({ name: normalizeName(t.person.name), code: replacement ?? t.code }))
@@ -57,6 +61,9 @@ export function scrubNames(text: string, map: PseudonymMap, replacement?: string
     .sort((a, b) => b.name.length - a.name.length);
   let out = text;
   for (const n of names) out = out.split(n.name).join(n.code);
+  const codeByName = new Map(names.map((n) => [n.name, n.code]));
+  const givens = [...uniqueGivenNames(names.map((n) => n.name))].sort((a, b) => b[0].length - a[0].length);
+  for (const [given, full] of givens) out = out.split(given).join(codeByName.get(full) as string);
   return out;
 }
 

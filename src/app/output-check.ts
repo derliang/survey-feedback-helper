@@ -1,5 +1,5 @@
 // 學生版／家長版輸出前的預覽核對（SUR-09）：讓預覽與實際產生的 Word／PDF 用同一份文件模型比對。純函式。
-import { findPossibleNames, type PossibleName } from '../core/possible-names';
+import { findPossibleNames, givenNameOf, type PossibleName } from '../core/possible-names';
 import type { PersonRef } from '../core';
 import { normalizeName } from '../core/text';
 import type { Block, DocModel } from '../export/model';
@@ -84,7 +84,10 @@ export function teacherCommentHits(text: string, people: readonly PersonRef[], s
   }
   const selfSpans: [number, number][] = [];
   if (me.length >= 2) for (let at = text.indexOf(me); at >= 0; at = text.indexOf(me, at + me.length)) selfSpans.push([at, at + me.length]);
-  for (const h of findPossibleNames(text, { includeLow: true })) {
+  // 只寫名字的稱呼（「小明」）也提醒；被評者本人的名不標（Issue #256）
+  const myGiven = givenNameOf(me);
+  for (const h of findPossibleNames(text, { includeLow: true, givenNames: people.map((p) => normalizeName(p.name)) })) {
+    if (h.kind === 'given' && h.text === myGiven) continue;
     const overlaps = (s: number, e: number) => h.start < e && h.end > s;
     if (selfSpans.some(([s, e]) => overlaps(s, e)) || hits.some((x) => overlaps(x.start, x.end))) continue;
     hits.push(h);

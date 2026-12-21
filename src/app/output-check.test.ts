@@ -127,6 +127,10 @@ describe('老師的話的人名提示', () => {
     expect(teacherCommentHits('這次張阿姨也來幫忙', people, '王大明').map((h) => h.text)).toContain('張阿姨');
     expect(teacherCommentHits('繼續保持', people, '王大明')).toEqual([]);
   });
+  it('只寫名字的稱呼也標出，本人的名不標（Issue #256）', () => {
+    const hits = teacherCommentHits('大明這次和家豪合作很好', people, '王大明');
+    expect(hits.map((h) => [h.text, h.kind])).toEqual([['家豪', 'given']]);
+  });
 });
 
 describe('SUR-09：預覽與實際 Word／PDF 一致', () => {

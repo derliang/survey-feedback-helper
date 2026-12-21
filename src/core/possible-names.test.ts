@@ -53,6 +53,23 @@ describe('findPossibleNames', () => {
   });
 });
 
+describe('findPossibleNames：名單姓名只寫名字（Issue #256）', () => {
+  const roster = ['王小明', '林美玲', '李小明', '陳大文'];
+  it('名單中唯一的名標 given／high；同名者不標；一般詞不中', () => {
+    const hits = findPossibleNames('大文上台很穩，美玲的投影片很漂亮，明天加油', { givenNames: roster });
+    expect(hits.map((h) => [h.text, h.kind, h.level])).toEqual([
+      ['大文', 'given', 'high'],
+      ['美玲', 'given', 'high'],
+    ]);
+    // 小明有兩人（王小明、李小明），名不唯一，不當成名單名
+    expect(findPossibleNames('小明很好', { givenNames: roster, includeLow: false })).toEqual([]);
+    expect(findPossibleNames('畫面很美麗', { givenNames: roster, includeLow: false })).toEqual([]);
+  });
+  it('沒給 givenNames 時行為不變', () => {
+    expect(findPossibleNames('美玲的投影片很漂亮', { includeLow: false })).toEqual([]);
+  });
+});
+
 describe('flagPossibleNames', () => {
   it('回傳有命中的留言索引', () => {
     const r = flagPossibleNames(['很好', '陳同學很棒', '老師很好']);
