@@ -37,6 +37,12 @@ import { type ColumnInfo, personRefs } from './columns';
 import { respondentRefs, rosterStudents } from './progress';
 import type { Session } from './store';
 
+/**
+ * 報告回饋統計實際讀到的工作階段欄位（#288）。趨勢等地方只有資料表、沒有完整工作階段時，
+ * 照這個型別組輸入，不必強轉成 Session；分析函式多讀一個欄位時 TypeScript 會擋下。
+ */
+export type AnalysisInput = Pick<Session, 'table' | 'cols' | 'scale' | 'excluded' | 'rosterRows' | 'resolutions' | 'kind'>;
+
 /** 統計畫面上老師可調的選項（都不含作答內容，換問卷時重設）。 */
 export interface StatsOpts {
   /** 去極端值：每題各去掉最高、最低幾個（0 ＝ 不去）。 */
@@ -66,13 +72,13 @@ export function newSeed(): string {
   return `draw-${Date.now().toString(36)}`;
 }
 
-function activeRows(s: Session): number[] {
+function activeRows(s: AnalysisInput): number[] {
   const out = new Set(s.excluded);
   return s.table.rows.map((_, i) => i).filter((i) => !out.has(i));
 }
 
-const colsOf = (s: Session, role: ColumnInfo['role']): ColumnInfo[] => s.cols.filter((c) => c.role === role);
-const cellAt = (s: Session, row: number, col: number): Cell => s.table.rows[row]?.[col] ?? null;
+const colsOf = (s: AnalysisInput, role: ColumnInfo['role']): ColumnInfo[] => s.cols.filter((c) => c.role === role);
+const cellAt = (s: AnalysisInput, row: number, col: number): Cell => s.table.rows[row]?.[col] ?? null;
 
 /** 整欄沒有人填寫、又沒被當成任何題型的欄位（統計頁用它提示「這欄沒有列入」，Issue #94）。 */
 export function blankColumns(s: Session): ColumnInfo[] {
@@ -82,11 +88,11 @@ export function blankColumns(s: Session): ColumnInfo[] {
 
 /* ───────── 報告回饋 ───────── */
 
-export function feedbackItems(s: Session, o: StatsOpts): FeedbackItem[] {
+export function feedbackItems(s: AnalysisInput, o: StatsOpts): FeedbackItem[] {
   return colsOf(s, 'score').map((c) => ({ id: String(c.index), label: c.label, reversed: o.reversed.includes(c.index) }));
 }
 
-export function feedbackRecords(s: Session): FeedbackRecord[] {
+export function feedbackRecords(s: AnalysisInput): FeedbackRecord[] {
   const resp = respondentRefs(s);
   const target = personRefs(s.table, s.cols, 'target');
   const scoreCols = colsOf(s, 'score');
@@ -104,7 +110,7 @@ export function feedbackRecords(s: Session): FeedbackRecord[] {
  * 被評者比對鍵：預設「班級＋姓名」（座號常填錯，不單獨拿來分人）。
  * 名單裡同班同名的人（座號不同）才帶座號區分，否則會被併成同一人（Issue #121）；座號沒填或不是整數者仍用預設鍵。
  */
-export function rosterKeyOf(s: Session): (p: PersonRef) => string | null {
+export function rosterKeyOf(s: AnalysisInput): (p: PersonRef) => string | null {
   const counts = new Map<string, number>();
   for (const st of rosterStudents(s)) {
     const k = personKey({ class: st.class, name: st.name });
@@ -118,7 +124,7 @@ export function rosterKeyOf(s: Session): (p: PersonRef) => string | null {
   };
 }
 
-export function runFeedback(s: Session, o: StatsOpts): FeedbackSummary {
+export function runFeedback(s: AnalysisInput, o: StatsOpts): FeedbackSummary {
   return summarizeFeedback(feedbackRecords(s), feedbackItems(s, o), { scale: s.scale, trim: o.trim, keyOf: rosterKeyOf(s) });
 }
 

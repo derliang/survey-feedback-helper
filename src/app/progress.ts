@@ -2,6 +2,7 @@ import { type CheckReport, type PersonRef, type RosterComparison, type Student, 
 import { buildCheckRecords, countToConfirm, mappingProblems, pendingCols, personRefs, scaleDoubt } from './columns';
 import { rosterFromRows } from './roster-input';
 import type { Session } from './store';
+import type { AnalysisInput } from './analysis';
 import { extra } from '../ui/strings-extra';
 
 export type ItemState = 'done' | 'todo' | 'attention' | 'locked' | 'optional';
@@ -13,12 +14,12 @@ export interface PrepItem {
   note: string;
 }
 
-export function rosterStudents(s: Session): Student[] {
+export function rosterStudents(s: Pick<Session, 'rosterRows'>): Student[] {
   return s.rosterRows ? rosterFromRows(s.rosterRows).students : [];
 }
 
 /** 老師在名單對照按「是同一人」的列 → 名單上那位學生（Issue #117：統計與資料檢查也要用）。 */
-function acceptedStudents(s: Session, students: Student[]): Map<number, Student> {
+function acceptedStudents(s: AnalysisInput, students: Student[]): Map<number, Student> {
   const accepted = new Map<number, Student>();
   if (students.length === 0 || Object.keys(s.resolutions).length === 0) return accepted;
   const refs = personRefs(s.table, s.cols, 'respondent');
@@ -34,7 +35,7 @@ function acceptedStudents(s: Session, students: Student[]): Map<number, Student>
  * 填寫者身分：照問卷填的，但老師確認過「是同一人」的列改用名單上那位的班級、座號、姓名。
  * 統計（票選去重、自投、互評自評判斷）與資料檢查都用它；原始資料表不動，「復原」後自動還原。
  */
-export function respondentRefs(s: Session): PersonRef[] {
+export function respondentRefs(s: AnalysisInput): PersonRef[] {
   const refs = personRefs(s.table, s.cols, 'respondent');
   const accepted = acceptedStudents(s, rosterStudents(s));
   return refs.map((p, i) => {
