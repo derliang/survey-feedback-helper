@@ -19,8 +19,8 @@ import { getState, openSurveyFile } from '../app/store';
 import { dropAction } from './drop';
 
 const MethodView = lazyView(() => import('./views/MethodView').then((m) => m.MethodView));
-const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView));
-const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView));
+const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView), { isolated: true });
+const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView), { isolated: true });
 const Prepare = lazyView(() => import('./views/Prepare').then((m) => m.Prepare));
 const Settings = lazyView(() => import('./views/SettingsPage').then((m) => m.Settings));
 

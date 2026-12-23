@@ -276,6 +276,7 @@ export function useAppSelector<T>(sel: (s: AppState) => T, eq: (a: T, b: T) => b
       if (!eq(last.current, selRef.current(state))) force(undefined as never);
     };
     listeners.add(on);
+    on(); // 繪製到訂閱之間狀態可能已經變了
     return () => void listeners.delete(on);
   }, []);
   return cur;

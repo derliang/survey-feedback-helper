@@ -17,7 +17,7 @@ import { detectScale, scaleSuspect, scoreSignature, suspectScoreColumns, withRol
 import { feedbackKey, openKey } from '../../app/output';
 import { reviewCounts, setTeacher, staleReviews } from '../../app/review';
 import { blankColumns } from '../../app/analysis';
-import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useApp, useAppSelector } from '../../app/store';
+import { downloadReview, go, loadReview, set, setSession, setStats, updateReview, useAppSelector } from '../../app/store';
 import { isTouchDevice } from '../../storage';
 import { barsSvg, pairedBarsSvg, svgSize, svgTitle, toPrintSvg } from '../chart-svg';
 import { svgToJpg } from '../chart-png';
@@ -71,7 +71,7 @@ function Chart({ svg }: { svg: string }) {
 
 /** 量表標籤編輯（稿 11d）：1～5 分可套用同意程度／滿意度／頻率，也能逐分自訂；沒設定時 1～5 分用同意程度預設。 */
 function ScaleLabelsEditor() {
-  const st = useApp();
+  const st = { session: useAppSelector((a) => a.session) };
   const s = st.session!;
   const L = extra().scaleLabels;
   const five = s.scale.min === 1 && s.scale.max === 5;
@@ -159,7 +159,7 @@ const seatOf = (t: TargetResult): string => cellText(t.person.seat);
 /* ───────── 報告回饋 ───────── */
 
 function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: string; wide: boolean }) {
-  const st = useApp();
+  const st = { session: useAppSelector((a) => a.session) };
   const w = wide ? 560 : 340;
   const t = summary.targets.find((x) => x.key === sel);
   if (!t) {
@@ -302,7 +302,7 @@ function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: s
 /* ───────── 意見調查 ───────── */
 
 function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; reviewTotal: { total: number; pending: number } }) {
-  const st = useApp();
+  const st = { session: useAppSelector((a) => a.session), stats: useAppSelector((a) => a.stats) };
   const w = wide ? 560 : 340;
   const scale = st.session!.scale;
   if (q.kind === 'score') {
@@ -413,7 +413,7 @@ function SeatStepper({ value, onChange }: { value: number; onChange: (n: number)
 }
 
 function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
-  const st = useApp();
+  const st = { stats: useAppSelector((a) => a.stats) };
   const [tallying, setTallying] = useState(false);
   const p = v.positions.find((x) => String(x.col.index) === sel) ?? v.positions[0];
   if (!p) return <p class="hint">{S.stats.noData}</p>;
@@ -539,7 +539,7 @@ function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
 }
 
 function ManualTie({ p }: { p: PositionResult }) {
-  const st = useApp();
+  const st = { stats: useAppSelector((a) => a.stats) };
   const R = vt().rules;
   const chosen = st.stats.tieManual[p.col.index] ?? [];
   const slots = p.seats - p.election.certain.length;
@@ -562,7 +562,7 @@ function ManualTie({ p }: { p: PositionResult }) {
 }
 
 function VoteRulesCard({ v }: { v: VoteResult }) {
-  const st = useApp();
+  const st = { stats: useAppSelector((a) => a.stats) };
   const R = vt().rules;
   const r = st.stats.voteRules;
   const set1 = <K extends keyof typeof r>(k: K, val: (typeof r)[K]) => setStats({ voteRules: { ...r, [k]: val } });
@@ -630,7 +630,7 @@ function VoteRulesCard({ v }: { v: VoteResult }) {
 }
 
 function FeedbackSettings({ summary }: { summary: FeedbackSummary }) {
-  const st = useApp();
+  const st = { stats: useAppSelector((a) => a.stats) };
   const o = st.stats;
   return (
     <section class="card">
@@ -655,7 +655,7 @@ function FeedbackSettings({ summary }: { summary: FeedbackSummary }) {
 
 /** 反向計分題的勾選（報告回饋與意見調查共用，Issue #365）。 */
 function ReversedField({ items }: { items: { index: number; label: string }[] }) {
-  const o = useApp().stats;
+  const o = useAppSelector((a) => a.stats);
   return (
     <div class="field">
       <span class="label">{S.stats.reversedTitle}</span>
@@ -695,7 +695,7 @@ interface TeacherProps {
 
 /** 審稿：獨立一張卡，帶進度（已審 N／M）；有老師評語就接在留言後面。 */
 function ReviewCard(props: { items: { key: string; text: string }[]; total: number; pending: number; teacher?: TeacherProps; hint?: string }) {
-  const st = useApp();
+  const st = { folder: useAppSelector((a) => a.folder), review: useAppSelector((a) => a.review), reviewUnsaved: useAppSelector((a) => a.reviewUnsaved) };
   if (!st.review) return null;
   const done = props.total - props.pending;
   const R = S.review;
@@ -734,7 +734,7 @@ function ReviewCard(props: { items: { key: string; text: string }[]; total: numb
 
 /** 頁頂一行細橫幅（可關閉本次）：還沒審的留言數與儲存狀態合併成一則。 */
 function TopBanner({ pending, flagged, onClose }: { pending: number; flagged: number; onClose: () => void }) {
-  const st = useApp();
+  const st = { reviewUnsaved: useAppSelector((a) => a.reviewUnsaved) };
   const unsaved = st.reviewUnsaved;
   if (pending === 0 && !unsaved) return null;
   const parts = [pending > 0 ? `${ui().bannerPending(pending)}${flagged > 0 ? `${S.paren(ui().bannerFlagged(flagged))}` : ''}` : '', unsaved ? ui().bannerUnsaved : ''].filter(Boolean);
@@ -772,7 +772,7 @@ function Advanced({ summary, children }: { summary: string; children: ComponentC
 /* ───────── 畫面 ───────── */
 
 export function StatsView() {
-  const st = useApp();
+  const st = { prefs: useAppSelector((a) => a.prefs), review: useAppSelector((a) => a.review), session: useAppSelector((a) => a.session), statSel: useAppSelector((a) => a.statSel), stats: useAppSelector((a) => a.stats) };
   const wide = useWide();
   const [bannerOff, setBannerOff] = useState(false);
   const [view, setView] = useState<OpinionView>('q');

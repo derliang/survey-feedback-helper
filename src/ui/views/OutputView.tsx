@@ -14,7 +14,7 @@ import {
 } from '../../app/output';
 import { canGoStats } from '../../app/progress';
 import { emptyReview, reviewCounts } from '../../app/review';
-import { go, loadReview, setSession, useApp } from '../../app/store';
+import { go, loadReview, setSession, useAppSelector } from '../../app/store';
 import { loadDocx, loadPdf, loadPrint, loadXlsx, registerAssetCache } from '../../export';
 import type { ClassSummaryInput, DocModel, PersonalFeedbackInput } from '../../export';
 import { downloadBytes, isTouchDevice } from '../../storage';
@@ -232,7 +232,7 @@ function MoreMenu(props: { disabled: boolean; label: string; children: Component
 const FN = () => S.output.fileNames;
 
 export function OutputView() {
-  const st = useApp();
+  const st = { prefs: useAppSelector((a) => a.prefs), review: useAppSelector((a) => a.review), session: useAppSelector((a) => a.session), stats: useAppSelector((a) => a.stats) };
   const s = st.session;
   const ok = s !== null && canGoStats(s);
   const [audience, setAudienceRaw] = useState<Audience>('teacher');
