@@ -1234,6 +1234,13 @@ body:has(.scrim) {
 .preview-list li {
   overflow-wrap: anywhere;
 }
+/* 全班留言很長時，畫面外的學生先不排版（#338）；內容仍在頁面上。左右留 4px 再用負邊界抵銷，焦點外框才不會被裁掉 */
+.preview-list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
 .method .card ul {
   overflow-wrap: anywhere;
 }

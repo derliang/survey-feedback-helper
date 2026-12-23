@@ -521,6 +521,11 @@ describe('#338 大名單分頁、名單驗證不每次重算', async () => {
     expect(memo).toBeGreaterThan(0);
     expect(memo).toBeLessThan(s.indexOf('if (!s) return null'));
     expect(s).toMatch(/rows\.slice\(pg\.from, pg\.to\)/);
-    expect(s).toMatch(/data-testid="roster-pager"/);
+    expect(s).toMatch(/<Pager [^>]*testId="roster-pager"/);
+  });
+  it('選課名單超過門檻也分頁', () => {
+    const s = code(join(UI, 'views/CourseView.tsx'));
+    expect(s).toMatch(/rows\.slice\(pg\.from, pg\.to\)/);
+    expect(s).toMatch(/<Pager [^>]*testId="course-pager"/);
   });
 });

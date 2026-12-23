@@ -28,6 +28,8 @@ import { loadXlsx } from '../../export';
 import { courseXlsxName, oneCourseSheets } from '../../app/course-out';
 import { strings as S } from '../strings';
 import { ActBar, LiveStatus, Notice, Sheet, useWide, RadioGroup } from '../parts/parts';
+import { Pager } from '../parts/Pager';
+import { pageSlice } from '../paging';
 import { extra } from '../strings-extra';
 import { moveEnterConfirms } from '../keys';
 import { changeGate } from '../gate';
@@ -536,6 +538,10 @@ function Roster(props: RosterProps) {
   const all = (c.result ?? []).filter((a) => a.course === props.name);
   const qq = q.trim();
   const rows = qq === '' ? all : all.filter((a) => personLabel(people.get(a.id)).includes(qq));
+  // 一門課或待安排超過 200 人時分頁（#338）；換課、改搜尋字回到第一頁
+  const [at, setAt] = useState({ of: '', page: 0 });
+  const listOf = `${props.name ?? ''}\n${qq}`;
+  const pg = pageSlice(rows.length, at.of === listOf ? at.page : 0);
   const info = props.name === null ? null : sum.courses.find((x) => x.name === props.name);
   const lost = props.name === null ? 0 : info?.lostFirst ?? 0;
   const pri = new Set(c.priority);
@@ -576,7 +582,7 @@ function Roster(props: RosterProps) {
       )}
       <ul class="plain-ul srows">
         {rows.length === 0 && <li class="hint">{all.length === 0 ? C().emptyCourse : C().noMatch}</li>}
-        {rows.map((a) => {
+        {rows.slice(pg.from, pg.to).map((a) => {
           const reason = a.reason === 'noPrefs' ? C().reasonNone : C().reasonFull;
           return (
             <li key={a.id} class={`srow${props.dragId === a.id ? ' dragging' : ''}`} data-testid="srow" data-id={a.id}>
@@ -604,6 +610,7 @@ function Roster(props: RosterProps) {
           );
         })}
       </ul>
+      <Pager pg={pg} total={rows.length} onPage={(page) => setAt({ of: listOf, page })} testId="course-pager" />
       {list.length > 0 && all.length > 30 && <p class="hint">{C().scrollAll(all.length)}</p>}
     </div>
   );
