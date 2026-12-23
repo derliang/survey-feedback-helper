@@ -14,7 +14,7 @@ import {
 import { type Session, setSession } from '../../app/store';
 import { strings as S } from '../strings';
 import { extra } from '../strings-extra';
-import { Icon, Notice } from '../parts/parts';
+import { Icon, Notice, RadioGroup } from '../parts/parts';
 
 const CHOICES: Role[] = ['choice', 'comment', 'score', 'ignore'];
 
@@ -58,7 +58,7 @@ export function PendingCard(props: {
                   <p class="hint">{M.pendSamples(c.samples.slice(0, 5).join(extra().mapping.sep) || extra().mapping.noData)}</p>
                 </div>
                 <p class="hint pc-why">{M.pendWhy(facts.filled, facts.distinct)}</p>
-                <div class="chips" role="radiogroup" aria-label={M.pickTitle(name)}>
+                <RadioGroup keys="focus" class="chips" aria-label={M.pickTitle(name)}>
                   {CHOICES.map((r) => (
                     <button key={r} type="button" role="radio" aria-checked={false} class="chip" onClick={() => setCols((cols) => withRole(cols, c.index, r))}>
                       {M.pendChoices[r]}
@@ -67,7 +67,7 @@ export function PendingCard(props: {
                   <button type="button" class="btn ghost small" onClick={() => props.onMore(c)}>
                     {M.pendMore}
                   </button>
-                </div>
+                </RadioGroup>
               </div>
             );
           })}
@@ -155,7 +155,7 @@ export function ScaleCard(props: { s: Session; doubt: ScaleDoubt }) {
           <strong class="small" id="scale-ask">
             {M.scaleAsk}
           </strong>
-          <div class="rcards" role="radiogroup" aria-labelledby="scale-ask">
+          <RadioGroup class="rcards" aria-labelledby="scale-ask">
             {opts.map((o) => {
               const on = confirmed && picked?.key === o.key;
               const suggest = doubt.suggested.min === o.min && doubt.suggested.max === o.max;
@@ -180,7 +180,7 @@ export function ScaleCard(props: { s: Session; doubt: ScaleDoubt }) {
                 </button>
               );
             })}
-          </div>
+          </RadioGroup>
           <p class="hint">{M.scaleNote}</p>
         </div>
       </div>

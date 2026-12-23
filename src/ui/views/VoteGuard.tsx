@@ -57,7 +57,7 @@ export function VoteGuard({ v }: { v: VoteResult }) {
                     {G.kinds[k][0]}
                     {n > 0 && `・${G.count(n, k)}`}
                   </strong>
-                  <span class="rb-note">{n === 0 ? G.kinds[k][1] : `${G.kinds[k][1]}。${ruleText(k)}`}</span>
+                  <span class="rb-note">{n === 0 ? G.kinds[k][1] : `${G.kinds[k][1]}${S.sentenceSep}${ruleText(k)}`}</span>
                 </span>
                 {n === 0 ? <span class="tag ok">{G.clean}</span> : isDone ? <span class="tag ok">{G.done}</span> : <span class="tag warn">{G.pending}</span>}
               </button>
@@ -70,7 +70,7 @@ export function VoteGuard({ v }: { v: VoteResult }) {
                     if (!b || !d) return null;
                     const picks = Object.entries(b.picks)
                       .filter(([, who]) => who !== null)
-                      .map(([c, who]) => `${label.get(c) ?? c}：${who}`)
+                      .map(([c, who]) => `${label.get(c) ?? c}${S.colon}${who}`)
                       .join(S.listSep);
                     return (
                       <div key={String(id)} class="guard-ballot">

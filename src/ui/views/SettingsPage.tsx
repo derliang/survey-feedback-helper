@@ -2,11 +2,12 @@
 // 分「常用」（資料夾、預設輸出）與「進階與資訊」（備份與還原、外觀與語言、說明與隱私）。
 // 手機（<600）頂端分段控制二選一；平板、桌機（≥600）左側導覽四項。內容最寬 720，底部固定操作列。
 import { extra } from '../strings-extra';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { downloadSettings, forgetThisFolder, go, reauthorize, set, updatePrefs, useApp } from '../../app/store';
 import { type Lang, type Theme, isTouchDevice } from '../../storage';
 import { strings as S } from '../strings';
-import { ActBar, Sheet } from '../parts/parts';
+import { ActBar, Sheet, RadioGroup } from '../parts/parts';
+import { useWide } from '../parts/media';
 import { LazySteps } from '../parts/LazyDiagram';
 import { rich } from '../parts/rich';
 import { CloudCard } from './CloudBackup';
@@ -15,21 +16,6 @@ import { BackupCard, DefaultsCard } from './SettingsExtra';
 
 type Panel = 'common' | 'backup' | 'look' | 'help';
 const ADVANCED: Panel[] = ['backup', 'look', 'help'];
-
-/** 平板以上才用左側導覽；監聽視窗寬度變化。 */
-function useWide(): boolean {
-  const q = '(min-width: 600px)';
-  const get = () => typeof matchMedia === 'function' && matchMedia(q).matches;
-  const [wide, setWide] = useState(get);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const m = matchMedia(q);
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return wide;
-}
 
 function FolderCard() {
   const st = useApp();
@@ -43,12 +29,12 @@ function FolderCard() {
         {S.folder.label}
         <strong>{f.state === 'ready' ? f.store.name : f.state === 'needsPermission' ? f.name : S.folder.none}</strong>
         {f.state === 'ready' && (
-          <span class="tag ok" style={{ marginLeft: 8 }} data-testid="folder-state">
+          <span class="tag ok tag-after" data-testid="folder-state">
             {S.settingsPage.stateReady}
           </span>
         )}
         {f.state === 'needsPermission' && (
-          <span class="tag warn" style={{ marginLeft: 8 }} data-testid="folder-state">
+          <span class="tag warn tag-after" data-testid="folder-state">
             {S.settingsPage.statePerm}
           </span>
         )}
@@ -129,25 +115,25 @@ function LookCard() {
         <span class="label" id="set-theme">
           {S.settingsPage.theme}
         </span>
-        <div class="seg" role="radiogroup" aria-labelledby="set-theme">
+        <RadioGroup class="seg" aria-labelledby="set-theme">
           {(['auto', 'light', 'dark'] as Theme[]).map((t) => (
             <button key={t} type="button" role="radio" aria-checked={st.prefs.theme === t} class={st.prefs.theme === t ? 'on' : ''} onClick={() => updatePrefs({ theme: t })}>
               {S.settingsPage.themes[t]}
             </button>
           ))}
-        </div>
+        </RadioGroup>
       </div>
       <div class="field">
         <span class="label" id="set-lang">
           {S.settingsPage.language}
         </span>
-        <div class="seg" role="radiogroup" aria-labelledby="set-lang">
+        <RadioGroup class="seg" aria-labelledby="set-lang">
           {(['zh', 'en'] as Lang[]).map((l) => (
             <button key={l} type="button" role="radio" aria-checked={st.prefs.lang === l} class={st.prefs.lang === l ? 'on' : ''} onClick={() => updatePrefs({ lang: l })}>
               {S.settingsPage.languages[l]}
             </button>
           ))}
-        </div>
+        </RadioGroup>
       </div>
     </section>
   );

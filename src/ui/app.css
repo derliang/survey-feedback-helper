@@ -105,7 +105,7 @@ select {
   display: block;
   width: 40%;
   height: 100%;
-  background: var(--accent, #2554d8);
+  background: var(--accent);
   animation: boot-slide 1.2s ease-in-out infinite;
 }
 @keyframes boot-slide {
@@ -414,6 +414,7 @@ label.btn:has(> input[type='file']:disabled) {
   max-width: 1240px;
   margin: 0 auto;
   padding: var(--sp-1) var(--sp-4);
+  flex-wrap: wrap;
 }
 .top-banner .ic {
   flex: none;
@@ -422,9 +423,6 @@ label.btn:has(> input[type='file']:disabled) {
 .top-banner-text {
   flex: 1 1 14rem;
   min-width: 0;
-}
-.top-banner-in {
-  flex-wrap: wrap;
 }
 /* 手機：文字與動作同一列（Issue #159：不再把按鈕擠到第二列），放不下才折行 */
 @media (max-width: 599px) {
@@ -1018,12 +1016,12 @@ body:has(.scrim) {
   background: var(--scrim);
   display: flex;
   align-items: flex-end;
+  animation: sfh-fade-in 220ms ease-out;
 }
 .sheet {
   width: 100%;
   max-height: 88vh;
   overflow-y: auto;
-  /* 捲到面板底不帶動後面的頁面（#317） */
   overscroll-behavior: contain;
   background: var(--card);
   border-radius: var(--r-lg) var(--r-lg) 0 0;
@@ -1031,6 +1029,7 @@ body:has(.scrim) {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+  animation: sfh-slide-up 220ms ease-out;
 }
 .sheet-handle {
   width: 40px;
@@ -1123,7 +1122,6 @@ body:has(.scrim) {
   border-radius: var(--r-sm);
   max-width: min(32rem, calc(100vw - 32px));
 }
-
 
 /* 統計工作台、審稿、輸出 */
 .plain-ul {
@@ -1234,6 +1232,13 @@ body:has(.scrim) {
 .preview-list li {
   overflow-wrap: anywhere;
 }
+/* 全班留言很長時，畫面外的學生先不排版（#338）；內容仍在頁面上。左右留 4px 再用負邊界抵銷，焦點外框才不會被裁掉 */
+.preview-list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
 .method .card ul {
   overflow-wrap: anywhere;
 }
@@ -1260,7 +1265,7 @@ body:has(.scrim) {
   }
   .page {
     padding: var(--sp-5);
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    padding-bottom: var(--sp-6);
   }
   .home-grid {
     grid-template-columns: 1fr 1fr;
@@ -1296,9 +1301,6 @@ body:has(.scrim) {
   .page > .actbar {
     margin-top: var(--sp-2);
   }
-  .page {
-    padding-bottom: var(--sp-6);
-  }
   .toast {
     bottom: var(--sp-5);
   }
@@ -1324,6 +1326,7 @@ body:has(.scrim) {
     max-height: none;
     height: 100%;
     border-radius: var(--r-lg) 0 0 var(--r-lg);
+    padding-top: var(--sp-5);
   }
   .sheet-handle {
     display: none;
@@ -1375,11 +1378,6 @@ body:has(.scrim) {
 .lock-hint .ic {
   width: 18px;
   height: 18px;
-}
-.open-cell {
-  display: grid;
-  gap: var(--sp-1);
-  align-content: start;
 }
 .open-why {
   display: flex;
@@ -1466,6 +1464,7 @@ body:has(.scrim) {
 .tpl-grid {
   display: grid;
   gap: var(--sp-3);
+  grid-template-columns: 1fr;
 }
 .tips .num,
 .steps .num {
@@ -1713,9 +1712,6 @@ body:has(.scrim) {
     align-items: start;
   }
 }
-.tpl-grid {
-  grid-template-columns: 1fr;
-}
 .tpl-card {
   text-align: left;
   display: flex;
@@ -1889,31 +1885,21 @@ mark.pn-low {
     opacity: 0;
   }
 }
-.scrim {
-  animation: sfh-fade-in 220ms ease-out;
-}
 /* 展開收合（details）：內容淡入 200ms，只動展開 */
 details[open] > :not(summary) {
   animation: sfh-fade-in 200ms ease-out;
 }
-.sheet {
-  animation: sfh-slide-up 220ms ease-out;
-}
 
 /* Google 登入前提示卡的選帳號示意圖（虛構帳號；「選這個」用文字加底色，不只靠顏色） */
-.g-chooser { display: grid; gap: 8px; margin: 12px 0; }
-.g-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.g-row.g-pick { border-color: var(--ok); }
-.g-row em { margin-left: auto; font-style: normal; font-weight: 600; color: var(--ok); }
 .g-row.g-other { color: var(--ink3); }
 
 /* Google 選帳號示意圖（自畫、虛構帳號；「選這個」用文字加底色，不只靠顏色） */
 .g-chooser { display: grid; gap: 8px; margin: 12px 0; }
-.g-chooser figcaption { color: var(--ink3); font-size: 0.875rem; }
+.g-chooser figcaption { color: var(--ink3); font-size: var(--fs-sm); }
 .g-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .g-row.g-pick { border-color: var(--ok); }
 .g-row em { margin-left: auto; font-style: normal; font-weight: 600; color: var(--ok); }
-.g-row .g-mail, .g-row .g-note { color: var(--ink3); font-size: 0.875rem; }
+.g-row .g-mail, .g-row .g-note { color: var(--ink3); font-size: var(--fs-sm); }
 .g-row .g-note { flex-basis: 100%; }
 .g-tag { margin-left: auto; font-size: 0.75rem; color: var(--ink3); border: 1px dashed var(--line); border-radius: 6px; padding: 0 6px; }
 .g-steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
@@ -1997,8 +1983,7 @@ details[open] > :not(summary) {
     transition: opacity 100ms ease-out;
   }
   /* 列尾的圖示鈕：提示向左展開，不把頁面撐出橫向捲軸（準備資料右欄加寬後） */
-  .map-row .icbtn[aria-label]::after,
-  .rowbtn-end .icbtn[aria-label]::after {
+  .map-row .icbtn[aria-label]::after {
     left: auto;
     right: 0;
     transform: none;
@@ -2082,7 +2067,7 @@ details[open] > :not(summary) {
 }
 .g-switch input[role='switch']:checked::after {
   transform: translateX(20px);
-  background: #fff;
+  background: var(--on-accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .g-switch input[role='switch']::after { transition: none; }
@@ -2206,6 +2191,7 @@ details[open] > :not(summary) {
   display: inline-flex;
   gap: var(--sp-1);
   flex-wrap: wrap;
+  max-width: 100%;
 }
 .cr-n {
   font-variant-numeric: tabular-nums;
@@ -2269,7 +2255,10 @@ details[open] > :not(summary) {
 }
 .move-opt .mo-main {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
 }
 .move-opt:disabled {
   color: var(--ink3);
@@ -2758,6 +2747,7 @@ details[open] > :not(summary) {
 .out-pers {
   display: flex;
   gap: var(--sp-2);
+  flex-wrap: wrap;
 }
 .out-pers > .btn {
   flex: 0 0 auto;
@@ -2765,11 +2755,6 @@ details[open] > :not(summary) {
 .out-pers > .out-main-btn {
   flex: 1 1 auto;
   white-space: nowrap;
-}
-.out-pers {
-  flex-wrap: wrap;
-}
-.out-pers > .out-main-btn {
   min-width: 140px;
 }
 /* 輸出內容摘要表：數字與標籤欄不折行；窄於 400 時意見調查表隱藏「題型」欄 */
@@ -2856,6 +2841,7 @@ details[open] > :not(summary) {
   border-radius: 6px;
   overflow: hidden;
   background: var(--sunk);
+  position: relative;
 }
 .out-thumb .pv-box {
   pointer-events: none;
@@ -3212,20 +3198,11 @@ details[open] > :not(summary) {
 }
 
 /* 選課「移到…」選項：單行（名稱、人數／名額、短標籤） */
-.move-opt .mo-main {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-}
 .move-opt .mo-main strong {
   margin-right: auto;
 }
 
 /* 選課課程卡：標籤在卡內折行，數字不折行（#100） */
-.cr-tags {
-  max-width: 100%;
-}
 .cr-tags .tag {
   height: auto;
   min-height: 26px;
@@ -3291,11 +3268,6 @@ ul.chips {
 }
 
 /* 確認視窗（S17、DESIGN 5.34 C）：平板與桌機標題上方 24 內距；列出會遺失的項目 */
-@media (min-width: 600px) {
-  .sheet {
-    padding-top: var(--sp-5);
-  }
-}
 .lose-box {
   border: 1.5px solid var(--warn);
   background: var(--warn-soft);
@@ -3389,10 +3361,6 @@ ul.chips {
 .track > i.win {
   background: var(--accent);
 }
-.issue-card {
-  border: 1.5px solid var(--warn);
-  background: var(--warn-soft);
-}
 .ok-line {
   display: flex;
   align-items: flex-start;
@@ -3426,9 +3394,6 @@ ul.chips {
   max-width: none;
 }
 
-.out-thumb {
-  position: relative;
-}
 .out-thumb-tag {
   position: absolute;
   top: var(--sp-1);
@@ -3906,4 +3871,15 @@ ul.chips {
 .label-cell b {
   min-width: 1.5em;
   text-align: center;
+}
+
+/* 原本寫在元件上的樣式（#335） */
+.brand-mark {
+  stroke: var(--on-accent);
+}
+.tag-after {
+  margin-left: var(--sp-2);
+}
+.summary-h {
+  display: inline;
 }

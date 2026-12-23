@@ -2,7 +2,7 @@ import { inferKind } from '../../app/columns';
 import { go, setSession, useApp } from '../../app/store';
 import type { SurveyKind } from '../../storage';
 import { strings as S } from '../strings';
-import { ActBar } from '../parts/parts';
+import { ActBar, RadioGroup } from '../parts/parts';
 import { LazySteps } from '../parts/LazyDiagram';
 import { rich } from '../parts/rich';
 
@@ -16,7 +16,7 @@ export function TypeView() {
     <div class="view">
       <h2>{S.type.title}</h2>
       <p class="hint">{S.type.suggest(S.type.options[suggested.kind][0])}</p>
-      <div class="rcards" role="radiogroup" aria-label={S.type.title}>
+      <RadioGroup class="rcards" aria-label={S.type.title}>
         {KINDS.map((k) => {
           const on = s.kind === k;
           return (
@@ -39,7 +39,7 @@ export function TypeView() {
             </button>
           );
         })}
-      </div>
+      </RadioGroup>
       {s.kind === 'course' && (
         <details class="howto" data-testid="course-howto">
           <summary>

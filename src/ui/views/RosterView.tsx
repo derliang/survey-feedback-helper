@@ -9,6 +9,7 @@ import { ActBar, Notice, OptionGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { RowIds } from '../row-ids';
 import { pageSlice } from '../paging';
+import { Pager } from '../parts/Pager';
 
 async function rowsFromFile(file: File): Promise<RosterRow[] | null> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -228,19 +229,7 @@ export function RosterView() {
               </tbody>
             </table>
           </div>
-          {pg.paged && (
-            <div class="btn-row" data-testid="roster-pager">
-              <button class="btn secondary small" type="button" disabled={pg.page === 0} onClick={() => setPage(pg.page - 1)}>
-                {extra().roster.prevPage}
-              </button>
-              <span class="hint" aria-live="polite">
-                {extra().roster.pageInfo(pg.from + 1, pg.to, rows.length)}
-              </span>
-              <button class="btn secondary small" type="button" disabled={pg.page >= pg.pages - 1} onClick={() => setPage(pg.page + 1)}>
-                {extra().roster.nextPage}
-              </button>
-            </div>
-          )}
+          <Pager pg={pg} total={rows.length} onPage={setPage} testId="roster-pager" />
           <div class="btn-row">
             <button
               class="btn secondary small"

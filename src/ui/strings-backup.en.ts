@@ -28,6 +28,8 @@ export const defaultsStringsEn: Widen<typeof defaultsStrings> = {
 
 export const backupStringsEn: Widen<typeof backupStrings> = {
   title: 'Backup and restore',
+  fileName: 'Survey helper full backup.json',
+  fileNameBefore: 'Survey helper full backup (before restore).json',
   hasTitle: 'The backup file contains: ',
   has: 'survey settings, roster matches, review progress, settings of every layer, my templates, individual student versions, images.',
   notTitle: 'The backup file does not contain: ',

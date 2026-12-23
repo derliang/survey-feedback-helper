@@ -16,7 +16,7 @@ import { AddPanel, BlockProps, KIND_GLYPH, PagePanel, StudentPanel } from './Pan
 import { Preview } from './Preview';
 import {
   type ES, allTemplates, backToLibrary, currentOverrides, deleteBlock, doRedo, doUndo, dropSel, downloadBackup, duplicate, exportOne, importFile, load, moveSel, newTemplate, overrideBlock,
-  openEditor, patchBlock, removeTemplate, renameTemplate, resetTemplate, select, setConfirm, setEditMode, setMenuFor, setPanel, setView, setZoom, useEditor, useTemplate,
+  openEditor, patchBlock, removeTemplate, renameTemplate, resetTemplate, select, setConfirm, setEditMode, setMenuFor, setPanel, setView, setZoom, useEditor, chooseTemplate,
 } from './state';
 import { canRedo, canUndo } from '../../editor/history';
 import { studentKey } from '../../app/student-key';
@@ -97,7 +97,7 @@ function Library({ e }: { e: ES }) {
               </span>
             </div>
             <div class="lib-acts">
-              <button type="button" class="btn primary small grow" onClick={() => useTemplate(t.id)} aria-label={ed().useNamed(t.name)}>
+              <button type="button" class="btn primary small grow" onClick={() => chooseTemplate(t.id)} aria-label={ed().useNamed(t.name)}>
                 {ed().useForOutput}
               </button>
               <button type="button" class="btn secondary small more" onClick={() => setMenuFor(t.id)} aria-label={ed().menuOf(t.name)} title={ed().menu}>
@@ -129,7 +129,7 @@ function Library({ e }: { e: ES }) {
       {menu && (
         <Sheet title={menu.name} onClose={() => setMenuFor(null)}>
           <div class="opt-list">
-            <button type="button" class="opt" onClick={() => useTemplate(menu.id)}>
+            <button type="button" class="opt" onClick={() => chooseTemplate(menu.id)}>
               {ed().useThis}
             </button>
             <button type="button" class="opt" onClick={() => openEditor(menu.id)}>
@@ -257,7 +257,7 @@ function Edit({ e }: { e: ES }) {
       if (!window.open(url, '_blank')) {
         const a = document.createElement('a');
         a.href = url;
-        a.download = `試印-${t0.name}.pdf`;
+        a.download = ed().testPrintName(t0.name);
         a.click();
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000);

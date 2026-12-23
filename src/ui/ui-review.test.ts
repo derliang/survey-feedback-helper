@@ -2,7 +2,7 @@
 // 這個專案的單元測試跑在 node（沒有 DOM），元件行為抽成純函式測；只能看原始碼的項目以掃描原始碼把關。
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const UI = join(__dirname);
 function walk(dir: string, out: string[] = []): string[] {
@@ -14,7 +14,15 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 const TSX = walk(UI).filter((f) => f.endsWith('.tsx'));
-const src = (f: string): string => readFileSync(f, 'utf8');
+/** 拆檔的三個大畫面（#337）：檢查時連同子資料夾一起看。 */
+const SPLIT: Record<string, string> = { 'StatsView.tsx': 'stats', 'OutputView.tsx': 'output', 'CourseView.tsx': 'course' };
+const src = (f: string): string => {
+  const own = readFileSync(f, 'utf8');
+  const dir = SPLIT[basename(f)];
+  if (!dir) return own;
+  const sub = join(f, '..', dir);
+  return [own, ...readdirSync(sub).map((n) => readFileSync(join(sub, n), 'utf8'))].join('\n');
+};
 /** 去掉註解的原始碼（掃描寫死的文字時不算註解）。 */
 const code = (f: string): string => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 const CSS = readFileSync(join(UI, 'app.css'), 'utf8');
@@ -364,7 +372,7 @@ describe('#325 輸出頁的下載提示不再壓在預覽視窗上；「⋯」�
   });
   it('開預覽時清掉舊訊息；選單是 menu／menuitem 並處理外部點擊', () => {
     const out = src(join(UI, 'views/OutputView.tsx'));
-    expect(out).toMatch(/setMsg\(null\); setPreviewOpen\(true\)/);
+    expect(out).toMatch(/job\.setMsg\(null\);\s*setPreviewOpen\(true\)/);
     expect(out).toMatch(/aria-haspopup="menu"/);
     expect(out).toMatch(/role="menuitem"/);
     expect(out).toMatch(/addEventListener\(\s*'pointerdown'/);
@@ -376,7 +384,7 @@ describe('#326 範本編輯器的三欄斷點隨視窗大小更新', () => {
     const s = src(join(UI, 'editor/EditorView.tsx'));
     expect(s).toMatch(/useMedia\('\(min-width: 900px\)'\)/);
     expect(s).not.toMatch(/matchMedia\(/);
-    expect(src(join(UI, 'parts/parts.tsx'))).toMatch(/addEventListener\('change', f\)/);
+    expect(src(join(UI, 'parts/media.ts'))).toMatch(/addEventListener\('change', f\)/);
   });
 });
 
@@ -521,6 +529,30 @@ describe('#338 大名單分頁、名單驗證不每次重算', async () => {
     expect(memo).toBeGreaterThan(0);
     expect(memo).toBeLessThan(s.indexOf('if (!s) return null'));
     expect(s).toMatch(/rows\.slice\(pg\.from, pg\.to\)/);
-    expect(s).toMatch(/data-testid="roster-pager"/);
+    expect(s).toMatch(/<Pager [^>]*testId="roster-pager"/);
+  });
+  it('選課名單超過門檻也分頁', () => {
+    const s = code(join(UI, 'views/CourseView.tsx'));
+    expect(s).toMatch(/rows\.slice\(pg\.from, pg\.to\)/);
+    expect(s).toMatch(/testId="course-pager"/);
+  });
+});
+
+describe('#322 統計頁、輸出頁只在用到的狀態改變時重繪', () => {
+  it('兩個畫面與子元件不訂閱整個 store，App 重繪也不帶著重繪', () => {
+    for (const f of ['views/StatsView.tsx', 'views/OutputView.tsx']) expect(code(join(UI, f))).not.toMatch(/useApp\(\)/);
+    expect(code(join(UI, 'App.tsx')).match(/isolated: true/g)).toHaveLength(2);
+  });
+});
+
+describe('#335 #336 樣式：不寫死色碼、不重複、沒有死規則', () => {
+  const css = ['app.css', 'editor/editor.css'].map((f) => readFileSync(join(UI, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  it('色碼一律走 token（條件區塊的斜紋例外：改用 token 會改變深色模式的外觀）', () => {
+    const hits = css.flatMap((s) => s.split(/\r?\n/).filter((l) => /#[0-9a-fA-F]{3,8}\b(?![\w-])(?=[^{]*(;|$))|rgba?\(/.test(l)));
+    expect(hits.map((l) => l.trim())).toEqual(['background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(185, 127, 0, 0.08) 6px 12px);']);
+  });
+  it('已移除的死規則與重複區塊沒有回來', () => {
+    for (const dead of ['.issue-card', '.open-cell', '.rowbtn-end', '.ph-chart']) expect(css.join('')).not.toContain(dead);
+    for (const sel of [/^\.g-chooser \{/gm, /^\.g-row \{/gm, /^\.scrim \{[^}]*position/gm, /^\.tpl-grid \{/gm, /^\.out-thumb \{/gm]) expect(css[0]!.match(sel)).toHaveLength(1);
   });
 });

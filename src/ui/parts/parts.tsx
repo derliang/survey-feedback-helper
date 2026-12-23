@@ -1,8 +1,11 @@
 import { strings } from '../strings';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { focusTarget, isTopLayer, popLayer, pushLayer } from './sheet-stack';
 import { radioTabIndex, rovingNext } from '../keys';
+import { useDesktop } from './media';
+
+export { useMedia, useWide, useDesktop } from './media';
 
 type IconName = 'restart' | 'gear' | 'check' | 'pencil' | 'back' | 'upload' | 'folder' | 'info' | 'warn' | 'alert' | 'lock' | 'list' | 'chevron' | 'layout';
 
@@ -101,7 +104,8 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
         return onClose.current();
       }
       if (e.key !== 'Tab' || !ref.current) return;
-      const items = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')];
+      // tabindex="-1" 的元件（單選群組裡沒選中的項目）按 Tab 走不到，不能當循環的頭尾
+      const items = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]')].filter((el) => el.getAttribute('tabindex') !== '-1');
       if (items.length === 0) return e.preventDefault();
       const first = items[0] as HTMLElement;
       const last = items[items.length - 1] as HTMLElement;
@@ -164,36 +168,44 @@ export function LiveStatus({ text }: { text: string }) {
 }
 
 /**
- * 媒體查詢的目前結果，視窗大小改變時跟著重繪（#326）。
- * 不要在 render 裡直接讀 `matchMedia(q).matches`：那只讀一次，拉寬視窗不會更新。
- */
-export function useMedia(q: string): boolean {
-  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const m = matchMedia(q);
-    const f = () => setOn(m.matches);
-    f();
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, [q]);
-  return on;
-}
-
-/**
  * 單選群組（role="radiogroup"）的方向鍵（#329，WAI-ARIA 單選群組模式）：←↑→↓ 移到上／下一項並選取，
  * Home／End 到第一／最後一項。掛在群組容器的 onKeyDown；各選項的 tabIndex 用 radioTabIndex 決定。
  */
 export function onRadioKeys(e: KeyboardEvent): void {
+  radioKeys(e, true);
+}
+
+const enabled = (r: Element): boolean => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true';
+
+function radioKeys(e: KeyboardEvent, select: boolean): void {
   const box = e.currentTarget as HTMLElement;
-  const radios = [...box.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true' && r.closest('[role="radiogroup"]') === box);
+  const radios = [...box.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => enabled(r) && r.closest('[role="radiogroup"]') === box);
   const i = radios.indexOf(document.activeElement as HTMLElement);
   if (i < 0) return;
   const n = rovingNext(e.key, i, radios.length);
   if (n === null) return;
   e.preventDefault();
   radios[n]?.focus();
-  radios[n]?.click();
+  if (select) radios[n]?.click();
+}
+
+/**
+ * 自製選項的單選群組（#329）：整組只有一個 Tab 停駐點（選中者，沒有就第一個可用的），方向鍵在組內移動。
+ * `keys`：'select' 移到即選取；'focus' 只移焦點（選項一按就套用並消失時用）；'none' 呼叫端自己處理方向鍵。
+ */
+export function RadioGroup({ keys = 'select', children, ...rest }: { children: ComponentChildren; keys?: 'select' | 'focus' | 'none'; class?: string; 'aria-label'?: string; 'aria-labelledby'?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const radios = [...(ref.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const usable = radios.filter(enabled);
+    const stop = usable.find((r) => r.getAttribute('aria-checked') === 'true') ?? usable[0];
+    for (const r of radios) r.tabIndex = r === stop ? 0 : -1;
+  });
+  return (
+    <div {...rest} ref={ref} role="radiogroup" onKeyDown={keys === 'none' ? undefined : (e) => radioKeys(e, keys === 'select')}>
+      {children}
+    </div>
+  );
 }
 
 /** 圖表容器的方向鍵：在可聚焦的長條之間移動，只保留一個 Tab 停駐點（#328）。 */
@@ -209,22 +221,12 @@ export function onChartKeys(e: KeyboardEvent): void {
   bars[n]?.focus();
 }
 
-/** 視窗寬度 ≥ 600 時為 true（平板與桌機）。 */
-export function useWide(): boolean {
-  return useMedia('(min-width: 600px)');
-}
-
 /** fixed：桌機也固定在視窗底（5.33 D3）；預設桌機是頁內靠右的一排。 */
 export function ActBar(props: { children: ComponentChildren; fixed?: boolean }) {
   return <div class={props.fixed ? 'actbar actbar-fixed' : 'actbar'}>{props.children}</div>;
 }
 
 /** Google 選帳號畫面的示意圖（自畫、虛構帳號；「選這個」用文字加底色，不只靠顏色）。登入前提示卡與教學共用。 */
-/** ≥1024 寬（桌機版面）。 */
-export function useDesktop(): boolean {
-  return useMedia('(min-width: 1024px)');
-}
-
 /** 登入前示意圖（DESIGN 5.39 P8）：手機與平板收成一列、點開才展開；桌機直接展開。 */
 export function ChooserFold() {
   const desktop = useDesktop();

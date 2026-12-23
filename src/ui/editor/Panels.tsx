@@ -1,5 +1,6 @@
 // 屬性面板：依區塊類型顯示；分段控制、籌碼與開關為主，不需要輸入數字（手機友善）。
 import { blockNameUi, ed, statLabelUi } from '../strings-editor';
+import { strings as S } from '../strings';
 import { useRef } from 'preact/hooks';
 import { describeCondition } from '../../editor/condition';
 import { listOverrides, withoutBlockPart } from '../../editor/overrides';
@@ -514,7 +515,7 @@ export function PagePanel({ t, images }: { t: EditorTemplate; images: Record<str
       </div>
       {notes.map((n) => (
         <p key={n.note} class="word-note">
-          {n.label}：{n.note}
+          {n.label}{S.colon}{n.note}
         </p>
       ))}
     </div>
@@ -546,7 +547,7 @@ export function StudentPanel(props: { t: EditorTemplate; students: { key: string
             {items.map((it, i) => (
               <li key={i} class="ov-row">
                 <span>
-                  {it.label}：{it.what}
+                  {it.label}{S.colon}{it.what}
                 </span>
                 <button type="button" class="btn ghost small" onClick={() => (it.kind === 'block' && it.part ? overrideBlock(it.id, withoutBlockPart(m[props.student!]?.blocks[it.id], it.part)) : overrideVar(it.id, undefined))}>
                   {ed().restore}

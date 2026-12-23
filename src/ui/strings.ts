@@ -14,6 +14,13 @@ export const strings = {
   listSep: '、',
   clauseSep: '；',
   paren: (x: string | number) => `（${x}）`,
+  colon: '：',
+  quote: (x: string) => `「${x}」`,
+  /** 兩句接在一起的分隔、「人數／名額」的斜線、頁尾分隔、可輸入清單的預設分隔。 */
+  sentenceSep: '。',
+  slash: '／',
+  pipe: '｜',
+  inputSep: '，',
 
   privacy: ['本程式沒有伺服器，問卷結果只在這個瀏覽器處理。', '設定與名單存在你選的資料夾。', '放在雲端的檔案由該服務處理。'],
   privacyPolicy: '隱私權政策',

@@ -1,6 +1,6 @@
 // 路由畫面延遲載入：首頁 bundle 只含首頁，其餘畫面進入時才載入（硬規則 9）。
 // 載入中與載入失敗的外觀統一（DESIGN 5.34 C）：300ms 後仍未完成才顯示骨架；失敗給錯誤提示加「重新載入」「回上一步」。
-import type { ComponentChildren, ComponentType } from 'preact';
+import { Component, type ComponentChildren, type ComponentType } from 'preact';
 import { useEffect, useErrorBoundary, useState } from 'preact/hooks';
 import { go, useApp, type Route } from '../app/store';
 import { Notice } from './parts/parts';
@@ -75,6 +75,7 @@ export function ScreenBoundary({ resetKey, children }: { resetKey: string; child
   const [error, reset] = useErrorBoundary();
   useEffect(() => {
     if (error) reset();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在換畫面時清掉錯誤；error 改變時清掉會讓錯誤頁一閃就消失
   }, [resetKey]);
   if (error) return <CrashPage onSameRoute={reset} />;
   return <>{children}</>;
@@ -126,13 +127,26 @@ export function RouteLoader({ load, id }: { load: () => Promise<ComponentType>; 
     return () => {
       alive = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load 是固定的模組載入函式，重試由 attempt 觸發
   }, [id, attempt]);
   if (failed) return <LoadFailedPage onRetry={() => setAttempt((n) => n + 1)} />;
   if (!View) return <LoadingPage />;
   return <View />;
 }
 
-export function lazyView(load: () => Promise<ComponentType>): ComponentType {
+/** 外層（App 訂閱整個狀態）重繪時不跟著重繪；畫面自己用 useAppSelector 決定何時更新（#322）。 */
+class Isolated extends Component<{ view: ComponentType }> {
+  shouldComponentUpdate(next: { view: ComponentType }) {
+    return next.view !== this.props.view;
+  }
+  render() {
+    const View = this.props.view;
+    return <View />;
+  }
+}
+
+/** `isolated`：只給沒有用 props、且所有用到的狀態都自己訂閱的畫面。 */
+export function lazyView(load: () => Promise<ComponentType>, { isolated = false } = {}): ComponentType {
   let loaded: ComponentType | null = null;
   const start = () => load().then((c) => (loaded = c));
   return function LazyView() {
@@ -146,6 +160,6 @@ export function lazyView(load: () => Promise<ComponentType>): ComponentType {
     }, [attempt]);
     if (failed) return <LoadFailedPage onRetry={() => setAttempt((n) => n + 1)} />;
     if (!View) return <LoadingPage />;
-    return <View />;
+    return isolated ? <Isolated view={View} /> : <View />;
   };
 }

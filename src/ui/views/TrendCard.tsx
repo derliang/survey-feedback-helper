@@ -18,6 +18,7 @@ export function TrendCard({ current, label, max, wide }: { current: FeedbackSumm
   const [files, setFiles] = useState<{ id: string; label: string; table: Table }[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const { session, stats } = useApp();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只看算趨勢用得到的欄位
   const ref = useMemo(() => (session ? { cols: session.cols, scale: session.scale, opts: { trim: stats.trim, reversed: stats.reversed } } : undefined), [session?.cols, session?.scale, stats.trim, stats.reversed]);
   const extras = useMemo<ExtraWave[]>(() => files.map((f) => ({ id: f.id, label: f.label, summary: summaryFromTable(f.table, ref) })), [files, ref]);
   const trend = useMemo(() => trendOf(extras, { label: `${label}${S.paren(S.trend.current)}`, summary: current }), [extras, current, label]);

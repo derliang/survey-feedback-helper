@@ -215,7 +215,7 @@ export function openEditor(id: string): void {
 export function backToLibrary(): void {
   put({ screen: 'library', hist: null, sel: null, panel: null, student: null });
 }
-export function useTemplate(id: string): void {
+export function chooseTemplate(id: string): void {
   const data = { ...st.data, settings: { ...st.data.settings, global: { ...st.data.settings.global, templateId: id } } };
   put({ useId: id, menuFor: null });
   save(data);

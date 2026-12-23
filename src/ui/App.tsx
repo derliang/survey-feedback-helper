@@ -19,8 +19,8 @@ import { getState, openSurveyFile } from '../app/store';
 import { dropAction } from './drop';
 
 const MethodView = lazyView(() => import('./views/MethodView').then((m) => m.MethodView));
-const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView));
-const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView));
+const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView), { isolated: true });
+const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView), { isolated: true });
 const Prepare = lazyView(() => import('./views/Prepare').then((m) => m.Prepare));
 const Settings = lazyView(() => import('./views/SettingsPage').then((m) => m.Settings));
 
@@ -93,6 +93,7 @@ export function App() {
     if (!st.toast || st.cloudAlert) return;
     const t = setTimeout(() => set({ toast: null }), 5000);
     return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在出現新的一則時重新計時（toastSeq），不是內容改變時
   }, [st.toastSeq, st.cloudAlert]);
 
   /** 檔案讀不了時「重新選擇」：直接再開檔案挑選視窗（不在首頁就先回首頁）。 */

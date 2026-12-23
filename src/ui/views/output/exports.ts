@@ -1,0 +1,165 @@
+// 從 OutputView.tsx 拆出（#337）。
+import { feedbackRecords, type Question, type VoteResult } from '../../../app/analysis';
+import { type Audience, classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from '../../../app/output';
+import type { Review } from '../../../app/review';
+import type { Session } from '../../../app/store';
+import type { FeedbackSummary } from '../../../core';
+import { loadDocx, loadPdf, loadPrint, loadXlsx, type DocModel, type PersonalFeedbackInput } from '../../../export';
+import { chartKey } from '../../../editor/types';
+import { svgToPng } from '../../chart-png';
+import { strings as S } from '../../strings';
+import { type Fmt, docTools, MIME, Cancelled, FN } from './common';
+import type { ExportJob } from './job';
+
+export interface FeedbackExportContext {
+  s: Session;
+  summary: FeedbackSummary | null;
+  review: Review;
+  audience: Audience;
+  raters: ReturnType<typeof feedbackRecords>[number]['rater'][];
+  fileRule: string | undefined;
+  sel: { key: string } | undefined;
+  guard: (key: string, doc: DocModel) => void;
+  job: ExportJob;
+}
+
+export interface ReportContext {
+  s: Session;
+  review: Review;
+  vote: VoteResult | null;
+  qs: Question[] | null;
+  job: ExportJob;
+}
+
+/** 報告回饋的四種下載：班級總表、單人、列印、全班壓縮檔。 */
+export function feedbackExports(ctx: FeedbackExportContext) {
+  const { s, summary, review, audience, raters, fileRule, sel, guard, job } = ctx;
+  const { run, setBusy, setProg, setStage, setProgN, cancelRef, staleOrFail } = job;
+  const base = displayTopic(s);
+  /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
+  const withCharts = async () => {
+    const list = personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule });
+    if (audience === 'parent') return list;
+    const tools = await docTools();
+    const { buildChart } = await import('../../chart-types');
+    const { chartText, chartPalette } = await import('../../chart-text');
+    const text = chartText();
+    for (const p of list) {
+      const out: NonNullable<PersonalFeedbackInput['charts']> = {};
+      for (const spec of tools.chartSpecs(p)) {
+        const key = chartKey(spec);
+        if (out[key]) continue;
+        try {
+          const r = buildChart(spec.chartType, spec.compareLine === true, p.chart, text, { w: 440, palette: chartPalette(spec.colors) });
+          out[key] = { png: await svgToPng(r.svg, r.w, r.h), h: r.h };
+        } catch {
+          /* 畫不出圖就不放圖，其餘照常輸出 */
+        }
+      }
+      p.input.charts = out;
+    }
+    return list;
+  };
+
+  const classTable = (fmt: Fmt) =>
+    run(`class-${fmt}`, async () => {
+      const input = classSummaryInput(s, summary!);
+      const name = `${base} ${FN().classTable}.${fmt}`;
+      if (fmt === 'xlsx') return { name, bytes: (await loadXlsx()).classSummaryXlsx(input), mime: MIME.xlsx };
+      const doc = (await docTools()).summary(input);
+      if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
+      const { renderPdf, loadFonts } = await loadPdf();
+      {
+        const r = await renderPdf(doc, await loadFonts());
+        return { name, bytes: r.bytes, mime: MIME.pdf, missing: r.missingChars };
+      }
+    });
+
+  const onePersonal = (fmt: 'docx' | 'pdf') =>
+    run(`one-${fmt}`, async () => {
+      const list = await withCharts();
+      const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
+      const doc = (await docTools()).personal(pick, audience);
+      guard(pick.key, doc);
+      const name = `${pick.fileName} ${FN().audience[audience]}.${fmt}`;
+      if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
+      const { renderPdf, loadFonts } = await loadPdf();
+      {
+        const r = await renderPdf(doc, await loadFonts());
+        return { name, bytes: r.bytes, mime: MIME.pdf, missing: r.missingChars };
+      }
+    });
+
+  /** 桌機備用：用瀏覽器列印（不產生檔案，在列印視窗選「另存為 PDF」或直接印）。 */
+  const printOne = async () => {
+    setBusy('print');
+    try {
+      const list = await withCharts();
+      const pick = list.find((p) => p.key === (sel?.key ?? '')) ?? list[0]!;
+      const doc = (await docTools()).personal(pick, audience);
+      guard(pick.key, doc);
+      await (await loadPrint()).printDoc(doc);
+    } catch (e) {
+      staleOrFail(e, S.output.printFail);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const batch = () =>
+    run('batch', async () => {
+      const list = await withCharts();
+      const tools = await docTools();
+      const { renderBatchZip, loadFonts } = await loadPdf();
+      setStage('fonts');
+      const items = list.map((p) => {
+        const doc = tools.personal(p, audience);
+        guard(p.key, doc);
+        return { name: `${p.fileName} ${FN().audience[audience]}`, doc };
+      });
+      const missing = new Set<string>();
+      const fonts = await loadFonts();
+      if (cancelRef.current) throw new Cancelled();
+      setStage('render');
+      setProgN({ d: 0, t: items.length });
+      const bytes = await renderBatchZip(
+        items,
+        fonts,
+        (d, t) => {
+          setProg(S.output.progress(d, t));
+          setProgN({ d, t });
+          if (d === t) setStage('zip');
+          else if (cancelRef.current) throw new Cancelled();
+        },
+        (cs) => cs.forEach((c) => missing.add(c)),
+      );
+      return { name: `${base} ${FN().personal} ${FN().audience[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };
+    });
+
+  return { classTable, onePersonal, printOne, batch };
+}
+
+/** 票選結果與意見調查的統計報告下載。 */
+export function reportExport(ctx: ReportContext) {
+  const { s, review, vote, qs, job } = ctx;
+  const { run } = job;
+  const base = displayTopic(s);
+  const report = (fmt: Fmt) =>
+    run(`report-${fmt}`, async () => {
+      const name = `${base} ${vote ? FN().vote : FN().report}.${fmt}`;
+      if (fmt === 'xlsx') {
+        const { buildXlsx } = await loadXlsx();
+        const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min, s.scaleLabels ?? null);
+        return { name, bytes: buildXlsx(sheets), mime: MIME.xlsx };
+      }
+      const doc = vote ? voteReport(s, vote) : opinionReport(s, qs!, review);
+      if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
+      const { renderPdf, loadFonts } = await loadPdf();
+      {
+        const r = await renderPdf(doc, await loadFonts());
+        return { name, bytes: r.bytes, mime: MIME.pdf, missing: r.missingChars };
+      }
+    });
+
+  return { report };
+}

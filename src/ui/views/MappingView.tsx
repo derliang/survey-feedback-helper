@@ -20,7 +20,7 @@ import {
 } from '../../app/columns';
 import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Icon, Notice, Sheet } from '../parts/parts';
+import { ActBar, Icon, Notice, Sheet, RadioGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { PendingCard, ScaleCard } from './MappingParts';
 
@@ -77,14 +77,14 @@ export function MappingView() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     ) : (
-      <button type="button" class="icbtn" aria-label={`${S.mapping.rename}：${c.label}`} onClick={() => setRenaming(c.index)}>
+      <button type="button" class="icbtn" aria-label={`${S.mapping.rename}${S.colon}${c.label}`} onClick={() => setRenaming(c.index)}>
         <Icon name="pencil" />
       </button>
     );
 
   const row = (c: ColumnInfo) => (
     <li key={c.index} class="map-row">
-      <button type="button" class={`rowbtn${c.confirm ? ' needs' : ''}`} onClick={() => setEditing(c)} aria-label={`${c.label}：${S.mapping.roles[c.role ?? 'ignore']}`}>
+      <button type="button" class={`rowbtn${c.confirm ? ' needs' : ''}`} onClick={() => setEditing(c)} aria-label={`${c.label}${S.colon}${S.mapping.roles[c.role ?? 'ignore']}`}>
         <span class="rb-main">
           <strong>{c.label}</strong>
           <span class="rb-note">{c.samples.slice(0, c.role === 'preference' ? 1 : 3).join(extra().mapping.sep) || extra().mapping.noData}</span>
@@ -134,10 +134,10 @@ export function MappingView() {
               <li key={c.index} class="pref-row">
                 <span class="tag accent">{S.mapping.rankTag(i + 1)}</span>
                 <span class="pr-name">{c.label}</span>
-                <button type="button" class="icbtn" disabled={i === 0} aria-label={`${S.mapping.moveUp}：${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, -1))}>
+                <button type="button" class="icbtn" disabled={i === 0} aria-label={`${S.mapping.moveUp}${S.colon}${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, -1))}>
                   ↑
                 </button>
-                <button type="button" class="icbtn" disabled={i === prefs.length - 1} aria-label={`${S.mapping.moveDown}：${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, 1))}>
+                <button type="button" class="icbtn" disabled={i === prefs.length - 1} aria-label={`${S.mapping.moveDown}${S.colon}${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, 1))}>
                   ↓
                 </button>
               </li>
@@ -147,7 +147,7 @@ export function MappingView() {
       )}
       {grid && (
         <Notice kind="info" title={S.mapping.gridTitle(grid.members.length)}>
-          {grid.question}：{grid.members.map((m) => m.label).join(' → ')}{' '}
+          {grid.question}{S.colon}{grid.members.map((m) => m.label).join(' → ')}{' '}
           <button class="btn ghost small" type="button" aria-expanded={showGrid} onClick={() => setShowGrid(!showGrid)}>
             {showGrid ? S.mapping.collapse : S.mapping.expand}
           </button>{' '}
@@ -169,7 +169,7 @@ export function MappingView() {
             {grid.unmatched.map((u) => (
               <span key={u.index} class="merge-row">
                 <span>
-                  {u.label} <span class="hint">{u.samples.slice(0, 2).join('、')}</span>
+                  {u.label} <span class="hint">{u.samples.slice(0, 2).join(S.listSep)}</span>
                 </span>
                 <span class="merge-btns">
                   {u.role === 'ignore' ? (
@@ -193,7 +193,7 @@ export function MappingView() {
           <span class="label" id="scale-l">
             {S.mapping.scale}
           </span>
-          <div class="seg" role="radiogroup" aria-labelledby="scale-l">
+          <RadioGroup class="seg" aria-labelledby="scale-l">
             {scaleChoices(s.scale).map(({ min, max }) => {
               const on = s.scale.min === min && s.scale.max === max;
               return (
@@ -202,7 +202,7 @@ export function MappingView() {
                 </button>
               );
             })}
-          </div>
+          </RadioGroup>
         </div>
       )}
       {unused.length > 0 && (
@@ -242,7 +242,7 @@ export function MappingView() {
           }
         >
           <p class="hint">{S.mapping.samples(editing.samples.join(extra().mapping.sep) || extra().mapping.noData)}</p>
-          <div role="radiogroup" aria-label={S.mapping.pickTitle(editing.label)} class="opt-list">
+          <RadioGroup aria-label={S.mapping.pickTitle(editing.label)} class="opt-list">
             {rolesFor(s.kind).map((r) => {
               const cur = s.cols.find((c) => c.index === editing.index)?.role === r;
               return (
@@ -262,13 +262,13 @@ export function MappingView() {
                 </button>
               );
             })}
-          </div>
+          </RadioGroup>
           {s.cols.find((c) => c.index === editing.index)?.role === 'preference' && (
             <div class="field">
               <span class="label" id="rank-l">
                 {S.mapping.rankPick}
               </span>
-              <div class="chips" role="radiogroup" aria-labelledby="rank-l">
+              <RadioGroup class="chips" aria-labelledby="rank-l">
                 {Array.from({ length: Math.max(3, prefs.length) }, (_, i) => i + 1).map((n) => {
                   const mine = s.cols.find((c) => c.index === editing.index)?.rank === n;
                   const other = prefs.some((p) => p.rank === n && p.index !== editing.index);
@@ -286,7 +286,7 @@ export function MappingView() {
                     </button>
                   );
                 })}
-              </div>
+              </RadioGroup>
             </div>
           )}
         </Sheet>
