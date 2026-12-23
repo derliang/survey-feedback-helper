@@ -2,7 +2,7 @@
 // 這個專案的單元測試跑在 node（沒有 DOM），元件行為抽成純函式測；只能看原始碼的項目以掃描原始碼把關。
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const UI = join(__dirname);
 function walk(dir: string, out: string[] = []): string[] {
@@ -14,7 +14,15 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 const TSX = walk(UI).filter((f) => f.endsWith('.tsx'));
-const src = (f: string): string => readFileSync(f, 'utf8');
+/** 拆檔的三個大畫面（#337）：檢查時連同子資料夾一起看。 */
+const SPLIT: Record<string, string> = { 'StatsView.tsx': 'stats', 'OutputView.tsx': 'output', 'CourseView.tsx': 'course' };
+const src = (f: string): string => {
+  const own = readFileSync(f, 'utf8');
+  const dir = SPLIT[basename(f)];
+  if (!dir) return own;
+  const sub = join(f, '..', dir);
+  return [own, ...readdirSync(sub).map((n) => readFileSync(join(sub, n), 'utf8'))].join('\n');
+};
 /** 去掉註解的原始碼（掃描寫死的文字時不算註解）。 */
 const code = (f: string): string => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 const CSS = readFileSync(join(UI, 'app.css'), 'utf8');
