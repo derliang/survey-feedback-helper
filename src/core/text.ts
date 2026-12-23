@@ -134,6 +134,11 @@ export function round1(n: number): number {
   return Math.round((n + Number.EPSILON) * 10) / 10;
 }
 
+/** 平均分數顯示：先照 round1 進位再補到 1 位。全部畫面與輸出都用這一個（Issue #379）。 */
+export function fixed1(n: number): string {
+  return round1(n).toFixed(1);
+}
+
 /** 數值解析：接受數字與數字文字（含全形、前後空白）；其他回傳 null。 */
 export function parseNumber(c: Cell | undefined): number | null {
   if (typeof c === 'number') return Number.isFinite(c) ? c : null;
