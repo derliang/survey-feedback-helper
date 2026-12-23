@@ -43,12 +43,12 @@ function FolderCard() {
         {S.folder.label}
         <strong>{f.state === 'ready' ? f.store.name : f.state === 'needsPermission' ? f.name : S.folder.none}</strong>
         {f.state === 'ready' && (
-          <span class="tag ok" style={{ marginLeft: 8 }} data-testid="folder-state">
+          <span class="tag ok tag-after" data-testid="folder-state">
             {S.settingsPage.stateReady}
           </span>
         )}
         {f.state === 'needsPermission' && (
-          <span class="tag warn" style={{ marginLeft: 8 }} data-testid="folder-state">
+          <span class="tag warn tag-after" data-testid="folder-state">
             {S.settingsPage.statePerm}
           </span>
         )}

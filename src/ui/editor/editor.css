@@ -61,6 +61,7 @@
   background: var(--sunk);
   border-radius: var(--r-md);
   padding: var(--sp-2);
+  touch-action: pan-x pan-y;
 }
 .pv-box {
   width: 100%;
@@ -70,6 +71,8 @@
 }
 .pv-box.thumb {
   overflow: hidden;
+  contain: inline-size;
+  min-width: 0;
 }
 .pv-page {
   position: relative;
@@ -179,16 +182,6 @@
   background: var(--doc-accent);
   color: var(--doc-card);
   font-weight: 700;
-}
-.ph-chart {
-  display: flex;
-  align-items: flex-end;
-  gap: 8%;
-  padding: 6px 10%;
-}
-.ph-chart i {
-  flex: 1;
-  border-radius: 2px 2px 0 0;
 }
 .ph-lines {
   padding: 8px;
@@ -548,9 +541,6 @@
 }
 
 /* 頁面上拖曳區塊：選取的區塊左上角出現把手；放下位置用上下橫線標示 */
-.eb {
-  position: relative;
-}
 .pv-grip {
   position: absolute;
   top: -14px;
@@ -562,7 +552,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
   border-radius: var(--r-sm);
   cursor: grab;
   touch-action: none;
@@ -591,9 +581,6 @@
   bottom: -3px;
 }
 /* 雙指縮放由程式處理；單指仍可捲動 */
-.pv-wrap {
-  touch-action: pan-x pan-y;
-}
 
 /* 縮圖：整張紙用同一個 transform: scale 縮小，外框只負責裁切 */
 .pv-thumb {
@@ -603,10 +590,6 @@
   position: relative;
 }
 /* 縮圖框的寬度只由外層決定（不被內部的紙張撐大），否則「寬度→縮放→寬度」會一路放大 */
-.pv-box.thumb {
-  contain: inline-size;
-  min-width: 0;
-}
 
 /* 圖表預覽：輸出同一套 SVG，寬度跟著頁面縮放 */
 .ph-svg {

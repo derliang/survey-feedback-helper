@@ -87,7 +87,7 @@ function ScaleLabelsEditor() {
   return (
     <details class="card scale-labels" data-testid="scale-labels">
       <summary>
-        <h3 style="display:inline">{L.title}</h3>
+        <h3 class="summary-h">{L.title}</h3>
       </summary>
       <p class="hint">{L.help}</p>
       {five && (

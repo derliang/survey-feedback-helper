@@ -536,3 +536,15 @@ describe('#322 統計頁、輸出頁只在用到的狀態改變時重繪', () =>
     expect(code(join(UI, 'App.tsx')).match(/isolated: true/g)).toHaveLength(2);
   });
 });
+
+describe('#335 #336 樣式：不寫死色碼、不重複、沒有死規則', () => {
+  const css = ['app.css', 'editor/editor.css'].map((f) => readFileSync(join(UI, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  it('色碼一律走 token（條件區塊的斜紋例外：改用 token 會改變深色模式的外觀）', () => {
+    const hits = css.flatMap((s) => s.split(/\r?\n/).filter((l) => /#[0-9a-fA-F]{3,8}\b(?![\w-])(?=[^{]*(;|$))|rgba?\(/.test(l)));
+    expect(hits.map((l) => l.trim())).toEqual(['background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(185, 127, 0, 0.08) 6px 12px);']);
+  });
+  it('已移除的死規則與重複區塊沒有回來', () => {
+    for (const dead of ['.issue-card', '.open-cell', '.rowbtn-end', '.ph-chart']) expect(css.join('')).not.toContain(dead);
+    for (const sel of [/^\.g-chooser \{/gm, /^\.g-row \{/gm, /^\.scrim \{[^}]*position/gm, /^\.tpl-grid \{/gm, /^\.out-thumb \{/gm]) expect(css[0]!.match(sel)).toHaveLength(1);
+  });
+});

@@ -30,8 +30,8 @@ export function TopBar() {
         <button class="brand" type="button" onClick={() => go('home')} aria-label={S.appName}>
           <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="var(--accent)" />
-            <path d="M8 22V16M14 22V11M20 22V14" stroke="#fff" stroke-width="3" stroke-linecap="round" />
-            <path d="M18 8l3 3 5-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M8 22V16M14 22V11M20 22V14" class="brand-mark" stroke-width="3" stroke-linecap="round" />
+            <path d="M18 8l3 3 5-6" class="brand-mark" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <span class="brand-name">{extra().chrome.brand}</span>
         </button>
