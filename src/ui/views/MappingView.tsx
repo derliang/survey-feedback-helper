@@ -20,7 +20,7 @@ import {
 } from '../../app/columns';
 import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Icon, Notice, Sheet } from '../parts/parts';
+import { ActBar, Icon, Notice, Sheet, RadioGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { PendingCard, ScaleCard } from './MappingParts';
 
@@ -193,7 +193,7 @@ export function MappingView() {
           <span class="label" id="scale-l">
             {S.mapping.scale}
           </span>
-          <div class="seg" role="radiogroup" aria-labelledby="scale-l">
+          <RadioGroup class="seg" aria-labelledby="scale-l">
             {scaleChoices(s.scale).map(({ min, max }) => {
               const on = s.scale.min === min && s.scale.max === max;
               return (
@@ -202,7 +202,7 @@ export function MappingView() {
                 </button>
               );
             })}
-          </div>
+          </RadioGroup>
         </div>
       )}
       {unused.length > 0 && (
@@ -242,7 +242,7 @@ export function MappingView() {
           }
         >
           <p class="hint">{S.mapping.samples(editing.samples.join(extra().mapping.sep) || extra().mapping.noData)}</p>
-          <div role="radiogroup" aria-label={S.mapping.pickTitle(editing.label)} class="opt-list">
+          <RadioGroup aria-label={S.mapping.pickTitle(editing.label)} class="opt-list">
             {rolesFor(s.kind).map((r) => {
               const cur = s.cols.find((c) => c.index === editing.index)?.role === r;
               return (
@@ -262,13 +262,13 @@ export function MappingView() {
                 </button>
               );
             })}
-          </div>
+          </RadioGroup>
           {s.cols.find((c) => c.index === editing.index)?.role === 'preference' && (
             <div class="field">
               <span class="label" id="rank-l">
                 {S.mapping.rankPick}
               </span>
-              <div class="chips" role="radiogroup" aria-labelledby="rank-l">
+              <RadioGroup class="chips" aria-labelledby="rank-l">
                 {Array.from({ length: Math.max(3, prefs.length) }, (_, i) => i + 1).map((n) => {
                   const mine = s.cols.find((c) => c.index === editing.index)?.rank === n;
                   const other = prefs.some((p) => p.rank === n && p.index !== editing.index);
@@ -286,7 +286,7 @@ export function MappingView() {
                     </button>
                   );
                 })}
-              </div>
+              </RadioGroup>
             </div>
           )}
         </Sheet>

@@ -27,7 +27,7 @@ import { downloadBytes } from '../../storage';
 import { loadXlsx } from '../../export';
 import { courseXlsxName, oneCourseSheets } from '../../app/course-out';
 import { strings as S } from '../strings';
-import { ActBar, LiveStatus, Notice, Sheet, useWide } from '../parts/parts';
+import { ActBar, LiveStatus, Notice, Sheet, useWide, RadioGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { moveEnterConfirms } from '../keys';
 import { changeGate } from '../gate';
@@ -432,9 +432,10 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
     const onKey = (e: KeyboardEvent) => {
       const { pick, options, current, onMove } = live.current;
       const idx = pick === undefined ? -1 : options.indexOf(pick);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const down = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+      if (down || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        const step = e.key === 'ArrowDown' ? 1 : -1;
+        const step = down ? 1 : -1;
         let n = idx;
         for (let k = 0; k < options.length; k++) {
           n = (n + step + options.length) % options.length;
@@ -480,7 +481,7 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
       }
     >
       <p class="hint">{current === null ? C().nowPending : C().nowIn(current, me?.rank ?? null)}</p>
-      <div role="radiogroup" aria-label={C().moveTitle(label)} class="opt-list">
+      <RadioGroup keys="none" aria-label={C().moveTitle(label)} class="opt-list">
         {options.map((name) => {
           const on = pick === name;
           const here = name === current;
@@ -509,7 +510,7 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
             </button>
           );
         })}
-      </div>
+      </RadioGroup>
       {overBy > 0 && target && pick !== null && pick !== undefined && <Notice kind="warn">{C().overNote(pick, target.filled + 1, target.capacity, overBy)}</Notice>}
     </Sheet>
   );

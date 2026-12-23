@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { type CheckKey, canGoStats, checkCounts, checkReport } from '../../app/progress';
 import { go, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { ActBar, Notice } from '../parts/parts';
+import { ActBar, Notice, RadioGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
 import { vt } from '../strings-vote';
 import { cellText, isBlankCell, isDayFirstColumn, parseTimestamp } from '../../core';
@@ -56,14 +56,14 @@ function VoteDup({ s, g, onApply, rowNo }: { s: Session; g: DuplicateGroup; onAp
           );
         })}
       </div>
-      <div role="radiogroup" aria-label={V.pickLegend(g.label)} class="dup-choices">
+      <RadioGroup aria-label={V.pickLegend(g.label)} class="dup-choices">
         {radios.map(([k, label]) => (
           <button key={k} type="button" role="radio" aria-checked={choice === k} class={`dup-radio${choice === k ? ' on' : ''}`} onClick={() => setChoice(k)}>
             <span class="dot" aria-hidden="true" />
             {label}
           </button>
         ))}
-      </div>
+      </RadioGroup>
       <p class="hint">{choice === 'none' ? V.whyNone : V.why}</p>
       <div class="btn-row">
         <button class="btn primary small" type="button" onClick={() => onApply(choice === 'none' ? ids : excludeIds)}>

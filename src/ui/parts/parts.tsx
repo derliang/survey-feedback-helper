@@ -1,6 +1,6 @@
 import { strings } from '../strings';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { focusTarget, isTopLayer, popLayer, pushLayer } from './sheet-stack';
 import { radioTabIndex, rovingNext } from '../keys';
 
@@ -101,7 +101,8 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
         return onClose.current();
       }
       if (e.key !== 'Tab' || !ref.current) return;
-      const items = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')];
+      // tabindex="-1" 的元件（單選群組裡沒選中的項目）按 Tab 走不到，不能當循環的頭尾
+      const items = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]')].filter((el) => el.getAttribute('tabindex') !== '-1');
       if (items.length === 0) return e.preventDefault();
       const first = items[0] as HTMLElement;
       const last = items[items.length - 1] as HTMLElement;
@@ -185,15 +186,40 @@ export function useMedia(q: string): boolean {
  * Home／End 到第一／最後一項。掛在群組容器的 onKeyDown；各選項的 tabIndex 用 radioTabIndex 決定。
  */
 export function onRadioKeys(e: KeyboardEvent): void {
+  radioKeys(e, true);
+}
+
+const enabled = (r: Element): boolean => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true';
+
+function radioKeys(e: KeyboardEvent, select: boolean): void {
   const box = e.currentTarget as HTMLElement;
-  const radios = [...box.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true' && r.closest('[role="radiogroup"]') === box);
+  const radios = [...box.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => enabled(r) && r.closest('[role="radiogroup"]') === box);
   const i = radios.indexOf(document.activeElement as HTMLElement);
   if (i < 0) return;
   const n = rovingNext(e.key, i, radios.length);
   if (n === null) return;
   e.preventDefault();
   radios[n]?.focus();
-  radios[n]?.click();
+  if (select) radios[n]?.click();
+}
+
+/**
+ * 自製選項的單選群組（#329）：整組只有一個 Tab 停駐點（選中者，沒有就第一個可用的），方向鍵在組內移動。
+ * `keys`：'select' 移到即選取；'focus' 只移焦點（選項一按就套用並消失時用）；'none' 呼叫端自己處理方向鍵。
+ */
+export function RadioGroup({ keys = 'select', children, ...rest }: { children: ComponentChildren; keys?: 'select' | 'focus' | 'none'; class?: string; 'aria-label'?: string; 'aria-labelledby'?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const radios = [...(ref.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const usable = radios.filter(enabled);
+    const stop = usable.find((r) => r.getAttribute('aria-checked') === 'true') ?? usable[0];
+    for (const r of radios) r.tabIndex = r === stop ? 0 : -1;
+  });
+  return (
+    <div {...rest} ref={ref} role="radiogroup" onKeyDown={keys === 'none' ? undefined : (e) => radioKeys(e, keys === 'select')}>
+      {children}
+    </div>
+  );
 }
 
 /** 圖表容器的方向鍵：在可聚焦的長條之間移動，只保留一個 Tab 停駐點（#328）。 */

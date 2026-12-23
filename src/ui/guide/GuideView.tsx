@@ -5,7 +5,7 @@ import { localizeTemplate, questionHintL, questionsAsTextL } from '../../app/qui
 import { currentLang } from '../locale';
 import { go, openDemoTable, set, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { AccountChooser, Icon, Notice } from '../parts/parts';
+import { AccountChooser, Icon, Notice, RadioGroup } from '../parts/parts';
 import { rich as r } from '../parts/rich';
 import { Diagram, DSteps, type FigId } from './diagrams';
 
@@ -302,7 +302,7 @@ function Templates() {
         steps={T.leadSteps.map((t, i) => ({ fig: (['tq1', 'tq2', 'tq3'] as const)[i], text: r(t) }))}
       />
       <div class="tpl-split">
-        <div class="tpl-grid" role="radiogroup" aria-label={T.pickLabel}>
+        <RadioGroup class="tpl-grid" aria-label={T.pickLabel}>
           {tplList.map((t) => (
             <button
               key={t.id}
@@ -323,7 +323,7 @@ function Templates() {
               </span>
             </button>
           ))}
-        </div>
+        </RadioGroup>
 
         <section class="card" aria-labelledby="tq">
           <h2 id="tq">

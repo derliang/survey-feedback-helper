@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { downloadSettings, forgetThisFolder, go, reauthorize, set, updatePrefs, useApp } from '../../app/store';
 import { type Lang, type Theme, isTouchDevice } from '../../storage';
 import { strings as S } from '../strings';
-import { ActBar, Sheet } from '../parts/parts';
+import { ActBar, Sheet, RadioGroup } from '../parts/parts';
 import { LazySteps } from '../parts/LazyDiagram';
 import { rich } from '../parts/rich';
 import { CloudCard } from './CloudBackup';
@@ -129,25 +129,25 @@ function LookCard() {
         <span class="label" id="set-theme">
           {S.settingsPage.theme}
         </span>
-        <div class="seg" role="radiogroup" aria-labelledby="set-theme">
+        <RadioGroup class="seg" aria-labelledby="set-theme">
           {(['auto', 'light', 'dark'] as Theme[]).map((t) => (
             <button key={t} type="button" role="radio" aria-checked={st.prefs.theme === t} class={st.prefs.theme === t ? 'on' : ''} onClick={() => updatePrefs({ theme: t })}>
               {S.settingsPage.themes[t]}
             </button>
           ))}
-        </div>
+        </RadioGroup>
       </div>
       <div class="field">
         <span class="label" id="set-lang">
           {S.settingsPage.language}
         </span>
-        <div class="seg" role="radiogroup" aria-labelledby="set-lang">
+        <RadioGroup class="seg" aria-labelledby="set-lang">
           {(['zh', 'en'] as Lang[]).map((l) => (
             <button key={l} type="button" role="radio" aria-checked={st.prefs.lang === l} class={st.prefs.lang === l ? 'on' : ''} onClick={() => updatePrefs({ lang: l })}>
               {S.settingsPage.languages[l]}
             </button>
           ))}
-        </div>
+        </RadioGroup>
       </div>
     </section>
   );
