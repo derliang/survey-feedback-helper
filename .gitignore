@@ -16,7 +16,7 @@
 選課分組-*.json
 *.zip
 sample-data/private/
-output/
+/output/
 
 # 原型的打包產物與字型檔（字型由本機提供，不進版控；正式版字型另行登錄並明確放行）
 prototypes/**/dist/
