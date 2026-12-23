@@ -1,5 +1,6 @@
 // 統計選項與預設值。與 analysis.ts 分開：首頁（store）只需要預設值，統計核心留到進統計頁才載入（Issue #349）。
-import { DEFAULT_VOTE_RULES, type VoteIssueKind, type VoteRules } from '../core/vote';
+import { type VoteIssueKind } from '../core/vote';
+import { DEFAULT_VOTE_RULES, type VoteRules } from '../core/vote-rules';
 
 /** 統計畫面上老師可調的選項（都不含作答內容，換問卷時重設）。 */
 export interface StatsOpts {
