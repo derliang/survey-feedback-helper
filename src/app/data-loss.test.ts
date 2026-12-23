@@ -77,3 +77,43 @@ describe('設定檔讀不到時不覆蓋（#376）', () => {
     expect(getState().settingsLocked).toBe(false);
   });
 });
+
+describe('寫入前重讀並合併（#380）', () => {
+  const lib = (...texts: string[]) => [{ id: 'c1', name: '鼓勵', phrases: texts.map((text) => ({ title: text, text })) }];
+  const file = (store: ReturnType<typeof memStore>) => parseFolderData(store.files[SETTINGS_FILE]!);
+  const put = (store: ReturnType<typeof memStore>, d: FolderData) => (store.files[SETTINGS_FILE] = serializeFolderData(d));
+
+  it('另一個分頁後來存的名單不會被蓋掉，也併回這一頁', async () => {
+    const store = memStore({ [SETTINGS_FILE]: serializeFolderData(OLD) });
+    await bootWith(store);
+    put(store, data({ rosters: [roster('old', '另一頁改過'), roster('other')] }));
+    await persist(data({ rosters: [roster('mine'), roster('old', '舊名單')] }));
+    expect(Object.fromEntries(file(store).rosters.map((r) => [r.id, r.name]))).toEqual({ mine: 'mine', old: '另一頁改過', other: 'other' });
+    expect(getState().data.rosters).toHaveLength(3);
+  });
+
+  it('沒有別人改過時，刪掉的評語不會復活', async () => {
+    const store = memStore({ [SETTINGS_FILE]: serializeFolderData(data({ phrases: lib('甲', '乙') })) });
+    await bootWith(store);
+    await persist(data({ phrases: lib('甲') }));
+    expect(file(store).phrases).toEqual(lib('甲'));
+  });
+
+  it('別人同時改過檔案時，刪掉的評語仍不復活，別人新增的保留', async () => {
+    const store = memStore({ [SETTINGS_FILE]: serializeFolderData(data({ phrases: lib('甲', '乙') })) });
+    await bootWith(store);
+    put(store, data({ phrases: lib('甲', '乙', '丙'), rosters: [roster('other')] }));
+    await persist(data({ phrases: lib('甲') }));
+    expect(file(store).phrases![0]!.phrases.map((p) => p.text)).toEqual(['甲', '丙']);
+    expect(file(store).rosters.map((r) => r.id)).toEqual(['other']);
+  });
+
+  it('連續兩次存檔照順序寫完', async () => {
+    const store = memStore({ [SETTINGS_FILE]: serializeFolderData(OLD) });
+    await bootWith(store);
+    const a = persist(data({ rosters: [roster('old', '舊名單'), roster('a')] }));
+    const b = persist(data({ rosters: [roster('old', '舊名單'), roster('a'), roster('b')] }));
+    await Promise.all([a, b]);
+    expect(file(store).rosters.map((r) => r.id).sort()).toEqual(['a', 'b', 'old']);
+  });
+});

@@ -6,6 +6,7 @@ import {
   type Prefs,
   type SavedSurvey,
   SETTINGS_FILE,
+  applyFolderChanges,
   applyTheme,
   downloadText,
   saveFile,
@@ -322,6 +323,8 @@ export async function boot(): Promise<void> {
 const settingsCodec: GuardedCodec<FolderData> = { serialize: serializeFolderData, parse: parseFolderData, merge: mergeFolderData };
 /** 原檔讀不到時改存的復原檔名。 */
 let settingsRecovery: string | null = null;
+/** 這一頁上次從哪個資料夾讀到或寫出什麼（#380）；用來分辨是自己改的，還是別人改的。 */
+let synced: { store: FolderStore; data: FolderData } | null = null;
 /** 設定檔的讀寫排成一列，避免讀到一半又被另一次寫入蓋掉。 */
 let settingsQueue: Promise<unknown> = Promise.resolve();
 function queued<T>(job: () => Promise<T>): Promise<T> {
@@ -332,6 +335,7 @@ function queued<T>(job: () => Promise<T>): Promise<T> {
 
 function lockSettings(): void {
   settingsRecovery ??= recoveryFileName(SETTINGS_FILE);
+  synced = null;
   set({ settingsLocked: true, toast: extra().store.settingsUnreadable });
 }
 
@@ -346,8 +350,9 @@ async function loadFromFolder(): Promise<void> {
   if (f.state !== "ready") return;
   await queued(async () => {
     const r = await guardedRead(f.store, SETTINGS_FILE, settingsCodec);
-    if (r.kind === "locked") lockSettings();
-    else if (r.kind === "ok") set({ data: r.value });
+    if (r.kind === "locked") return lockSettings();
+    synced = { store: f.store, data: r.kind === "ok" ? r.value : emptyFolderData() };
+    if (r.kind === "ok") set({ data: r.value });
   });
 }
 
@@ -416,6 +421,7 @@ async function writeSettings(): Promise<void> {
   }
   const { store } = f;
   const data = getState().data;
+  let out = data;
   try {
     if (!getState().settingsLocked) {
       // 寫之前先確認原檔讀得懂；讀不到就鎖住，不覆蓋
@@ -425,7 +431,11 @@ async function writeSettings(): Promise<void> {
       });
       try {
         if (text === undefined) throw new Error("unreadable");
-        if (text !== null) parseFolderData(text);
+        if (text !== null) {
+          // 寫入前重讀並合併，不蓋掉別的分頁或電腦後來存的內容（#380）
+          const theirs = parseFolderData(text);
+          out = synced?.store === store ? applyFolderChanges(synced.data, theirs, data) : mergeFolderData(theirs, data);
+        }
       } catch {
         lockSettings();
       }
@@ -436,8 +446,10 @@ async function writeSettings(): Promise<void> {
       noticeRecovery(settingsRecovery!);
       return;
     }
-    await store.write(SETTINGS_FILE, serializeFolderData(data));
-    set({ dirty: false });
+    await store.write(SETTINGS_FILE, serializeFolderData(out));
+    synced = { store, data: out };
+    // 寫入期間記憶體又改過的話，把那部分套在合併結果上
+    set((s) => ({ data: s.data === data ? out : applyFolderChanges(data, out, s.data), dirty: false }));
   } catch (e) {
     const why = await noteFolderWriteError(e);
     set({ dirty: true, toast: why ?? extra().store.folderWriteFail });
@@ -515,6 +527,7 @@ const notifyFolder = (store: FolderStore | null): void => folderListeners.forEac
 async function adoptFolder(store: FolderStore, always: boolean): Promise<void> {
   set({ folder: { state: "ready", store } });
   unlockSettings();
+  synced = null;
   notifyFolder(store);
   const r = await queued(() => guardedRead(store, SETTINGS_FILE, settingsCodec));
   const { data, dirty } = getState();
@@ -525,6 +538,7 @@ async function adoptFolder(store: FolderStore, always: boolean): Promise<void> {
     return;
   }
   if (!always && !dirty) {
+    synced = { store, data: r.kind === "ok" ? r.value : emptyFolderData() };
     if (r.kind === "ok") set({ data: r.value });
     return;
   }
@@ -556,6 +570,7 @@ export async function reauthorize(): Promise<void> {
 export async function forgetThisFolder(): Promise<void> {
   await forgetFolder();
   unlockSettings();
+  synced = null;
   set({ folder: { state: "none" }, data: emptyFolderData() });
   notifyFolder(null);
 }
