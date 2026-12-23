@@ -12,6 +12,10 @@ import {
   voteReport,
   voteSheets,
 } from '../../app/output';
+import type { Question, VoteResult } from '../../app/analysis';
+import type { Review } from '../../app/review';
+import type { Session } from '../../app/store';
+import type { FeedbackSummary } from '../../core';
 import { canGoStats } from '../../app/progress';
 import { emptyReview, reviewCounts } from '../../app/review';
 import { go, loadReview, setSession, useAppSelector } from '../../app/store';
@@ -245,34 +249,18 @@ export function OutputView() {
   /** 設定頁的「檔名規則」（#273）；設定還沒讀到前用預設規則。 */
   const [fileRule, setFileRule] = useState<string | undefined>(undefined);
   const [who, setWho] = useState<string>('');
-  const [busy, setBusy] = useState<string | null>(null);
-  /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
-  const [prog, setProg] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; n: number } } | null>(null);
-  /** 輸出進度（D27）：目前階段、第幾份／共幾份、開始時間；取消旗標。 */
-  const [stage, setStage] = useState<Stage>('prepare');
-  const [progN, setProgNState] = useState<ProgN | null>(null);
-  /** 進度也存一份在 ref：run 的 catch 是按下按鈕那次繪製的閉包，讀狀態值永遠是舊的（#315）。 */
-  const progRef = useRef<ReturnType<typeof progTracker> | null>(null);
-  if (!progRef.current) progRef.current = progTracker(setProgNState);
-  const setProgN = progRef.current.set;
-  const startedAt = useRef(0);
-  const cancelRef = useRef(false);
-  // 離開輸出頁就停止批次產生，也不再跳出下載（#315）
-  useEffect(
-    () => () => {
-      cancelRef.current = true;
-    },
-    [],
+  const job = useExportJob(
+    (done) => `${displayTopic(s!)} ${FN().personal} ${FN().audience[audience]}${FN().partial(done)}.zip`,
+    () => setSeen(null),
   );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   /** 確認過的預覽：fast＝留言與老師的話（決定按鈕能不能按）；docs＝每位學生文件的全部文字（產生檔案前逐份比對）。 */
   const [seen, setSeen] = useState<{ fast: string; docs: Record<string, string> } | null>(null);
   /** 預覽中整理好的實際文件：每位學生的簽章與個別版本多出的文字。 */
-  const [prep, setPrep] = useState<{ fast: string; docs: Record<string, { sig: string; extra: string[] }> } | 'fail' | null>(null);
+  const [prep, setPrep] = useState<PreviewPrep | 'fail' | null>(null);
   /** 這次預覽中按了「隱藏這則」的留言（留在清單上以便還原）：審稿鍵 → 被評對象鍵與顯示文字 */
-  const [hiddenHere, setHiddenHere] = useState<Record<string, { who: string; text: string }>>({});
+  const [hiddenHere, setHiddenHere] = useState<HiddenHere>({});
 
   useEffect(() => {
     if (!ok) return;
@@ -297,11 +285,6 @@ export function OutputView() {
       alive = false;
     };
   }, [ok, kindNow]);
-  useEffect(() => {
-    if (msg?.kind !== 'ok') return;
-    const t = setTimeout(() => setMsg(null), 8000);
-    return () => clearTimeout(t);
-  }, [msg]);
 
   // 沒有審稿資料時也要給同一個空物件，否則每次重繪都是新物件，下面的 personal 記憶就失效（#322）
   const reviewId = s?.surveyId ?? '';
@@ -361,15 +344,119 @@ export function OutputView() {
   const guard = (key: string, doc: DocModel) => {
     if (needPreview && seen?.docs[key] !== docSignature(doc)) throw new PreviewStale();
   };
-  const staleOrFail = (e: unknown, fallback: string) => {
-    if (e instanceof PreviewStale) {
-      setSeen(null);
-      setMsg({ kind: 'bad', text: S.output.previewStale });
-    } else setMsg({ kind: 'bad', text: fallback });
-  };
   const sel = personal.find((p) => p.key === who) ?? personal[0];
   const allComments = summary ? summary.targets.flatMap((t) => t.comments.map((c) => ({ key: feedbackKey(c.recordId), text: c.text }))) : [];
   const counts = reviewCounts(review, allComments);
+  const exports = feedbackExports({ s, summary, review, audience, raters, fileRule, sel, guard, job });
+  const { report } = reportExport({ s, review, vote, qs, job });
+  const voteGate = vote ? voteGuardPending(vote, st.stats).length : 0;
+
+  return (
+    <main class="page out" id="main">
+      <header class="prep-head">
+        <h1>{S.output.title}</h1>
+        <p class="meta">{s.name}</p>
+      </header>
+
+      {!summary && !vote && !qs && <ExportStatus job={job} />}
+
+      {summary && (
+        <FeedbackOutput
+          s={s}
+          summary={summary}
+          audience={audience}
+          setAudience={setAudience}
+          counts={counts}
+          needPreview={needPreview}
+          previewed={previewed}
+          nameFlags={nameFlags}
+          openPreview={() => {
+            setConfirmed(false);
+            job.setMsg(null);
+            setPreviewOpen(true);
+          }}
+          job={job}
+          personal={personal}
+          sel={sel}
+          setWho={setWho}
+          exports={exports}
+        />
+      )}
+
+      {vote && <VoteOutput vote={vote} voteGate={voteGate} job={job} report={report} />}
+
+      {qs && <OpinionOutput qs={qs} job={job} report={report} />}
+
+      <p class="hint">{S.output.fontsNote}</p>
+      <p class="hint">
+        {S.output.wordFont}
+        {S.output.wordFontNote}
+      </p>
+
+      {previewOpen && (
+        <PreviewSheet
+          personal={personal}
+          people={people}
+          prep={prep}
+          ready={ready}
+          confirmed={confirmed}
+          setConfirmed={setConfirmed}
+          hiddenHere={hiddenHere}
+          setHiddenHere={setHiddenHere}
+          onClose={() => setPreviewOpen(false)}
+          onDone={(done) => {
+            setSeen({ fast: sig, docs: Object.fromEntries(Object.entries(done.docs).map(([k, v]) => [k, v.sig])) });
+            job.setMsg(null);
+            setPreviewOpen(false);
+          }}
+        />
+      )}
+
+      <ActBar fixed>
+        <button class="btn secondary grow" type="button" onClick={() => go('stats')}>
+          {S.output.back}
+        </button>
+      </ActBar>
+    </main>
+  );
+}
+
+export type PreviewPrep = { fast: string; docs: Record<string, { sig: string; extra: string[] }> };
+export type HiddenHere = Record<string, { who: string; text: string }>;
+
+/** 匯出工作的共用狀態：正在做哪一個、進度、結果訊息；`run` 負責下載與失敗後重試（D27、#315）。 */
+export function useExportJob(partialName: (done: number) => string, onStale: () => void) {
+  const [busy, setBusy] = useState<string | null>(null);
+  /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
+  const [prog, setProg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; n: number } } | null>(null);
+  /** 輸出進度（D27）：目前階段、第幾份／共幾份、開始時間；取消旗標。 */
+  const [stage, setStage] = useState<Stage>('prepare');
+  const [progN, setProgNState] = useState<ProgN | null>(null);
+  /** 進度也存一份在 ref：run 的 catch 是按下按鈕那次繪製的閉包，讀狀態值永遠是舊的（#315）。 */
+  const progRef = useRef<ReturnType<typeof progTracker> | null>(null);
+  if (!progRef.current) progRef.current = progTracker(setProgNState);
+  const setProgN = progRef.current.set;
+  const startedAt = useRef(0);
+  const cancelRef = useRef(false);
+  // 離開輸出頁就停止批次產生，也不再跳出下載（#315）
+  useEffect(
+    () => () => {
+      cancelRef.current = true;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (msg?.kind !== 'ok') return;
+    const t = setTimeout(() => setMsg(null), 8000);
+    return () => clearTimeout(t);
+  }, [msg]);
+  const staleOrFail = (e: unknown, fallback: string) => {
+    if (e instanceof PreviewStale) {
+      onStale();
+      setMsg({ kind: 'bad', text: S.output.previewStale });
+    } else setMsg({ kind: 'bad', text: fallback });
+  };
 
   async function run(label: string, job: () => Promise<{ name: string; bytes: Uint8Array; mime: string; missing?: string[] }>) {
     setBusy(label);
@@ -391,7 +478,7 @@ export function OutputView() {
         const X = extra().output;
         const at = failedAtText(progRef.current?.get() ?? null, X.failedAt);
         const pz = (e as { partialZip?: Uint8Array | null; done?: number; cause?: unknown }) ?? {};
-        const partial = pz.partialZip ? { name: `${base} ${FN().personal} ${FN().audience[audience]}${FN().partial(pz.done ?? 0)}.zip`, bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
+        const partial = pz.partialZip ? { name: partialName(pz.done ?? 0), bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
         const why = partial ? failReason(pz.cause) : failReason(e);
         setMsg({ kind: 'bad', text: `${S.output.failedShort}${at} ${X.reasons[why]} ${X.alt}`, retry: () => void run(label, job), partial });
       }
@@ -402,6 +489,80 @@ export function OutputView() {
     }
   }
 
+  const dis = busy !== null;
+  /** 正在跑的那顆按鈕立刻改字（不等狀態提示的延遲），其他按鈕維持原字且停用。 */
+  const lbl = (key: string, text: string) => (busy === key ? (key === 'batch' && prog ? prog : S.output.working) : text);
+  return { busy, setBusy, prog, setProg, msg, setMsg, stage, setStage, progN, setProgN, startedAt, cancelRef, run, staleOrFail, dis, lbl };
+}
+
+export type ExportJob = ReturnType<typeof useExportJob>;
+
+/** 下載成功／失敗與進行中的提示：浮在畫面下方，不推擠版面，連點按鈕不會點空（#146）。 */
+export function ExportStatus({ job }: { job: ExportJob }) {
+  const { msg, setMsg, busy, stage, progN, startedAt, cancelRef, prog } = job;
+  return msg || busy ? (
+    <div class="out-status" data-testid="out-status">
+      {msg && (
+        <Notice
+          kind={msg.kind}
+          actions={
+            msg.kind === 'bad' ? (
+              <>
+                {msg.retry && (
+                  <button class="btn secondary small" type="button" data-testid="out-retry" onClick={msg.retry}>
+                    {extra().output.retry}
+                  </button>
+                )}
+                {msg.partial && (
+                  <button
+                    class="btn secondary small"
+                    type="button"
+                    data-testid="out-partial"
+                    onClick={() => msg.partial && downloadBytes(msg.partial.name, msg.partial.bytes, MIME.zip)}
+                  >
+                    {extra().output.savePartial(msg.partial.n)}
+                  </button>
+                )}
+                <button class="btn ghost small" type="button" onClick={() => setMsg(null)}>
+                  {S.close}
+                </button>
+              </>
+            ) : undefined
+          }
+        >
+          {msg.text}
+        </Notice>
+      )}
+      {busy && <ProgressNotice stage={stage} progN={progN} startedAt={startedAt.current} onCancel={() => (cancelRef.current = true)} fallback={prog ?? S.output.working} />}
+    </div>
+  ) : null;
+}
+
+export interface FeedbackExportContext {
+  s: Session;
+  summary: FeedbackSummary | null;
+  review: Review;
+  audience: Audience;
+  raters: ReturnType<typeof feedbackRecords>[number]['rater'][];
+  fileRule: string | undefined;
+  sel: { key: string } | undefined;
+  guard: (key: string, doc: DocModel) => void;
+  job: ExportJob;
+}
+
+export interface ReportContext {
+  s: Session;
+  review: Review;
+  vote: VoteResult | null;
+  qs: Question[] | null;
+  job: ExportJob;
+}
+
+
+/** 報告回饋的四種下載：班級總表、單人、列印、全班壓縮檔。 */
+export function feedbackExports(ctx: FeedbackExportContext) {
+  const { s, summary, review, audience, raters, fileRule, sel, guard, job } = ctx;
+  const { run, setBusy, setProg, setStage, setProgN, cancelRef, staleOrFail } = job;
   const base = displayTopic(s);
   /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
   const withCharts = async () => {
@@ -503,6 +664,14 @@ export function OutputView() {
       return { name: `${base} ${FN().personal} ${FN().audience[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };
     });
 
+  return { classTable, onePersonal, printOne, batch };
+}
+
+/** 票選結果與意見調查的統計報告下載。 */
+export function reportExport(ctx: ReportContext) {
+  const { s, review, vote, qs, job } = ctx;
+  const { run } = job;
+  const base = displayTopic(s);
   const report = (fmt: Fmt) =>
     run(`report-${fmt}`, async () => {
       const name = `${base} ${vote ? FN().vote : FN().report}.${fmt}`;
@@ -520,60 +689,31 @@ export function OutputView() {
       }
     });
 
-  const dis = busy !== null;
-  const voteGate = vote ? voteGuardPending(vote, st.stats).length : 0;
-  /** 正在跑的那顆按鈕立刻改字（不等狀態提示的延遲），其他按鈕維持原字且停用。 */
-  const lbl = (key: string, text: string) => (busy === key ? (key === 'batch' && prog ? prog : S.output.working) : text);
-  /** 下載成功／失敗與進行中的提示：浮在畫面下方，不推擠版面，連點按鈕不會點空（#146）。 */
-  const status =
-    msg || busy ? (
-      <div class="out-status" data-testid="out-status">
-        {msg && (
-          <Notice
-            kind={msg.kind}
-            actions={
-              msg.kind === 'bad' ? (
-                <>
-                  {msg.retry && (
-                    <button class="btn secondary small" type="button" data-testid="out-retry" onClick={msg.retry}>
-                      {extra().output.retry}
-                    </button>
-                  )}
-                  {msg.partial && (
-                    <button
-                      class="btn secondary small"
-                      type="button"
-                      data-testid="out-partial"
-                      onClick={() => msg.partial && downloadBytes(msg.partial.name, msg.partial.bytes, MIME.zip)}
-                    >
-                      {extra().output.savePartial(msg.partial.n)}
-                    </button>
-                  )}
-                  <button class="btn ghost small" type="button" onClick={() => setMsg(null)}>
-                    {S.close}
-                  </button>
-                </>
-              ) : undefined
-            }
-          >
-            {msg.text}
-          </Notice>
-        )}
-        {busy && <ProgressNotice stage={stage} progN={progN} startedAt={startedAt.current} onCancel={() => (cancelRef.current = true)} fallback={prog ?? S.output.working} />}
-      </div>
-    ) : null;
+  return { report };
+}
+
+/** 報告回饋的輸出設定與下載欄。 */
+export function FeedbackOutput(props: {
+  s: Session;
+  summary: FeedbackSummary;
+  audience: Audience;
+  setAudience: (a: Audience) => void;
+  counts: ReturnType<typeof reviewCounts>;
+  needPreview: boolean;
+  previewed: boolean;
+  nameFlags: number;
+  openPreview: () => void;
+  job: ExportJob;
+  personal: ReturnType<typeof personalInputs>;
+  sel: ReturnType<typeof personalInputs>[number] | undefined;
+  setWho: (key: string) => void;
+  exports: ReturnType<typeof feedbackExports>;
+}) {
+  const { s, summary, audience, setAudience, counts, needPreview, previewed, nameFlags, openPreview, job, personal, sel, setWho, exports } = props;
+  const { dis, lbl } = job;
+  const { classTable, onePersonal, printOne, batch } = props.exports;
   const personalDis = dis || !previewed || personal.length === 0;
-
   return (
-    <main class="page out" id="main">
-      <header class="prep-head">
-        <h1>{S.output.title}</h1>
-        <p class="meta">{s.name}</p>
-      </header>
-
-      {!summary && !vote && !qs && status}
-
-      {summary && (
         <div class="out-cols">
           <div class="out-main">
           <section class="card">
@@ -592,7 +732,7 @@ export function OutputView() {
                 kind="warn"
                 title={S.output.warnTitle}
                 actions={
-                  <button class="btn secondary small" type="button" onClick={() => { setConfirmed(false); setMsg(null); setPreviewOpen(true); }}>
+                  <button class="btn secondary small" type="button" onClick={openPreview}>
                     {previewed ? S.output.previewDone : extra().output.previewFirst(S.output.audiences[audience])}
                   </button>
                 }
@@ -613,7 +753,7 @@ export function OutputView() {
           <aside class="out-side">
             <section class="card out-dl" aria-busy={dis} aria-label={S.output.stepDownload}>
               <h2>{S.output.stepDownload}</h2>
-              {status}
+              <ExportStatus job={job} />
               <h3>{S.output.classTable}</h3>
               <div class="out-eq">
                 {(['xlsx', 'docx', 'pdf'] as Fmt[]).map((f) => (
@@ -662,9 +802,19 @@ export function OutputView() {
             </section>
           </aside>
         </div>
-      )}
+  );
+}
 
-      {vote && (
+/** 票選結果的輸出內容與下載欄。 */
+export function VoteOutput(props: {
+  vote: VoteResult;
+  voteGate: number;
+  job: ExportJob;
+  report: (fmt: Fmt) => unknown;
+}) {
+  const { vote, voteGate, job, report } = props;
+  const { dis, lbl } = job;
+  return (
         <div class="out-cols" data-testid="vote-output">
           <div class="out-main">
             <section class="card">
@@ -717,7 +867,7 @@ export function OutputView() {
           <aside class="out-side">
             <section class="card out-dl" aria-busy={dis} aria-label={S.output.stepDownload}>
               <h2>{S.output.voteDownload}</h2>
-              {status}
+              <ExportStatus job={job} />
               <div class="out-pers">
                 <button class="btn primary out-main-btn" type="button" disabled={dis || voteGate > 0} onClick={() => void report('docx')}>
                   {lbl('report-docx', S.output.downloadWord)}
@@ -732,9 +882,18 @@ export function OutputView() {
             </section>
           </aside>
         </div>
-      )}
+  );
+}
 
-      {qs && (
+/** 意見調查的輸出內容與下載欄。 */
+export function OpinionOutput(props: {
+  qs: Question[];
+  job: ExportJob;
+  report: (fmt: Fmt) => unknown;
+}) {
+  const { qs, job, report } = props;
+  const { dis, lbl } = job;
+  return (
         <div class="out-cols" data-testid="opinion-output">
           <div class="out-main">
             <section class="card">
@@ -772,7 +931,7 @@ export function OutputView() {
           <aside class="out-side">
             <section class="card out-dl" aria-busy={dis} aria-label={S.output.stepDownload}>
               <h2>{S.output.voteDownload}</h2>
-              {status}
+              <ExportStatus job={job} />
               <div class="out-pers">
                 <button class="btn primary out-main-btn" type="button" disabled={dis} onClick={() => void report('docx')}>
                   {lbl('report-docx', S.output.downloadWord)}
@@ -787,19 +946,28 @@ export function OutputView() {
             </section>
           </aside>
         </div>
-      )}
+  );
+}
 
-      <p class="hint">{S.output.fontsNote}</p>
-      <p class="hint">
-        {S.output.wordFont}
-        {S.output.wordFontNote}
-      </p>
-
-      {previewOpen && (
+/** 輸出學生版、家長版前逐則看過的預覽面板。 */
+export function PreviewSheet(props: {
+  personal: ReturnType<typeof personalInputs>;
+  people: ReturnType<typeof allPeople>;
+  prep: PreviewPrep | 'fail' | null;
+  ready: PreviewPrep | null;
+  confirmed: boolean;
+  setConfirmed: (v: boolean) => void;
+  hiddenHere: HiddenHere;
+  setHiddenHere: (f: (h: HiddenHere) => HiddenHere) => void;
+  onClose: () => void;
+  onDone: (ready: PreviewPrep) => void;
+}) {
+  const { personal, people, prep, ready, confirmed, setConfirmed, hiddenHere, setHiddenHere, onClose, onDone } = props;
+  return (
         <Sheet
           wide
           title={S.output.previewTitle}
-          onClose={() => setPreviewOpen(false)}
+          onClose={onClose}
           footer={
             <>
               {(!confirmed || ready === null) && (
@@ -807,19 +975,14 @@ export function OutputView() {
                   {ready === null ? extra().output.whyLoading : extra().output.whyTick}
                 </p>
               )}
-              <button class="btn secondary" type="button" onClick={() => setPreviewOpen(false)}>
+              <button class="btn secondary" type="button" onClick={onClose}>
                 {S.close}
               </button>
               <button
                 class="btn primary grow"
                 type="button"
                 disabled={!confirmed || ready === null}
-                onClick={() => {
-                  if (!ready) return;
-                  setSeen({ fast: sig, docs: Object.fromEntries(Object.entries(ready.docs).map(([k, v]) => [k, v.sig])) });
-                  setMsg(null);
-                  setPreviewOpen(false);
-                }}
+                onClick={() => ready && onDone(ready)}
               >
                 {confirmed ? S.output.previewDone : S.output.previewTick}
               </button>
@@ -889,13 +1052,5 @@ export function OutputView() {
             {S.output.previewConfirm}
           </label>
         </Sheet>
-      )}
-
-      <ActBar fixed>
-        <button class="btn secondary grow" type="button" onClick={() => go('stats')}>
-          {S.output.back}
-        </button>
-      </ActBar>
-    </main>
   );
 }

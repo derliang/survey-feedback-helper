@@ -364,7 +364,7 @@ describe('#325 輸出頁的下載提示不再壓在預覽視窗上；「⋯」�
   });
   it('開預覽時清掉舊訊息；選單是 menu／menuitem 並處理外部點擊', () => {
     const out = src(join(UI, 'views/OutputView.tsx'));
-    expect(out).toMatch(/setMsg\(null\); setPreviewOpen\(true\)/);
+    expect(out).toMatch(/job\.setMsg\(null\);\s*setPreviewOpen\(true\)/);
     expect(out).toMatch(/aria-haspopup="menu"/);
     expect(out).toMatch(/role="menuitem"/);
     expect(out).toMatch(/addEventListener\(\s*'pointerdown'/);
