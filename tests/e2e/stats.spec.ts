@@ -107,6 +107,12 @@ test('圖表長條（5.26）：可聚焦，聚焦時加 2px 外框，標籤含�
   await expect(bar).toHaveAttribute('tabindex', '0');
   await bar.focus();
   expect(await bar.locator('rect').evaluate((el) => getComputedStyle(el).strokeWidth)).toBe('2px');
+
+  // #328：整張圖只佔一個 Tab 停駐點；方向鍵在長條間移動，再按一次 Tab 就離開圖表
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.chart .bar').nth(1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.chart').first().locator('.bar:focus')).toHaveCount(0);
 });
 
 test('歷次趨勢：加入之前的問卷後並排成表與折線，可移除', async ({ page }) => {
