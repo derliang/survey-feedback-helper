@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
   { ignores: ['dist/', 'node_modules/', 'prototypes/', 'docs/', 'public/', 'playwright-report/', 'test-results/', '.claude/'] },
@@ -29,6 +30,12 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // hook 的呼叫順序與相依清單（#337）
+    files: ['src/ui/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'warn' },
   },
   {
     // 統計核心必須是不依賴瀏覽器的純函式（硬規則 7）

@@ -376,7 +376,7 @@ describe('#326 範本編輯器的三欄斷點隨視窗大小更新', () => {
     const s = src(join(UI, 'editor/EditorView.tsx'));
     expect(s).toMatch(/useMedia\('\(min-width: 900px\)'\)/);
     expect(s).not.toMatch(/matchMedia\(/);
-    expect(src(join(UI, 'parts/parts.tsx'))).toMatch(/addEventListener\('change', f\)/);
+    expect(src(join(UI, 'parts/media.ts'))).toMatch(/addEventListener\('change', f\)/);
   });
 });
 

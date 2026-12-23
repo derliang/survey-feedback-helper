@@ -9,6 +9,7 @@ import { type Layer, type ReportSettings, resolveSettings, settingSources } from
 import type { ReportVersion } from '../../editor/types';
 import { applyEditorData, es, layers, load, setLayerValue, useEditor } from '../editor/state';
 import { Notice, OptionGroup, onRadioKeys } from '../parts/parts';
+import { useTouch } from '../parts/media';
 import { radioTabIndex } from '../keys';
 import { backupText, defaultsText } from '../strings-backup';
 import { strings as S } from '../strings';
@@ -151,7 +152,7 @@ export function BackupCard() {
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [error, setError] = useState(false);
-  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const touch = useTouch();
   const name = B.fileName;
 
   const currentText = (): string => bundleBackup(serializeFolderData(getState().data), es().data);

@@ -322,6 +322,7 @@ export function OutputView() {
       alive = false;
     };
     // personal、audience 都已反映在 sig 裡
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- personal、audience 都已反映在 sig 裡
   }, [previewOpen, needPreview, sig]);
 
   if (!ok) {
@@ -709,7 +710,7 @@ export function FeedbackOutput(props: {
   setWho: (key: string) => void;
   exports: ReturnType<typeof feedbackExports>;
 }) {
-  const { s, summary, audience, setAudience, counts, needPreview, previewed, nameFlags, openPreview, job, personal, sel, setWho, exports } = props;
+  const { s, summary, audience, setAudience, counts, needPreview, previewed, nameFlags, openPreview, job, personal, sel, setWho } = props;
   const { dis, lbl } = job;
   const { classTable, onePersonal, printOne, batch } = props.exports;
   const personalDis = dis || !previewed || personal.length === 0;

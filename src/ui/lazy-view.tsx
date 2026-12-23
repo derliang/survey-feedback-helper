@@ -75,6 +75,7 @@ export function ScreenBoundary({ resetKey, children }: { resetKey: string; child
   const [error, reset] = useErrorBoundary();
   useEffect(() => {
     if (error) reset();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在換畫面時清掉錯誤；error 改變時清掉會讓錯誤頁一閃就消失
   }, [resetKey]);
   if (error) return <CrashPage onSameRoute={reset} />;
   return <>{children}</>;
@@ -126,6 +127,7 @@ export function RouteLoader({ load, id }: { load: () => Promise<ComponentType>; 
     return () => {
       alive = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load 是固定的模組載入函式，重試由 attempt 觸發
   }, [id, attempt]);
   if (failed) return <LoadFailedPage onRetry={() => setAttempt((n) => n + 1)} />;
   if (!View) return <LoadingPage />;

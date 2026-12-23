@@ -932,7 +932,9 @@ const blankColumnsMemo = memoLast((s: Session) => blankColumns(s), (s) => [s.tab
 function ScoreHints() {
   // 只訂閱 session：打老師評語、提示訊息出現消失都不重繪；兩個整表掃描只在表格、欄位或量表改變時重算（#322）
   const s = useAppSelector((st) => st.session);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只看掃描用得到的欄位，session 其他部分改變不必重掃
   const suspects = useMemo(() => (s && s.kind === 'feedback' ? suspectScoreColumns(s.table, s.cols) : []), [s?.kind, s?.table, s?.cols]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只看掃描用得到的欄位，session 其他部分改變不必重掃
   const sus = useMemo(() => (s && (s.kind === 'feedback' || s.kind === 'opinion') ? scaleSuspect(s.table, s.cols, s.scale, s.scaleConfirmed) : null), [s?.kind, s?.table, s?.cols, s?.scale, s?.scaleConfirmed]);
   if (!s || (s.kind !== 'feedback' && s.kind !== 'opinion')) return null;
   // 疑似評分欄的提示只在報告回饋；量表疑似不符兩種都提醒（Issue #210）

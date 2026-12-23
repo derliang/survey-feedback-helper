@@ -28,6 +28,7 @@ export function LazyGoogleConnectDialog(props: Props) {
     return () => {
       alive = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在掛上時載入一次
   }, []);
   return D ? <D {...props} /> : null;
 }

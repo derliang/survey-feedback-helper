@@ -28,6 +28,7 @@ import { loadXlsx } from '../../export';
 import { courseXlsxName, oneCourseSheets } from '../../app/course-out';
 import { strings as S } from '../strings';
 import { ActBar, LiveStatus, Notice, Sheet, useWide, RadioGroup } from '../parts/parts';
+import { useDesktopMouse } from '../parts/media';
 import { Pager } from '../parts/Pager';
 import { pageSlice } from '../paging';
 import { extra } from '../strings-extra';
@@ -36,19 +37,6 @@ import { changeGate } from '../gate';
 
 const C = () => S.course;
 const PENDING = '__pending__';
-
-/** 桌機（寬 ≥ 1024 且有滑鼠）才開放拖曳；其餘一律用「移到…」。 */
-function useDesktopMouse(): boolean {
-  const q = '(min-width: 1024px) and (pointer: fine)';
-  const [on, setOn] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const f = () => setOn(m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, []);
-  return on;
-}
 
 function NumInput(props: { value: string; label: string; onChange: (v: string) => void; bad?: boolean; describedBy?: string; testid?: string }) {
   return (

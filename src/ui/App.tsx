@@ -93,6 +93,7 @@ export function App() {
     if (!st.toast || st.cloudAlert) return;
     const t = setTimeout(() => set({ toast: null }), 5000);
     return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在出現新的一則時重新計時（toastSeq），不是內容改變時
   }, [st.toastSeq, st.cloudAlert]);
 
   /** 檔案讀不了時「重新選擇」：直接再開檔案挑選視窗（不在首頁就先回首頁）。 */

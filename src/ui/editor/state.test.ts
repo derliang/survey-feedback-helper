@@ -6,7 +6,7 @@ import { EDITOR_FILE, emptyEditorData, parseEditorData, serializeEditorData } fr
 import { reauthorize, set } from '../../app/store';
 import { memStore } from '../../app/test-support';
 import * as fsa from '../../storage/fsa';
-import { es, load, setOutputTemplate, useTemplate } from './state';
+import { es, load, setOutputTemplate, chooseTemplate } from './state';
 
 const mine = ensureEditable(builtinTemplates()[0]!, []);
 const folderFile = () => {
@@ -40,7 +40,7 @@ describe('編輯器資料不覆蓋資料夾裡的範本檔（#269）', () => {
   it('資料夾換成另一個（沒有通知到）時，寫檔前也先讀回合併', async () => {
     const other = memStore({ [EDITOR_FILE]: folderFile() }, 'B');
     set({ folder: { state: 'ready', store: other } });
-    useTemplate('builtin-x');
+    chooseTemplate('builtin-x');
     await vi.advanceTimersByTimeAsync(600);
     const back = parseEditorData(other.files[EDITOR_FILE]!).data;
     expect(back.templates.map((t) => t.id)).toContain(mine.id);
@@ -49,7 +49,7 @@ describe('編輯器資料不覆蓋資料夾裡的範本檔（#269）', () => {
     const bad = memStore({ [EDITOR_FILE]: folderFile() }, 'C');
     bad.failRead.add(EDITOR_FILE);
     set({ folder: { state: 'ready', store: bad } });
-    useTemplate('builtin-y');
+    chooseTemplate('builtin-y');
     await vi.advanceTimersByTimeAsync(600);
     expect(bad.writes).toEqual([]);
     expect(es().unsaved).toBe(true);
