@@ -12,6 +12,8 @@ test.describe('關閉 JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('看得到需要開啟 JavaScript 的說明', async ({ page }) => {
     await page.goto('./');
-    await expect(page.getByText('需要開啟 JavaScript')).toBeVisible();
+    // 文字選擇器會略過 <noscript> 的內容，所以直接用元素定位
+    await expect(page.locator('noscript p')).toBeVisible();
+    await expect(page.locator('noscript p')).toContainText('需要開啟 JavaScript');
   });
 });

@@ -95,7 +95,7 @@ test('P4：桌機輸出狀態浮層在固定底部操作列之上', async ({ pag
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await page.locator('.stepper').getByRole('button', { name: /輸出/ }).click();
   await expect(page.getByTestId('output-template').first()).toBeVisible();
-  await page.route('**/fonts/*.woff2', (route) => route.abort());
+  await page.route('**/fonts/*.woff2*', (route) => route.abort());
   await page.getByRole('button', { name: 'PDF', exact: true }).last().click();
   const status = page.getByTestId('out-status');
   await expect(status).toContainText('產生失敗');

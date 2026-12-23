@@ -16,6 +16,10 @@ test('設定「說明與隱私」：關於卡有版本、GPL-3.0、原始碼與�
   await expect(card.getByRole('link', { name: '回報問題' })).toHaveAttribute('href', /\/issues$/);
 });
 
+test.describe('檢查更新', () => {
+  // Service Worker 接手後的請求 page.route 攔不到，這裡要假造 version.json，所以不讓它註冊
+  test.use({ serviceWorkers: 'block' });
+
 test('關於卡「檢查更新」：線上版本較新時告知正在下載（#355）', async ({ page }) => {
   await page.route('**/version.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '9.9.9', commit: 'x' }) }));
   await page.goto('./');
@@ -23,6 +27,7 @@ test('關於卡「檢查更新」：線上版本較新時告知正在下載（#3
   await settingsTab(page, 'help');
   await page.getByTestId('check-update').click();
   await expect(page.getByTestId('check-update-result')).toContainText('線上已有 9.9.9');
+});
 });
 
 test('檔案格式不支援：錯誤提示有「重新選擇」（再開檔案視窗）與「看匯出教學」', async ({ page }) => {
