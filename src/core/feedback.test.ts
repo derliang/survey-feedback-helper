@@ -213,3 +213,11 @@ describe('互評用文字標籤作答（Issue #258）', () => {
     expect(r.targets[0]?.items[0]?.mean).toBe(2);
   });
 });
+
+describe('被評者顯示姓名', () => {
+  it('中文姓名中間的全形／半形空白不顯示；英文姓名保留空格', () => {
+    const res = summarizeFeedback([rec(1, '甲', '王　小明', [4]), rec(2, '乙', '王小明', [5]), rec(3, '丙', 'Alex Lin', [3])], items.slice(0, 1), { scale: { min: 1, max: 5 } });
+    expect(res.targets.map((t) => t.person.name).sort()).toEqual(['Alex Lin', '王小明']);
+    expect(res.targets.find((t) => t.person.name === '王小明')?.raters).toBe(2);
+  });
+});

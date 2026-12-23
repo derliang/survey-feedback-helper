@@ -34,6 +34,12 @@ export interface FeedbackRecord {
   comment?: Cell;
 }
 
+/** 名次表與回饋單顯示的姓名：同一人有「王小明」「王　小明」兩種寫法時不挑原文，含中文的姓名一律去掉中間空白。 */
+function tidyName(p: PersonRef): PersonRef {
+  if (typeof p.name !== 'string' || !/[\u3400-\u9fff]/.test(p.name)) return p;
+  return { ...p, name: p.name.replace(/[\s]+/g, '') };
+}
+
 /**
  * 填寫者與被評者是不是同一人（自評）：比對鍵相同即是。
  * 只有一邊有班級時（例如表單有「填寫者班級」、沒有被評者班級欄），改成不看班級比對（Issue #242）；
@@ -207,7 +213,7 @@ export function summarizeFeedback(
     });
     return {
       key,
-      person: a.person,
+      person: tidyName(a.person),
       raters: a.raterCount,
       items: itemStats,
       total: wsum > 0 ? total / wsum : null,
