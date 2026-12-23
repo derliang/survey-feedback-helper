@@ -192,3 +192,22 @@ describe('#126 同人多票時間缺失', () => {
     expect(ex.decisions.map((d) => d.included)).toEqual([false, false]); // 缺時間票時間異常被排除；另一張因多票規則被排除（列順序）
   });
 });
+
+describe('#378 作答幾乎對不到名單的職位不套名單', () => {
+  const csv = '班級,座號,姓名,手機放櫃子,班長\n301,1,王小明,贊成,王小明\n301,2,李小華,贊成,李小華\n301,3,陳大文,反對,王小明\n';
+  const s = session(csv, { 班級: 'class', 座號: 'seat', 姓名: 'name', 手機放櫃子: 'choice', 班長: 'choice' }, 'vote', R3);
+
+  it('贊成／反對照常計票，人名職位仍比對名單', () => {
+    const [rule, leader] = runVote(s, defaultStatsOpts()).positions;
+    expect(rule!.tally.rows.map((r) => [r.name, r.votes])).toEqual([['贊成', 2], ['反對', 1]]);
+    expect(rule).toMatchObject({ rosterMismatch: true, rosterApplied: false });
+    expect(leader).toMatchObject({ rosterMismatch: false, rosterApplied: true });
+    expect(leader!.tally.rows).toHaveLength(3); // 0 票者也列出
+  });
+  it('老師可以改回套用名單', () => {
+    const o = { ...defaultStatsOpts(), rosterVote: { [s.cols[3]!.index]: true } };
+    const rule = runVote(s, o).positions[0]!;
+    expect(rule.rosterApplied).toBe(true);
+    expect(rule.tally.invalid).toBe(3);
+  });
+});

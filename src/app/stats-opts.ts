@@ -21,6 +21,8 @@ export interface StatsOpts {
   ballotOverrides: Record<number, boolean>;
   /** 同票改由老師指定時：職位欄位 index → 指定的當選者。 */
   tieManual: Record<number, string[]>;
+  /** 老師指定這個職位要不要比對學生名單（欄位 index）；沒指定時依作答自動判斷（Issue #378）。 */
+  rosterVote?: Record<number, boolean>;
 }
 
 export function defaultStatsOpts(): StatsOpts {

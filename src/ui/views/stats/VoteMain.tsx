@@ -75,6 +75,18 @@ export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean
           <h3>{p.col.label}</h3>
           <SeatStepper value={p.seats} onChange={(n) => setStats({ seats: { ...st.stats.seats, [p.col.index]: n } })} />
         </header>
+        {p.rosterMismatch && (
+          <Notice
+            kind="info"
+            actions={
+              <button class="btn secondary small" type="button" onClick={() => setStats({ rosterVote: { ...st.stats.rosterVote, [p.col.index]: !p.rosterApplied } })}>
+                {p.rosterApplied ? vt().rules.rosterSkip : vt().rules.rosterOn}
+              </button>
+            }
+          >
+            {p.rosterApplied ? vt().rules.rosterForced : vt().rules.rosterOff}
+          </Notice>
+        )}
         <div class="tiles">
           <Tile label={extra().stats.ballots} value={String(p.tally.validBallots)} />
           <div class="tile on-soft">
