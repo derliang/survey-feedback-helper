@@ -260,3 +260,22 @@ describe('候補、同票老師指定與防弊件數（#175）', () => {
     expect(countVoteIssues(detectVoteIssues(bs))).toEqual({ multi: 1, self: 1, time: 0, blank: 1 });
   });
 });
+
+describe('數字開頭的選項不併在一起（Issue #377）', () => {
+  const tally = (picks: string[]) => {
+    const bs = picks.map((p, i) => ballot(i, `v${i}`, { 班長: p }));
+    return tallyPosition(bs, decideInclusion(bs, detectVoteIssues(bs)), '班長').rows.map((r) => [r.name, r.votes]);
+  };
+  it('日期、方案編號、班級是不同選項', () => {
+    expect(tally(['5月1日', '6月1日', '6月1日'])).toEqual([['6月1日', 2], ['5月1日', 1]]);
+    expect(tally(['1號方案', '2號方案'])).toHaveLength(2);
+    expect(tally(['101班', '102班'])).toHaveLength(2);
+    expect(tally(['12/5', '13/5'])).toHaveLength(2);
+  });
+  it('同一座號的各種寫法仍算同一人（#260、#243）', () => {
+    expect(tally(['01 王小明', '王小明', '1、王小明', '301 01 王小明', '1號王小明'])).toEqual([[expect.any(String), 5]]);
+  });
+  it('同一格填兩個去前綴後相同的選項，是兩個', () => {
+    expect(pickNames('1號方案、2號方案')).toHaveLength(2);
+  });
+});
