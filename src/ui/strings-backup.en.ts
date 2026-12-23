@@ -20,12 +20,6 @@ export const defaultsStringsEn: Widen<typeof defaultsStrings> = {
     filenameRule: 'File name rule',
     keywords: 'Keyword alerts (separate with commas)',
   },
-  toggles: {
-    deidentify: 'Replace names with codes',
-    showOthersNames: 'Show other people’s names',
-    showRawComments: 'Include original comments',
-    showClassCompare: 'Show class comparison',
-  },
   versionLabel: 'Default audience',
   versions: { teacher: 'Teacher version', student: 'Student version', parent: 'Parent version' },
   on: 'On',

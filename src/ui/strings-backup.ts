@@ -18,12 +18,6 @@ export const defaultsStrings = {
     filenameRule: '檔名規則',
     keywords: '關鍵字提醒（用逗號分隔）',
   },
-  toggles: {
-    deidentify: '姓名換代號',
-    showOthersNames: '顯示他人姓名',
-    showRawComments: '附上原始留言',
-    showClassCompare: '顯示班級比較',
-  },
   versionLabel: '預設給誰看',
   versions: { teacher: '老師版', student: '學生版', parent: '家長版' },
   on: '開',

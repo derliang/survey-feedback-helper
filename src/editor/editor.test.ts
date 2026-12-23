@@ -185,16 +185,16 @@ describe('三層設定', () => {
   it('後面的層蓋前面的，只蓋有設的欄位；標出來源', () => {
     const l = emptyLayers();
     l.global = { school: '某某國中', filenameRule: '{座號}_{姓名}' };
-    l.byKind = { feedback: { deidentify: true, filenameRule: '{班級}_{姓名}' } };
-    l.run = { deidentify: false, school: undefined };
+    l.byKind = { feedback: { version: 'student', filenameRule: '{班級}_{姓名}' } };
+    l.run = { version: 'teacher', school: undefined };
     const r = resolveSettings(l, 'feedback');
-    expect(r).toMatchObject({ school: '某某國中', deidentify: false, filenameRule: '{班級}_{姓名}', version: 'teacher' });
+    expect(r).toMatchObject({ school: '某某國中', filenameRule: '{班級}_{姓名}', version: 'teacher' });
     expect(resolveSettings(l, 'vote').filenameRule).toBe('{座號}_{姓名}');
     const s = settingSources(l, 'feedback');
     expect(s.school).toBe('global');
     expect(s.filenameRule).toBe('kind');
-    expect(s.deidentify).toBe('run');
-    expect(s.version).toBe('default');
+    expect(s.version).toBe('run');
+    expect(s.keywords).toBe('default');
   });
 });
 
@@ -346,12 +346,12 @@ describe('備份合併', () => {
     a.settings.global = { school: '甲校' };
     a.images = { x: 'data:image/png;base64,AA' };
     const b = emptyEditorData();
-    b.settings.global = { school: '乙校', deidentify: true };
+    b.settings.global = { school: '乙校', version: 'student' };
     b.settings.byKind = { vote: { version: 'student' } };
     b.images = { x: 'data:image/png;base64,BB', y: 'data:image/png;base64,CC' };
     b.overrides = { s1: { 甲: { blocks: {} } } };
     const m = mergeEditorData(a, b);
-    expect(m.settings.global).toEqual({ school: '甲校', deidentify: true });
+    expect(m.settings.global).toEqual({ school: '甲校', version: 'student' });
     expect(m.settings.byKind.vote).toEqual({ version: 'student' });
     expect(m.images.x).toBe('data:image/png;base64,AA');
     expect(Object.keys(m.images)).toHaveLength(2);

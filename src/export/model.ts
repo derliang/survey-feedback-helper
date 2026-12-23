@@ -138,9 +138,13 @@ export function diffText(a: number, b: number, digits = 1): string {
   return Number(s) === 0 ? `+${(0).toFixed(digits)}` : (Number(s) > 0 ? '+' : '') + s;
 }
 
-/** 去掉表單檔名帶來的「(回覆)」「(Responses)」「(Form Responses 1)」與多餘空白（#144）。 */
+/** 去掉表單檔名帶來的「(回覆)」「(Responses)」「(Form Responses 1)」「 - 表單回覆 1」與多餘空白（#144、#298）。 */
 export function cleanTopic(topic: string): string {
-  return topic.replace(/\s*\((回覆|responses|form responses \d*)\)/gi, '').replace(/\s+/g, ' ').trim();
+  return topic
+    .replace(/\s+-\s+(表單回覆|表單回應|form responses)\s*\d*\s*$/i, '')
+    .replace(/\s*\((回覆|回應|responses|form responses \d*)\)/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** 填完變數後的標題整理：頭尾空白去掉；事項名稱本身已含「回饋單」時，不再重複結尾的「回饋單」（#144）。 */
