@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { binDistribution, crossTab, groupMeans, splitMulti, summarizeChoice, summarizeLikert, summarizeOpen } from './survey';
+import { binDistribution, groupMeans, splitMulti, summarizeChoice, summarizeLikert, summarizeOpen } from './survey';
 
 describe('splitMulti', () => {
   it('無清單時依逗號（全形、頓號）拆並去重', () => {
@@ -75,20 +75,9 @@ describe('summarizeLikert（0～10）', () => {
   });
 });
 
-describe('summarizeOpen / crossTab', () => {
+describe('summarizeOpen', () => {
   it('開放題保留列索引並略過空白', () => {
     expect(summarizeOpen(['很好', '', '  ', '加油'])).toEqual({ answers: [{ row: 0, text: '很好' }, { row: 3, text: '加油' }], blank: 2 });
-  });
-  it('交叉分析：缺任一題者略過', () => {
-    const r = crossTab(['男', '女', '男', '', '女'], ['同意', '同意', '不同意', '同意', null]);
-    expect(r.rowLabels).toEqual(['男', '女']);
-    expect(r.colLabels).toEqual(['同意', '不同意']);
-    expect(r.counts).toEqual([[1, 1], [1, 0]]);
-    expect(r.skipped).toBe(2);
-  });
-  it('長度不同以較短者為準；空輸入', () => {
-    expect(crossTab(['a', 'b'], ['x']).counts).toEqual([[1]]);
-    expect(crossTab([], [])).toEqual({ rowLabels: [], colLabels: [], counts: [], skipped: 0 });
   });
 });
 

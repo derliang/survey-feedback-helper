@@ -34,8 +34,8 @@ import {
   TEMPLATE_ID_PREFIX,
   templateAsSurvey,
 } from "./quick-templates";
-import { templateAsSurveyEn } from "./quick-templates.en";
-import { type StatsOpts, defaultStatsOpts } from "./analysis";
+import { enTemplates, loadEnTemplates } from "./en-templates";
+import { type StatsOpts, defaultStatsOpts } from "./stats-opts";
 import {
   type Review,
   commentTextAt,
@@ -507,7 +507,7 @@ function newId(): string {
 export async function openSurveyFile(file: FileLike): Promise<void> {
   let loaded;
   try {
-    loaded = await sheetsFromFile(file);
+    [loaded] = await Promise.all([sheetsFromFile(file), loadEnTemplates()]);
   } catch (e) {
     set({ error: e instanceof LoadError ? e.reason : "unreadable" });
     return;
@@ -647,7 +647,7 @@ function startSession(
     : undefined;
   if (!hit) {
     // 沒有之前存過的：看看是不是用快速範本的題目建的表單（標題相符就自動帶入）
-    const tpls = [...QUICK_TEMPLATES.map(templateAsSurvey), ...QUICK_TEMPLATES.map(templateAsSurveyEn)];
+    const tpls = [...QUICK_TEMPLATES.map(templateAsSurvey), ...enTemplates()];
     hit = recognizeConfig(
       table.headers,
       tpls.map((t) => ({

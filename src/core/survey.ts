@@ -174,42 +174,6 @@ export function summarizeOpen(cells: readonly Cell[]): { answers: { row: number;
   return { answers, blank };
 }
 
-export interface CrossTab {
-  rowLabels: string[];
-  colLabels: string[];
-  /** counts[r][c]：同時選到列 r 與欄 c 的人數。 */
-  counts: number[][];
-  /** 任一題空白而未計入的人數。 */
-  skipped: number;
-}
-
-/** 交叉分析：兩題單選的人數表。兩欄長度不同時以較短者為準。 */
-export function crossTab(rowCells: readonly Cell[], colCells: readonly Cell[]): CrossTab {
-  const rowLabels: string[] = [];
-  const colLabels: string[] = [];
-  const pairs: [number, number][] = [];
-  let skipped = 0;
-  const n = Math.min(rowCells.length, colCells.length);
-  const idx = (labels: string[], t: string): number => {
-    const i = labels.indexOf(t);
-    if (i >= 0) return i;
-    labels.push(t);
-    return labels.length - 1;
-  };
-  for (let i = 0; i < n; i++) {
-    const a = cellText(rowCells[i]);
-    const b = cellText(colCells[i]);
-    if (a === '' || b === '') {
-      skipped++;
-      continue;
-    }
-    pairs.push([idx(rowLabels, a), idx(colLabels, b)]);
-  }
-  const counts = rowLabels.map(() => colLabels.map(() => 0));
-  for (const [r, c] of pairs) (counts[r] as number[])[c] = ((counts[r] as number[])[c] ?? 0) + 1;
-  return { rowLabels, colLabels, counts, skipped };
-}
-
 export interface GroupMeans {
   groupLabels: string[];
   /** 各組有分組答案的人數（含沒回答量表題的人）。 */
