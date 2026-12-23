@@ -3,7 +3,7 @@
 // 另外 build 一個只給測試用的探針頁（tests/e2e/export-probe），不影響正式 dist。
 import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -31,6 +31,8 @@ test.beforeAll(async () => {
     configFile: false,
     build: { outDir: out, emptyOutDir: true, target: 'es2022' },
   });
+  // Service Worker 安裝時要讀 precache.json（#340，讀不到就安裝失敗）；探針頁不需要預先快取任何檔案
+  writeFileSync(join(out, 'precache.json'), '[]');
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     requests.push(url.pathname);
@@ -65,7 +67,12 @@ test('瀏覽器內完整輸出流程，字型與 wasm 由 Service Worker 快取'
   // 等 Service Worker 控制頁面並確認快取內容
   await page.evaluate(() => navigator.serviceWorker.ready);
   // Service Worker 是在 ready 之後才非同步把字型與 wasm 寫進快取；機器吃重時會晚一點，所以輪詢而不是只看一次
-  const cachedPaths = () => page.evaluate(async () => (await (await caches.open('sfh-assets-v1')).keys()).map((k) => new URL(k.url).pathname));
+  // 快取名稱跟著字型與 wasm 的雜湊換（#341），用前綴找
+  const cachedPaths = () =>
+    page.evaluate(async () => {
+      const name = (await caches.keys()).find((k) => k.startsWith('sfh-assets-'));
+      return name ? (await (await caches.open(name)).keys()).map((k) => new URL(k.url).pathname) : [];
+    });
   await expect.poll(async () => (await cachedPaths()).some((p) => p.endsWith('NotoSansTC-VF.woff2')), { timeout: 15_000 }).toBe(true);
   await expect.poll(async () => (await cachedPaths()).some((p) => p.endsWith('.wasm')), { timeout: 15_000 }).toBe(true);
 

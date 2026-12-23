@@ -43,6 +43,8 @@ function precachePlugin(): Plugin {
       exportOnly.clear();
       for (const [file, chunk] of Object.entries(bundle)) {
         if (chunk.type === 'chunk' && isExportOnlyChunk(chunk.moduleIds)) exportOnly.add(file);
+        // WOFF2 解壓的 Worker 是另外打包的（在這裡是 asset），同樣只在輸出時用到
+        if (/(^|\/)woff2\.worker-[^/]*\.js$/.test(file)) exportOnly.add(file);
       }
     },
     closeBundle() {

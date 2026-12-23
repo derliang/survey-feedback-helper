@@ -18,6 +18,8 @@
 
 測試資料一律虛構；xlsx 在測試時才用 `tests/e2e/fixtures.ts` 的 `makeXlsx` 產生，repo 內不放任何 xlsx／csv。
 
+`tests/e2e/acceptance.spec.ts`：四種問卷類型 × 繁中／英文 × 三種畫面逐頁巡檢（無橫向溢出、可操作元件都有名稱、無 console 錯誤），以及重複填答取捨、改寫留言、英文介面輸出。
+
 ## 已知尚未涵蓋
 
 - 真機測試（iOS Safari、Android Chrome）：見 [real-device-checklist.md](real-device-checklist.md)，需要人拿真的裝置。

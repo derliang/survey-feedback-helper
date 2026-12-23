@@ -25,7 +25,7 @@ async function toOutput(page: Page) {
 test('輸出進行中：有「請不要關閉」與取消；取消後不下載、顯示已取消', async ({ page }) => {
   test.setTimeout(90_000);
   await toOutput(page);
-  await page.route('**/fonts/*.woff2', async (route) => {
+  await page.route('**/fonts/*.woff2*', async (route) => {
     await new Promise((r) => setTimeout(r, 2000));
     await route.continue();
   });
@@ -42,7 +42,7 @@ test('輸出進行中：有「請不要關閉」與取消；取消後不下載�
 test('輸出失敗：說明原因與替代做法，可再試一次、可關閉', async ({ page }) => {
   test.setTimeout(90_000);
   await toOutput(page);
-  await page.route('**/fonts/*.woff2', (route) => route.abort());
+  await page.route('**/fonts/*.woff2*', (route) => route.abort());
   await page.getByRole('button', { name: 'PDF', exact: true }).last().click();
   const status = page.getByTestId('out-status');
   await expect(status).toContainText('產生失敗');

@@ -75,7 +75,8 @@ test('PWA 快取只放程式本身，不放問卷資料', async ({ page }) => {
     });
   await expect.poll(async () => (await list()).length, { timeout: 15_000 }).toBeGreaterThan(3);
   const urls = await list();
-  expect(urls.every((u) => /\/survey-feedback-helper\/(.*\.(js|css|png|webmanifest|html)|)$/.test(u))).toBe(true);
+  // __sfh-meta 是 Service Worker 記版本與安裝時間的中繼資料（#339），不是檔案
+  expect(urls.filter((u) => !/\/survey-feedback-helper\/(.*\.(js|css|png|webmanifest|html)|__sfh-meta|)$/.test(u))).toEqual([]);
 });
 
 test('鍵盤：Tab 先到「跳到主要內容」；面板內 Tab 循環、Esc 關閉並還原焦點', async ({ page }, info) => {

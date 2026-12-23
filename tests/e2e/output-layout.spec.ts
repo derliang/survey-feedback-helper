@@ -106,7 +106,7 @@ test('桌機：更多選單有列印視窗；觸控裝置沒有', async ({ page 
   const more = page.getByRole('button', { name: '更多' });
   if (info.project.name === 'desktop') {
     await more.click();
-    await expect(page.getByRole('button', { name: '開啟瀏覽器列印視窗' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '開啟瀏覽器列印視窗' })).toBeVisible();
   } else {
     await expect(more).toHaveCount(0);
   }
