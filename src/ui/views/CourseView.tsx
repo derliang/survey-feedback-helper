@@ -500,7 +500,7 @@ function MoveSheet(props: { id: string; onClose: () => void; onMove: (to: string
               <span class="radio" aria-hidden="true" />
               <span class="mo-main">
                 <strong>{name ?? C().pending}</strong>
-                {name !== null && <span class="rb-note">{`${cs(name).filled}／${cs(name).capacity}`}</span>}
+                {name !== null && <span class="rb-note">{`${cs(name).filled}${S.slash}${cs(name).capacity}`}</span>}
                 {tags(name).map((t) => (
                   <span key={t.text} class={`tag${t.kind ? ` ${t.kind}` : ''}`}>
                     {t.text}
@@ -555,7 +555,7 @@ function Roster(props: RosterProps) {
     <div class="roster-panel" data-testid="roster-panel">
       <div class="roster-head">
         <h3>
-          {props.name ?? C().pending} <span class="hint">{props.name === null ? C().people(all.length) : `${all.length}／${info?.capacity ?? 0}`}</span>
+          {props.name ?? C().pending} <span class="hint">{props.name === null ? C().people(all.length) : `${all.length}${S.slash}${info?.capacity ?? 0}`}</span>
         </h3>
         {props.name !== null && info && (info.full || info.over > 0) && (
           <span class="tag warn">{info.over > 0 ? C().overTag(info.over) : C().fullTag}</span>
@@ -731,7 +731,7 @@ function Result(props: { onRules: () => void }) {
               {ds.warn && <span class="tag warn">{C().dropOver}</span>}
             </span>
             <span class="cr-n">
-              {co.filled}／{co.capacity}
+              {co.filled}{S.slash}{co.capacity}
             </span>
           </span>
           <Bar value={co.filled} max={co.capacity} bad={bad} />
@@ -788,7 +788,7 @@ function Result(props: { onRules: () => void }) {
         <div class="tile" data-testid="tile-assigned">
           <span class="tile-l">{C().tileAssigned}</span>
           <span class="tile-n">
-            {sum.assigned}／{sum.total}
+            {sum.assigned}{S.slash}{sum.total}
           </span>
         </div>
         <div class="tile" data-testid="tile-first">

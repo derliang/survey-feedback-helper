@@ -334,7 +334,7 @@ function Templates() {
             {tpl.questions.map((q) => (
               <li key={q.text}>
                 {q.text}
-                <span class="hint"> — {questionHintL(q, tpl.scale, lang)}</span> {T.todoCheck && <span class="todo-check">（{T.todoCheck}）</span>}
+                <span class="hint"> — {questionHintL(q, tpl.scale, lang)}</span> {T.todoCheck && <span class="todo-check">{S.paren(T.todoCheck)}</span>}
               </li>
             ))}
           </ol>

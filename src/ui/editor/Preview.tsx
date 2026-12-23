@@ -1,5 +1,6 @@
 // 頁面預覽：直接畫範本（不是輸出檔），每個區塊可選取、可雙擊改字。資料區塊畫示意（真正的數字在輸出時才填）。
 import { ed, statLabelUi } from '../strings-editor';
+import { strings as S } from '../strings';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fillVars } from '../../export/model';
 import { describeCondition } from '../../editor/condition';
@@ -260,7 +261,7 @@ export function Preview(props: {
         <Block key={b.id} b={b} c={ctx} />
       ))}
       <div class="pv-foot" style={{ fontSize: 9 * s }}>
-        {fillVars(p.footerText, vars)}｜{ed().pvPage1}
+        {fillVars(p.footerText, vars)}{S.pipe}{ed().pvPage1}
       </div>
     </div>
   );

@@ -146,7 +146,7 @@ export default function CourseOutput() {
                   {x.name} <span class="hint">{O().applied(x.firstChoice)}</span>
                 </span>
                 <span class="hit-n">
-                  {x.filled}／{x.capacity}
+                  {x.filled}{S.slash}{x.capacity}
                 </span>
                 <div class={`cbar${x.over > 0 || x.suggestClose ? ' bad' : ''}`} aria-hidden="true">
                   <span style={{ width: `${x.capacity <= 0 ? 0 : Math.min(100, Math.round((x.filled / x.capacity) * 100))}%` }} />

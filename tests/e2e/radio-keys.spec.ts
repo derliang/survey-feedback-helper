@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 test('外觀與語言單選群組：只停一次 Tab，方向鍵切換', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: '設定', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '設定' })).toBeVisible(); // 設定頁是延遲載入的
   const group = page.getByRole('radiogroup', { name: '外觀' });
   // 手機要切到「進階與資訊」分頁；平板、桌機從左側清單點開
   const tab = page.getByRole('tab', { name: '進階與資訊' });

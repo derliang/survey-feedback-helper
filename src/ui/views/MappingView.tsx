@@ -77,14 +77,14 @@ export function MappingView() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     ) : (
-      <button type="button" class="icbtn" aria-label={`${S.mapping.rename}：${c.label}`} onClick={() => setRenaming(c.index)}>
+      <button type="button" class="icbtn" aria-label={`${S.mapping.rename}${S.colon}${c.label}`} onClick={() => setRenaming(c.index)}>
         <Icon name="pencil" />
       </button>
     );
 
   const row = (c: ColumnInfo) => (
     <li key={c.index} class="map-row">
-      <button type="button" class={`rowbtn${c.confirm ? ' needs' : ''}`} onClick={() => setEditing(c)} aria-label={`${c.label}：${S.mapping.roles[c.role ?? 'ignore']}`}>
+      <button type="button" class={`rowbtn${c.confirm ? ' needs' : ''}`} onClick={() => setEditing(c)} aria-label={`${c.label}${S.colon}${S.mapping.roles[c.role ?? 'ignore']}`}>
         <span class="rb-main">
           <strong>{c.label}</strong>
           <span class="rb-note">{c.samples.slice(0, c.role === 'preference' ? 1 : 3).join(extra().mapping.sep) || extra().mapping.noData}</span>
@@ -134,10 +134,10 @@ export function MappingView() {
               <li key={c.index} class="pref-row">
                 <span class="tag accent">{S.mapping.rankTag(i + 1)}</span>
                 <span class="pr-name">{c.label}</span>
-                <button type="button" class="icbtn" disabled={i === 0} aria-label={`${S.mapping.moveUp}：${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, -1))}>
+                <button type="button" class="icbtn" disabled={i === 0} aria-label={`${S.mapping.moveUp}${S.colon}${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, -1))}>
                   ↑
                 </button>
-                <button type="button" class="icbtn" disabled={i === prefs.length - 1} aria-label={`${S.mapping.moveDown}：${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, 1))}>
+                <button type="button" class="icbtn" disabled={i === prefs.length - 1} aria-label={`${S.mapping.moveDown}${S.colon}${c.label}`} onClick={() => setCols((cols) => movePref(cols, c.index, 1))}>
                   ↓
                 </button>
               </li>
@@ -147,7 +147,7 @@ export function MappingView() {
       )}
       {grid && (
         <Notice kind="info" title={S.mapping.gridTitle(grid.members.length)}>
-          {grid.question}：{grid.members.map((m) => m.label).join(' → ')}{' '}
+          {grid.question}{S.colon}{grid.members.map((m) => m.label).join(' → ')}{' '}
           <button class="btn ghost small" type="button" aria-expanded={showGrid} onClick={() => setShowGrid(!showGrid)}>
             {showGrid ? S.mapping.collapse : S.mapping.expand}
           </button>{' '}
@@ -169,7 +169,7 @@ export function MappingView() {
             {grid.unmatched.map((u) => (
               <span key={u.index} class="merge-row">
                 <span>
-                  {u.label} <span class="hint">{u.samples.slice(0, 2).join('、')}</span>
+                  {u.label} <span class="hint">{u.samples.slice(0, 2).join(S.listSep)}</span>
                 </span>
                 <span class="merge-btns">
                   {u.role === 'ignore' ? (

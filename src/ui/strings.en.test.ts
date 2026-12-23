@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { strings } from './strings';
 import { en } from './strings.en';
 import { backupStrings, defaultsStrings } from './strings-backup';
@@ -156,5 +159,35 @@ describe('英文：範本編輯器字串（strings-editor）', () => {
     expect(edEn.indivNote('Amy', 3)).toContain('Amy');
     expect(blockNameUi({ kind: 'hero' })).toBe('標題區');
     expect(blockNameUi({ kind: 'hero', label: '自訂' })).toBe('自訂');
+  });
+});
+
+// #324：畫面元件裡不寫死中文或全形標點，一律走字串檔（資料鍵名、比對用字串列在白名單）。
+describe('TSX 不寫死中文', () => {
+  const CJK = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/;
+  const ALLOW = [
+    /範例-\$\{seat\}/, // 範例學生的資料鍵
+    /姓名: stu\.plain/, // 範本變數名
+    /text: '\{老師評語\}'/, // 範本變數
+    /labelUnits =/, // 判斷字寬的字元範圍
+    /const tail = \//, // 避頭標點
+    /下載失敗\/i\.test/, // 比對錯誤訊息
+    /=== 'Google 試算表'/, // 比對資料來源標籤
+    /＋/, // 加號圖示
+    /name: '老師評語'/, // 範本變數名
+    /split\(\/\[,，、\]\/\)/, // 使用者輸入的分隔符
+  ];
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : []));
+  it('src/ui 的元件', () => {
+    const bad = files(fileURLToPath(new URL('.', import.meta.url))).flatMap((f) =>
+      readFileSync(f, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+        .split(/\r?\n/)
+        .map((l, i) => [l.replace(/(^|\s)\/\/.*$/, ''), i + 1] as const)
+        .filter(([l]) => CJK.test(l) && !ALLOW.some((a) => a.test(l)))
+        .map(([l, i]) => `${f}:${i} ${l.trim()}`),
+    );
+    expect(bad).toEqual([]);
   });
 });

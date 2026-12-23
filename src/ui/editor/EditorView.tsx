@@ -257,7 +257,7 @@ function Edit({ e }: { e: ES }) {
       if (!window.open(url, '_blank')) {
         const a = document.createElement('a');
         a.href = url;
-        a.download = `試印-${t0.name}.pdf`;
+        a.download = ed().testPrintName(t0.name);
         a.click();
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000);

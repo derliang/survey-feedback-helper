@@ -15,7 +15,7 @@ const ITEM_OF: Record<Sub, PrepItem['key']> = { type: 'type', mapping: 'mapping'
 
 function nextAction(items: PrepItem[]): { sub: Sub; label: string } | null {
   const open = items.find((i) => i.state === 'todo' || i.state === 'attention');
-  if (open) return { sub: SUB_OF[open.key], label: `${S.prep.next}：${S.prep.items[open.key].replace(extra().prep.optional, '')}` };
+  if (open) return { sub: SUB_OF[open.key], label: `${S.prep.next}${S.colon}${S.prep.items[open.key].replace(extra().prep.optional, '')}` };
   return null;
 }
 

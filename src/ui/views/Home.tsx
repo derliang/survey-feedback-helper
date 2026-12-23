@@ -218,7 +218,7 @@ export function Home() {
                       <button
                         class="card-btn"
                         type="button"
-                        aria-label={`${r.name}，${S.home.kindNames[r.kind]}`}
+                        aria-label={`${r.name}${S.inputSep}${S.home.kindNames[r.kind]}`}
                         onClick={() => {
                           set({ pendingRecent: r.id });
                           fileRef.current?.click();

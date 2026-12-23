@@ -48,7 +48,7 @@ function VoteDup({ s, g, onApply, rowNo }: { s: Session; g: DuplicateGroup; onAp
               <ul class="plain-list">
                 {picks.map(([label, who]) => (
                   <li key={label}>
-                    {label}：{who}
+                    {label}{S.colon}{who}
                   </li>
                 ))}
               </ul>
@@ -130,14 +130,14 @@ export function CheckView() {
         <ul class="issue-list">
           {report.titleClusters.map((cl) => (
             <li key={cl.canonical} class="issue">
-              <strong>{cl.variants.map((v) => `「${v.text}」×${v.count}`).join('、')}</strong>
+              <strong>{cl.variants.map((v) => `${S.quote(v.text)}×${v.count}`).join(S.listSep)}</strong>
               <div class="btn-row">
                 <button
                   class="btn primary small"
                   type="button"
                   onClick={() => setSession((cur) => ({ titleMerges: { ...cur.titleMerges, ...Object.fromEntries(cl.variants.map((v) => [v.text, cl.canonical])) } }))}
                 >
-                  {S.check.merge}「{cl.canonical}」
+                  {S.check.merge}{S.quote(cl.canonical)}
                 </button>
               </div>
             </li>

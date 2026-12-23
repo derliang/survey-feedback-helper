@@ -618,7 +618,7 @@ function VoteRulesCard({ v }: { v: VoteResult }) {
           <ul class="plain-list">
             {v.positions.map((p) => (
               <li key={p.col.index}>
-                {p.col.label}：{R.previewElected} {p.election.elected.join(S.listSep) || R.none}
+                {p.col.label}{S.colon}{R.previewElected} {p.election.elected.join(S.listSep) || R.none}
                 {p.election.alternates.length > 0 && `${S.clauseSep}${R.previewAlt} ${p.election.alternates.join(S.listSep)}`}
               </li>
             ))}
@@ -834,15 +834,15 @@ export function StatsView() {
   const o = st.stats;
   const advSummary = fb
     ? [
-        `${ui().advTrim}：${o.trim === 0 ? ui().advTrimOff : ui().advTrimOne}`,
-        `${ui().advReversed}：${ui().advReversedN(o.reversed.length)}`,
-        ...(hasComments ? [`${ui().advWords}：${ui().advWordsN(st.review?.keywords.length ?? 0)}`] : []),
+        `${ui().advTrim}${S.colon}${o.trim === 0 ? ui().advTrimOff : ui().advTrimOne}`,
+        `${ui().advReversed}${S.colon}${ui().advReversedN(o.reversed.length)}`,
+        ...(hasComments ? [`${ui().advWords}${S.colon}${ui().advWordsN(st.review?.keywords.length ?? 0)}`] : []),
       ].join('・')
     : vote
-      ? `${ui().advRules}：${[S.stats.ruleMultiOpts[o.voteRules.multi], S.stats.ruleSelfOpts[o.voteRules.self], S.stats.ruleTimeOpts[o.voteRules.time]].join('・')}`
+      ? `${ui().advRules}${S.colon}${[S.stats.ruleMultiOpts[o.voteRules.multi], S.stats.ruleSelfOpts[o.voteRules.self], S.stats.ruleTimeOpts[o.voteRules.time]].join('・')}`
       : [
-          ...(hasScoreQ ? [`${ui().advReversed}：${ui().advReversedN(o.reversed.length)}`] : []),
-          ...(hasComments ? [`${ui().advWords}：${ui().advWordsN(st.review?.keywords.length ?? 0)}`] : []),
+          ...(hasScoreQ ? [`${ui().advReversed}${S.colon}${ui().advReversedN(o.reversed.length)}`] : []),
+          ...(hasComments ? [`${ui().advWords}${S.colon}${ui().advWordsN(st.review?.keywords.length ?? 0)}`] : []),
         ].join('・');
   const hasAdvanced = fb !== null || vote !== null || (qs !== null && (hasComments || hasScoreQ));
   // 審稿卡在右欄（報告回饋）；意見調查的留言題把審稿卡當成結果放在主欄

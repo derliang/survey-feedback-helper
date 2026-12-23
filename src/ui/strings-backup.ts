@@ -26,6 +26,8 @@ export const defaultsStrings = {
 
 export const backupStrings = {
   title: '備份與還原',
+  fileName: '問卷小幫手整包備份.json',
+  fileNameBefore: '問卷小幫手整包備份（還原前）.json',
   hasTitle: '備份檔包含以下資料：',
   has: '問卷設定、名單對照、審稿進度、各層設定、我的範本、個別學生版本、圖片。',
   notTitle: '備份檔不包含以下資料：',
