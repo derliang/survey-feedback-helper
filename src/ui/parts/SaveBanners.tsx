@@ -1,4 +1,4 @@
-import { downloadReview, downloadSettings, loadCourse, loadReview, reauthorize, set, useApp } from '../../app/store';
+import { downloadReview, downloadSettings, loadCourse, loadReview, reauthorize, retrySettings, set, useApp } from '../../app/store';
 import { isTouchDevice } from '../../storage';
 import { strings as S } from '../strings';
 import { Icon, TopBanner } from './parts';
@@ -69,6 +69,18 @@ export function SaveBanners() {
           }
         >
           {S.folder.dirtyTitle}
+        </TopBanner>
+      )}
+      {st.settingsLocked && (
+        <TopBanner
+          id="settings-locked"
+          action={
+            <button class="btn secondary small" type="button" data-testid="banner-retry-settings" onClick={() => void retrySettings()}>
+              {extra().store.retryRead}
+            </button>
+          }
+        >
+          {extra().store.settingsLocked}
         </TopBanner>
       )}
       {(reviewLocked || courseLocked) && (

@@ -190,6 +190,8 @@ export interface AppState {
   reviewLocked: boolean;
   /** 選課分組檔讀取失敗：同上。 */
   courseLocked: boolean;
+  /** 設定檔讀取失敗：同上（#376）。 */
+  settingsLocked: boolean;
   /** Service Worker 有新版本在等待。 */
   updateReady: boolean;
   /** 使用者已按「稍後再說」。 */
@@ -224,6 +226,7 @@ const initial: AppState = {
   courseUnsaved: false,
   reviewLocked: false,
   courseLocked: false,
+  settingsLocked: false,
   updateReady: false,
   updateDismissed: false,
   offlineReady: false,
@@ -314,16 +317,54 @@ export async function boot(): Promise<void> {
   if (folder.state === "ready") await loadFromFolder();
 }
 
+/* ───────── 設定檔（#376） ───────── */
+
+const settingsCodec: GuardedCodec<FolderData> = { serialize: serializeFolderData, parse: parseFolderData, merge: mergeFolderData };
+/** 原檔讀不到時改存的復原檔名。 */
+let settingsRecovery: string | null = null;
+/** 設定檔的讀寫排成一列，避免讀到一半又被另一次寫入蓋掉。 */
+let settingsQueue: Promise<unknown> = Promise.resolve();
+function queued<T>(job: () => Promise<T>): Promise<T> {
+  const p = settingsQueue.then(job);
+  settingsQueue = p.catch(() => undefined);
+  return p;
+}
+
+function lockSettings(): void {
+  settingsRecovery ??= recoveryFileName(SETTINGS_FILE);
+  set({ settingsLocked: true, toast: extra().store.settingsUnreadable });
+}
+
+function unlockSettings(): void {
+  settingsRecovery = null;
+  set({ settingsLocked: false });
+}
+
 /** 開機時讀回資料夾裡的設定（只給 boot 用；重新授權走 adoptFolder 以免蓋掉記憶體中的修改，#272）。 */
 async function loadFromFolder(): Promise<void> {
   const f = getState().folder;
   if (f.state !== "ready") return;
-  try {
-    const text = await f.store.read(SETTINGS_FILE);
-    if (text !== null) set({ data: parseFolderData(text) });
-  } catch {
-    set({ error: "settings" });
+  await queued(async () => {
+    const r = await guardedRead(f.store, SETTINGS_FILE, settingsCodec);
+    if (r.kind === "locked") lockSettings();
+    else if (r.kind === "ok") set({ data: r.value });
+  });
+}
+
+/** 「重試讀取」：讀得到就解鎖，鎖住期間的修改與檔案合併後寫回；還是讀不到就維持鎖定。 */
+export async function retrySettings(): Promise<void> {
+  const f = getState().folder;
+  if (f.state !== "ready" || !getState().settingsLocked) return;
+  const r = await guardedRead(f.store, SETTINGS_FILE, settingsCodec);
+  if (r.kind === "locked") {
+    set({ toast: extra().store.settingsUnreadable });
+    return;
   }
+  unlockSettings();
+  const { data, dirty } = getState();
+  const next = r.kind === "ok" ? mergeFolderData(r.value, data) : data;
+  if (dirty) await persist(next);
+  else set({ data: next });
 }
 
 export function updatePrefs(p: Partial<Prefs>): void {
@@ -363,18 +404,43 @@ export async function noteFolderWriteError(e: unknown): Promise<string | null> {
 /** 存設定：有資料夾就直接寫；沒有就記下「還沒下載」。 */
 export async function persist(data: FolderData): Promise<void> {
   set({ data });
-  void backupToDrive(data);
+  await queued(writeSettings);
+  void backupToDrive();
+}
+
+async function writeSettings(): Promise<void> {
   const f = getState().folder;
-  if (f.state === "ready") {
-    try {
-      await f.store.write(SETTINGS_FILE, serializeFolderData(data));
-      set({ dirty: false });
-    } catch (e) {
-      const why = await noteFolderWriteError(e);
-      set({ dirty: true, toast: why ?? extra().store.folderWriteFail });
-    }
-  } else {
+  if (f.state !== "ready") {
     set({ dirty: true });
+    return;
+  }
+  const { store } = f;
+  const data = getState().data;
+  try {
+    if (!getState().settingsLocked) {
+      // 寫之前先確認原檔讀得懂；讀不到就鎖住，不覆蓋
+      const text = await store.read(SETTINGS_FILE).catch(async (e: unknown) => {
+        if (await noteFolderWriteError(e)) throw e;
+        return undefined;
+      });
+      try {
+        if (text === undefined) throw new Error("unreadable");
+        if (text !== null) parseFolderData(text);
+      } catch {
+        lockSettings();
+      }
+    }
+    if (getState().settingsLocked) {
+      await store.write(settingsRecovery!, serializeFolderData(data));
+      set({ dirty: true });
+      noticeRecovery(settingsRecovery!);
+      return;
+    }
+    await store.write(SETTINGS_FILE, serializeFolderData(data));
+    set({ dirty: false });
+  } catch (e) {
+    const why = await noteFolderWriteError(e);
+    set({ dirty: true, toast: why ?? extra().store.folderWriteFail });
   }
 }
 
@@ -388,7 +454,8 @@ const alerted = new Set<SaveFailure>();
 export async function backupToDrive(
   data: FolderData = getState().data,
 ): Promise<void> {
-  if (!getState().prefs.cloudBackup) return;
+  // 原檔讀不到時記憶體裡的設定不完整，不能拿去蓋掉雲端那份（#376）
+  if (!getState().prefs.cloudBackup || getState().settingsLocked) return;
   const r = await saveToDrive(serializeFolderData(data));
   if (r.status === "no-token") return;
   if (r.status === "saved") {
@@ -447,15 +514,22 @@ const notifyFolder = (store: FolderStore | null): void => folderListeners.forEac
  */
 async function adoptFolder(store: FolderStore, always: boolean): Promise<void> {
   set({ folder: { state: "ready", store } });
+  unlockSettings();
   notifyFolder(store);
-  const text = await store.read(SETTINGS_FILE);
+  const r = await queued(() => guardedRead(store, SETTINGS_FILE, settingsCodec));
   const { data, dirty } = getState();
+  if (r.kind === "locked") {
+    lockSettings();
+    // 記憶體裡有東西才寫復原檔
+    if (dirty || data.surveys.length || data.rosters.length || data.phrases) await persist(data);
+    return;
+  }
   if (!always && !dirty) {
-    if (text !== null) set({ data: parseFolderData(text) });
+    if (r.kind === "ok") set({ data: r.value });
     return;
   }
   // 資料夾裡已有設定：與目前記憶體中的合併，不覆蓋
-  await persist(text !== null ? mergeFolderData(parseFolderData(text), data) : data);
+  await persist(r.kind === "ok" ? mergeFolderData(r.value, data) : data);
 }
 
 export async function choosePickFolder(): Promise<void> {
@@ -481,6 +555,7 @@ export async function reauthorize(): Promise<void> {
 
 export async function forgetThisFolder(): Promise<void> {
   await forgetFolder();
+  unlockSettings();
   set({ folder: { state: "none" }, data: emptyFolderData() });
   notifyFolder(null);
 }
@@ -837,7 +912,7 @@ function stamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
-export const recoveryFileName = (file: string, at = new Date()): string => file.replace(/\.json$/, `-復原-${stamp(at)}.json`);
+export const recoveryFileName = (file: string, at = new Date()): string => file.replace(/\.(json|sfh)$/, `-復原-${stamp(at)}.$1`);
 
 /**
  * 設定頁的「關鍵字提醒」（#273）：新建的審稿進度把它併進預設提醒詞。設定存在編輯器資料裡（延遲載入），
