@@ -103,7 +103,6 @@ export function DefaultsCard() {
           </div>
         </div>
         {text('filenameRule')}
-        {/* 「姓名換代號」「顯示他人姓名」「附上原始留言」「顯示班級比較」四個開關輸出還沒接上，先不顯示，免得說明與功能不一致（#273）。 */}
         <div class="field">
           <div class="label-row">
             <label class="label" for="def-keywords">

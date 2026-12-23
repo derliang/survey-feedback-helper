@@ -7,12 +7,6 @@ export interface ReportSettings {
   templateId: string;
   /** 個人回饋單檔名規則，例如 `{班級}_{座號}_{姓名}_回饋單`；預設與舊版相同（座號 姓名，座號補兩位）。 */
   filenameRule: string;
-  /** 姓名換代號。 */
-  deidentify: boolean;
-  /** 是否顯示他人姓名（預設匿名）。 */
-  showOthersNames: boolean;
-  showRawComments: boolean;
-  showClassCompare: boolean;
   /** 關鍵字提醒清單。 */
   keywords: string[];
 }
@@ -22,10 +16,6 @@ export const DEFAULT_SETTINGS: ReportSettings = {
   version: 'teacher',
   templateId: '',
   filenameRule: '{座號} {姓名}',
-  deidentify: false,
-  showOthersNames: false,
-  showRawComments: false,
-  showClassCompare: true,
   keywords: [],
 };
 
