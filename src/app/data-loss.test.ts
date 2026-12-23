@@ -1,11 +1,14 @@
 // 資料遺失（#376）：設定檔讀不到時不覆蓋。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boot, forgetThisFolder, getState, persist, retrySettings, set } from './store';
+import { backupToDrive, boot, forgetThisFolder, getState, persist, retrySettings, set } from './store';
 import { SETTINGS_FILE, emptyFolderData, parseFolderData, serializeFolderData } from '../storage/folder-data';
 import * as fsa from '../storage/fsa';
 import * as storage from '../storage';
 import type { FolderData } from '../storage';
 import { memStore } from './test-support';
+
+const saveToDrive = vi.fn();
+vi.mock('./cloud', () => ({ saveToDrive: (...a: unknown[]) => saveToDrive(...a), setCloudToken: () => {}, hasCloudToken: () => true }));
 
 vi.stubGlobal('document', { documentElement: { setAttribute() {}, removeAttribute() {} } });
 
@@ -115,5 +118,25 @@ describe('寫入前重讀並合併（#380）', () => {
     const b = persist(data({ rosters: [roster('old', '舊名單'), roster('a'), roster('b')] }));
     await Promise.all([a, b]);
     expect(file(store).rosters.map((r) => r.id).sort()).toEqual(['a', 'b', 'old']);
+  });
+});
+
+describe('空設定不自動上傳雲端（#381）', () => {
+  beforeEach(() => {
+    saveToDrive.mockReset().mockResolvedValue({ status: 'saved', at: 1 });
+    set({ prefs: { ...getState().prefs, cloudBackup: true } });
+  });
+  afterEach(() => set({ prefs: { ...getState().prefs, cloudBackup: false } }));
+
+  it('沒有問卷、名單、評語時不上傳，改顯示提示', async () => {
+    set({ data: data({ phrases: [{ id: 'c1', name: '鼓勵', phrases: [] }] }) });
+    await backupToDrive();
+    expect(saveToDrive).not.toHaveBeenCalled();
+    expect(getState().toast).toContain('空');
+  });
+  it('有任一項就照常上傳', async () => {
+    set({ data: data({ rosters: [roster('a')] }) });
+    await backupToDrive();
+    expect(saveToDrive).toHaveBeenCalledOnce();
   });
 });

@@ -468,6 +468,11 @@ export async function backupToDrive(
 ): Promise<void> {
   // 原檔讀不到時記憶體裡的設定不完整，不能拿去蓋掉雲端那份（#376）
   if (!getState().prefs.cloudBackup || getState().settingsLocked) return;
+  // 新電腦還沒載入設定時，空的內容會蓋掉雲端那份（#381）
+  if (!data.surveys.length && !data.rosters.length && !data.phrases?.some((c) => c.phrases.length)) {
+    set({ toast: extra().store.cloudEmpty });
+    return;
+  }
   const r = await saveToDrive(serializeFolderData(data));
   if (r.status === "no-token") return;
   if (r.status === "saved") {

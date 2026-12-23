@@ -212,6 +212,7 @@ export const extraZh = {
     reviewLocked: '之前的審稿進度讀不到，原檔先不動；修改會另存成復原檔。',
     courseLocked: '之前的選課分組存檔讀不到，原檔先不動；修改會另存成復原檔。',
     retryRead: '重試讀取',
+    cloudEmpty: '這台目前的設定是空的，先不上傳雲端，以免蓋掉雲端那份。',
   },
   columns: {
     feedback: (scores: number) => `有「填寫者」與「被評對象」兩種姓名欄，並有 ${scores} 題評分，所以判斷是報告回饋。`,
@@ -467,6 +468,7 @@ export const extraEn: Extra = {
     reviewLocked: 'The earlier review progress could not be read. The original file is left untouched; changes go to a recovery file.',
     courseLocked: 'The earlier course-grouping save could not be read. The original file is left untouched; changes go to a recovery file.',
     retryRead: 'Try reading again',
+    cloudEmpty: 'The settings on this device are empty, so nothing was uploaded, to avoid overwriting the copy in the cloud.',
   },
   columns: {
     feedback: (scores) => `There are two name columns (respondent and person rated) and ${scores} rating question(s), so this looks like presentation feedback.`,
