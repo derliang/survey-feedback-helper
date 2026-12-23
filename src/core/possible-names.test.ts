@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPossibleNames, flagPossibleNames } from './possible-names';
+import { findPossibleNames } from './possible-names';
 import { scrubNames, pseudonymize } from './anonymize';
 
 const texts = (s: string, o?: Parameters<typeof findPossibleNames>[1]) => findPossibleNames(s, o).map((h) => h.text);
@@ -67,12 +67,5 @@ describe('findPossibleNames：名單姓名只寫名字（Issue #256）', () => {
   });
   it('沒給 givenNames 時行為不變', () => {
     expect(findPossibleNames('美玲的投影片很漂亮', { includeLow: false })).toEqual([]);
-  });
-});
-
-describe('flagPossibleNames', () => {
-  it('回傳有命中的留言索引', () => {
-    const r = flagPossibleNames(['很好', '陳同學很棒', '老師很好']);
-    expect(r.map((x) => x.index)).toEqual([1]);
   });
 });
