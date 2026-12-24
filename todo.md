@@ -21,6 +21,10 @@
 - [~] **端到端驗收（剩餘）**：已做的 e2e（`survey-flow.spec.ts`、`survey-output.spec.ts`）見[封存](docs/archive/todo-已完成-2026-11-07.md)。**尚未涵蓋**：Excel／Word／PDF 在真實 Word、Excel 的視覺、手機真機、單選題／簡答／詳答的真實 Google 表單匯出標題（單元測試樣本的標題「只有題目文字」是預期，真實匯出仍未實測）。（2026-12-23：Windows 版 Word、Excel 開啟虛構輸出檔的視覺已看過；剩 Mac、手機真機與真實 Google 表單匯出標題，都需要使用者）
 
 
+## 測試員實測
+
+- 測試員第 1 輪（2026-12-24，`main` 50776fd）：開 #385～#397 共 13 張（中 2、低 10、待決定 1，無高），[qa 清單](https://github.com/derliang/survey-feedback-helper/issues?q=is%3Aissue+is%3Aopen+label%3Aqa)、[帳本](docs/qa/ledger.md)。負責：待派
+
 ## 2026-12-23 驗證時發現（未修、未開 Issue）
 
 - [ ] PDF 超長英數字串超出頁面右緣（v0.2.21 也一樣；量到 600.8pt，頁寬 595.3pt）。負責：待派
