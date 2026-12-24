@@ -79,7 +79,7 @@ export const extraZh = {
     recognitionNo: '不是',
   },
   source: { 'Excel 檔': 'Excel 檔', 'CSV／TSV 檔': 'CSV／TSV 檔', 'Google 試算表': 'Google 試算表' } as Record<string, string>,
-  review: { original: '原文：', adoptClean: (n: number) => `採用 ${n} 則沒有提醒詞的留言`, adoptedClean: (n: number) => `已採用 ${n} 則；命中提醒用詞的留言仍要逐筆看。`, undoAdopt: '復原', stale: (n: number) => `有 ${n} 則審稿紀錄對不上目前的資料（試算表可能刪過或排序過回覆），已改回未審，請再看一次。` },
+  review: { original: '原文：', blankRewrite: '改寫內容是空白的；要拿掉這則請按「隱藏」。', adoptClean: (n: number) => `採用 ${n} 則沒有提醒詞的留言`, adoptedClean: (n: number) => `已採用 ${n} 則；命中提醒用詞的留言仍要逐筆看。`, undoAdopt: '復原', stale: (n: number) => `有 ${n} 則審稿紀錄對不上目前的資料（試算表可能刪過或排序過回覆），已改回未審，請再看一次。` },
   roster: {
     status: '狀態',
     rowClass: (n: number) => `第 ${n} 列班級`,
@@ -337,7 +337,7 @@ export const extraEn: Extra = {
     recognitionNo: 'No',
   },
   source: { 'Excel 檔': 'Excel file', 'CSV／TSV 檔': 'CSV/TSV file', 'Google 試算表': 'Google Sheets' } as Record<string, string>,
-  review: { original: 'Original: ', adoptClean: (n) => `Adopt ${n} comment(s) without flagged words`, adoptedClean: (n) => `Adopted ${n}. Comments with flagged words still need a look one by one.`, undoAdopt: 'Undo', stale: (n) => `${n} review decision(s) no longer match the current data (responses may have been deleted or re-sorted in the sheet), so they are back to “not reviewed”. Please check them again.` },
+  review: { original: 'Original: ', blankRewrite: 'The rewrite is empty. To leave this comment out, use “Hide”.', adoptClean: (n) => `Adopt ${n} comment(s) without flagged words`, adoptedClean: (n) => `Adopted ${n}. Comments with flagged words still need a look one by one.`, undoAdopt: 'Undo', stale: (n) => `${n} review decision(s) no longer match the current data (responses may have been deleted or re-sorted in the sheet), so they are back to “not reviewed”. Please check them again.` },
   roster: {
     status: 'Status',
     rowClass: (n) => `Class, row ${n}`,

@@ -44,10 +44,12 @@ function CommentRow({ item, review, mark }: { item: CommentItem; review: Review;
       {editing ? (
         <>
           <textarea class="input area" rows={3} value={draft} aria-label={R.rewrite} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} />
+          {draft.trim() === '' && <p class="hint">{extra().review.blankRewrite}</p>}
           <div class="btn-row">
             <button
               class="btn primary small"
               type="button"
+              disabled={draft.trim() === ''}
               onClick={() => {
                 updateReview((r) => setRewrite(r, item.key, draft));
                 setEditing(false);
@@ -228,11 +230,13 @@ export function PreviewActions(props: { itemKey: string; text: string; hidden: b
       {editing ? (
         <div class="pv-edit">
           <textarea class="input area" rows={3} value={draft} aria-label={R.rewrite} data-testid="pv-draft" onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} />
+          {draft.trim() === '' && <p class="hint">{extra().review.blankRewrite}</p>}
           <div class="btn-row">
             <button
               class="btn primary small"
               type="button"
               data-testid="pv-save"
+              disabled={draft.trim() === ''}
               onClick={() => {
                 updateReview((r) => setRewrite(r, props.itemKey, draft));
                 setEditing(false);

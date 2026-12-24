@@ -1,5 +1,6 @@
 // 名單、名額與改寫的資料正確性（#385～#388）。
 import { describe, expect, it } from 'vitest';
+import { emptyReview, setComment, setRewrite } from './review';
 import { cannotRun, countInput, courseIssues, emptyCourseState } from './course-app';
 import { testSession } from './test-support';
 import { appendRosterRows, parsePastedRoster } from './roster-input';
@@ -35,5 +36,12 @@ describe('自動編號不和已有座號撞號（#387）', () => {
   });
   it('接在現有名單後面貼上時，從最大座號接著編', () => {
     expect(seats('QA丙\nQA丁', [1, 5])).toEqual(['6', '7']);
+  });
+});
+
+describe('空白的改寫不儲存（#388）', () => {
+  it('清成空白或只打空白：維持原狀', () => {
+    const r = setComment(emptyReview('s'), 'k', 'adopt');
+    for (const text of ['', '  \n']) expect(setRewrite(r, 'k', text)).toBe(r);
   });
 });
