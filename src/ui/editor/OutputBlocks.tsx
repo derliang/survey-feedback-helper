@@ -32,7 +32,7 @@ export function Kpis({ b, s }: { b: KpisBlock } & Scale) {
 export function Bars({ b, s }: { b: BarsBlock } & Scale) {
   const pct = (v: number) => `${Math.max(0, Math.min(1, v)) * 100}%`;
   return (
-    <div>
+    <div class="ph-bars">
       {b.legend && <div style={{ fontSize: px(9, s), lineHeight: px(BAR_LEGEND_H, s), color: PLAIN.head }}>{b.legend}</div>}
       {b.rows.map((r, i) => (
         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: px(GEO.barGap, s), minHeight: px(GEO.barRow, s), fontSize: px(10.5, s), color: PLAIN.ink }}>

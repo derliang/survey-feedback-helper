@@ -81,7 +81,7 @@ test('編輯：區塊清單用按鈕上移；多欄與頁面設定', async ({ pa
   const names = () => page.locator('.blk-name').allTextContents();
   const before = await names();
   await page.locator('.blk-name').first().click(); // 桌機左欄的上下鈕只在停留或焦點列顯示
-  await page.getByRole('button', { name: '下移「標題」' }).first().click();
+  await page.getByRole('button', { name: '下移「眉標」' }).first().click();
   const after = await names();
   expect(after[1]).toBe(before[0]);
 
