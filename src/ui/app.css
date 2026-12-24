@@ -627,6 +627,7 @@ label.btn:has(> input[type='file']:disabled) {
 }
 .map-row.quick {
   flex-wrap: wrap;
+  min-width: 0;
 }
 .map-row.quick > .rowbtn {
   flex: 1 1 12rem;
@@ -634,8 +635,9 @@ label.btn:has(> input[type='file']:disabled) {
 }
 .map-row.quick > .map-role {
   width: auto;
-  flex: 1 1 8rem;
-  max-width: min(16rem, calc(100% - 56px));
+  flex: 1 1 0;
+  min-width: 6rem;
+  max-width: 16rem;
 }
 .howto {
   margin-top: var(--sp-3);
