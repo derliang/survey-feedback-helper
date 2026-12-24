@@ -146,3 +146,8 @@ export async function settingsTab(
     await page.getByRole('tab', { name: tab === 'common' ? names.seg.common : names.seg.adv }).click();
   }
 }
+
+/** 欄位對應把系統有把握的欄位收合（5.44 U2）：需要看那些列時先展開。 */
+export async function openSureColumns(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByTestId('map-sure').locator('summary').click();
+}

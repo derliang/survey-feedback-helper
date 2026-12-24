@@ -1,5 +1,5 @@
 import { type Download, type Page, expect, test } from '@playwright/test';
-import { makeXlsx } from './fixtures';
+import { makeXlsx, openSureColumns } from './fixtures';
 
 // 選課分組志願（虛構資料）：12 位學生、4 門課，名額合計 10，所以一定有人進待安排；攝影社只有林十二把它排第 3，一定低於最少開班 2 人。
 const HEADERS = ['時間戳記', '座號', '姓名', '第一志願', '第二志願', '第三志願'];
@@ -71,6 +71,7 @@ test('入口：第五種類型、志願欄順序與新增志願欄', async ({ pa
   // 繁中題型名稱與「每欄僅限一則回應」已於 2026-11-07 核對：標籤撤除
   await expect(page.getByTestId('course-howto')).not.toContainText('待核對');
   await page.getByRole('button', { name: '確認，下一步：欄位對應' }).click();
+  await openSureColumns(page);
   await expect(page.getByRole('button', { name: /^第一志願：/ })).toContainText('志願 1');
   await expect(page.getByRole('button', { name: /^第三志願：/ })).toContainText('志願 3');
   await noOverflow(page);

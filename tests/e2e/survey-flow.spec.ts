@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { type Download, type Page, expect, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { makeXlsx, makeXlsxSheets } from './fixtures';
+import { makeXlsx, makeXlsxSheets, openSureColumns } from './fixtures';
 
 const noOverflow = async (page: Page) => {
   const width = page.viewportSize()!.width;
@@ -225,8 +225,9 @@ test('異常檔案：評分題混入一筆文字，資料檢查列出該列，�
   await rail(page, '問卷類型').click();
   await page.getByRole('radio', { name: /意見調查/ }).click();
   await page.getByRole('button', { name: '確認，下一步：欄位對應' }).click();
+  await openSureColumns(page);
   // 「課程滿意度」仍被認成評分（待確認），不是選擇題
-  await expect(page.getByRole('button', { name: /^課程滿意度：/ })).toContainText('評分');
+  await expect(page.getByRole('combobox', { name: '課程滿意度的用途' })).toHaveValue('score');
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await gotoPrep(page, '資料檢查');
   await page.getByRole('button', { name: /^評分格式異常/ }).click();

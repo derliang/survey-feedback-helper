@@ -222,11 +222,11 @@ test('英文介面：切換後主要畫面變英文，沒翻到的字退回中�
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Choose the survey to work on' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Turn Google Form replies into feedback sheets you can hand out' })).toBeVisible();
   await noOverflow(page);
   // 重新整理後仍是英文
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Choose the survey to work on' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Turn Google Form replies into feedback sheets you can hand out' })).toBeVisible();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsTab(page, 'look', 'en');
   await page.getByRole('radio', { name: '繁體中文' }).click();

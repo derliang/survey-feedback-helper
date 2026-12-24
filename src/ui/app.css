@@ -137,7 +137,8 @@ select {
   position: fixed;
   left: var(--sp-4);
   right: var(--sp-4);
-  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
+  /* 留出底部固定操作列的高度 */
+  bottom: calc(88px + env(safe-area-inset-bottom));
   max-width: 28rem;
   margin-inline: auto;
   border: 1px solid var(--line);
@@ -634,7 +635,7 @@ label.btn:has(> input[type='file']:disabled) {
 .map-row.quick > .map-role {
   width: auto;
   flex: 1 1 8rem;
-  max-width: 16rem;
+  max-width: min(16rem, calc(100% - 56px));
 }
 .howto {
   margin-top: var(--sp-3);

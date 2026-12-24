@@ -144,6 +144,12 @@ test('重新開始會先確認，設定頁有隱私三句與忘記資料夾', as
   await expect(page.getByRole('heading', { name: '把 Google 表單的回覆，變成可以發下去的回饋單' })).toBeVisible();
 });
 
+/** 未保存提醒：寬螢幕是頁頂橫幅；手機要先按頂列的「尚未保存」（5.44 U6）。 */
+async function openUnsaved(page: import('@playwright/test').Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 0) < 600) await page.getByTestId('unsaved-pill').click();
+  await expect(page.getByText('設定有更新，還沒保存')).toBeVisible();
+}
+
 test('不支援資料夾的瀏覽器：退回下載與上傳，認得讀過', async ({ page }) => {
   await page.addInitScript(() => {
     delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker;
@@ -157,7 +163,7 @@ test('不支援資料夾的瀏覽器：退回下載與上傳，認得讀過', as
   await confirmMapping(page);
   // 設定有更新但還沒保存 → 回首頁可下載設定檔
   await page.getByRole('button', { name: '問卷回饋小幫手', exact: true }).click();
-  await expect(page.getByText('設定有更新，還沒保存')).toBeVisible();
+  await openUnsaved(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^(下載設定檔|儲存到檔案)$/ }).click()]);
   expect(download.suggestedFilename()).toBe('問卷小幫手設定.sfh');
   const path = await download.path();
@@ -200,11 +206,12 @@ test('觸控裝置：保存設定送到分享選單，小提示只出現一次',
   await page.getByTestId('file-input').setInputFiles(surveyFile());
   await confirmType(page);
   await confirmMapping(page);
-  await expect(page.getByTestId('unsaved-dot')).toBeVisible();
+  await expect(page.getByTestId('unsaved-dot').or(page.getByTestId('unsaved-pill'))).toBeVisible();
   await page.getByRole('button', { name: '問卷回饋小幫手', exact: true }).click();
-  await expect(page.getByText('設定有更新，還沒保存')).toBeVisible();
+  await openUnsaved(page);
   await page.getByRole('button', { name: '儲存到檔案', exact: true }).click();
   await expect(page.getByText('設定有更新，還沒保存')).toBeHidden();
+  await expect(page.getByTestId('unsaved-pill')).toHaveCount(0);
   const shared = await page.evaluate(async () => {
     const w = window as unknown as { __shared: { name: string; text: Promise<string> }[] };
     return Promise.all(w.__shared.map(async (f) => ({ name: f.name, text: await f.text })));
