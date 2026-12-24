@@ -65,6 +65,15 @@ export function RosterView() {
   const ids = rowIds.sync(rows.length);
   const className = rosterClassValue(rows, classDraft);
   const defaultClass = s.rosterMixed ? '' : className;
+  // 貼上框即時解析，按底部的「加入 N 人」才真的加進名單（5.47 U8）
+  const pending = paste.trim() === '' ? [] : parsePastedRoster(paste, s.rosterMixed, defaultClass, rows.map((r) => Number(r.seat)).filter((n) => Number.isInteger(n) && n > 0));
+  const pendingDup = pending.length === 0 ? 0 : rosterFromRows([...rows, ...pending]).problems.filter((p) => p.kind === 'duplicateName').length;
+  const addPending = () => {
+    setRows(appendRosterRows(rows, pending));
+    setSession({ rosterName: '' });
+    setPaste('');
+    setError('');
+  };
 
   const edit = (i: number, patch: Partial<RosterRow>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
 
@@ -73,6 +82,8 @@ export function RosterView() {
       <h2>{S.roster.title}</h2>
       <p class="hint">{S.roster.lead}</p>
 
+      <div class="roster-cols">
+      <div class="stack">
       {/* 同一班／混班是單選，不是分頁（#329）：用單選群組，支援方向鍵 */}
       <OptionGroup
         label={S.roster.title}
@@ -99,32 +110,9 @@ export function RosterView() {
         </label>
       )}
 
-      <label class="field">
-        <span class="label">{S.roster.paste}</span>
-        <textarea
-          class="input area"
-          rows={5}
-          value={paste}
-          onInput={(e) => setPaste(e.currentTarget.value)}
-        />
-        <span class="hint">{s.rosterMixed ? S.roster.pasteHintMixed : S.roster.pasteHintSame}</span>
-      </label>
       <div class="btn-row">
-        <button class="btn secondary" type="button" onClick={() => fileRef.current?.click()}>
+        <button class="btn primary" type="button" onClick={() => fileRef.current?.click()}>
           {S.roster.openFile}
-        </button>
-        <button
-          class="btn secondary"
-          type="button"
-          disabled={paste.trim() === ''}
-          onClick={() => {
-            setRows(appendRosterRows(rows, parsePastedRoster(paste, s.rosterMixed, defaultClass, rows.map((r) => Number(r.seat)).filter((n) => Number.isInteger(n) && n > 0))));
-            setSession({ rosterName: '' });
-            setPaste('');
-            setError('');
-          }}
-        >
-          {S.roster.pasteAction}
         </button>
         <input
           ref={fileRef}
@@ -151,6 +139,16 @@ export function RosterView() {
         />
       </div>
       <p class="hint">{S.roster.openFileHint}</p>
+      <label class="field">
+        <span class="label">{S.roster.paste}</span>
+        <textarea
+          class="input area"
+          rows={5}
+          value={paste}
+          onInput={(e) => setPaste(e.currentTarget.value)}
+        />
+        <span class="hint">{s.rosterMixed ? S.roster.pasteHintMixed : S.roster.pasteHintSame}</span>
+      </label>
       {error && <Notice kind="bad">{error}</Notice>}
       {rows.length > 0 && paste.trim() === '' && s.rosterName && (
         <Notice kind="ok">
@@ -201,7 +199,25 @@ export function RosterView() {
         </div>
       )}
 
-      {rows.length > 0 ? (
+      </div>
+      <div class="stack" data-testid="roster-read">
+      {pending.length > 0 ? (
+        <>
+          <h3 class="sub-h">{S.roster.readTitle}</h3>
+          <div class="chips">
+            <span class="tag ok">{S.roster.readCount(pending.length)}</span>
+            <span class={`tag${pendingDup > 0 ? ' warn' : ''}`}>{S.roster.dupCount(pendingDup)}</span>
+          </div>
+          <ol class="read-list">
+            {pending.slice(0, 6).map((r, n) => (
+              <li key={n}>
+                <span class="hint">{[r.class, r.seat].filter(Boolean).join(' ')}</span> <strong>{r.name}</strong>
+              </li>
+            ))}
+          </ol>
+          {pending.length > 6 && <p class="hint">{S.roster.rest(pending.length - 6)}</p>}
+        </>
+      ) : rows.length > 0 ? (
         <>
           <h3 class="sub-h">{S.roster.preview(students.length, sameNames)}</h3>
           <div class="table-wrap">
@@ -309,14 +325,17 @@ export function RosterView() {
         </>
       )}
 
+      </div>
+      </div>
+
       <ActBar fixed>
         <button class="btn secondary" type="button" onClick={() => go('prepare')}>
           {S.back}
         </button>
-        {students.length === 0 ? (
-          // 還沒有名單時，略過鈕就是主要出口，放在固定操作列（不用捲到頁底；Issue #212）
+        {students.length === 0 && (
+          // 還沒有名單時，略過鈕放在固定操作列（不用捲到頁底；Issue #212）
           <button
-            class="btn primary grow"
+            class="btn secondary"
             type="button"
             data-testid="roster-skip"
             onClick={() => {
@@ -325,6 +344,11 @@ export function RosterView() {
             }}
           >
             {S.roster.skip}
+          </button>
+        )}
+        {pending.length > 0 || students.length === 0 ? (
+          <button class="btn primary grow" type="button" data-testid="roster-add" disabled={pending.length === 0} onClick={addPending}>
+            {S.roster.addN(pending.length)}
           </button>
         ) : (
           <button

@@ -151,7 +151,6 @@ for (const [choice, kept, dropped] of [
     await openFeedback(page, DUP_ROWS);
     await step(page, '準備資料').click();
     await rail(page, '資料檢查').click();
-    await page.getByRole('button', { name: /^重複填答/ }).click();
     await page.getByRole('button', { name: choice }).click();
     await expect(page.getByText('已排除 1 筆回覆')).toBeVisible();
     await step(page, '統計').click();

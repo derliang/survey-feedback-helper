@@ -2438,6 +2438,42 @@ details[open] > :not(summary) {
     color: var(--ink3);
   }
 }
+/* 資料檢查卡片與學生名單兩欄（5.47 U8） */
+.check-card {
+  gap: var(--sp-2);
+}
+.check-card.attn {
+  border-color: var(--warn);
+}
+.check-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.check-head h3 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.check-card .check-row .rowbtn {
+  cursor: default;
+}
+.roster-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+@media (min-width: 1024px) {
+  .roster-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.read-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 /* 手機「名額與分配」的收合區（5.47 U12） */
 .crs-more summary {
   min-height: var(--tap-min);

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { type CheckKey, canGoStats, checkCounts, checkReport } from '../../app/progress';
+import { type CheckKey, applicableChecks, canGoStats, checkCounts, checkReport } from '../../app/progress';
 import { go, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
 import { ActBar, Notice, RadioGroup } from '../parts/parts';
@@ -74,16 +74,15 @@ function VoteDup({ s, g, onApply, rowNo }: { s: Session; g: DuplicateGroup; onAp
   );
 }
 
-const KEYS: CheckKey[] = ['duplicates', 'timestamps', 'scores', 'blanks', 'titles', 'targets'];
-
 export function CheckView() {
   const s = useApp().session;
-  const [open, setOpen] = useState<CheckKey | null>(null);
+  const [showClean, setShowClean] = useState(false);
   if (!s) return null;
   const report = checkReport(s);
   const counts = checkCounts(report);
-  const pending = KEYS.filter((k) => counts[k] > 0 && !s.checkHandled.includes(k)).length;
-  const handled = KEYS.filter((k) => counts[k] > 0 && s.checkHandled.includes(k)).length;
+  const keys = applicableChecks(s);
+  const found = keys.filter((k) => counts[k] > 0);
+  const clean = keys.filter((k) => counts[k] === 0);
 
   const mark = (k: CheckKey) => setSession((cur) => ({ checkHandled: cur.checkHandled.includes(k) ? cur.checkHandled : [...cur.checkHandled, k] }));
   const exclude = (ids: number[]) => setSession((cur) => ({ excluded: [...new Set([...cur.excluded, ...ids])] }));
@@ -184,39 +183,58 @@ export function CheckView() {
   return (
     <div class="view">
       <h2>{S.check.title}</h2>
-      <div class="tiles">
-        <div class={`tile${pending > 0 ? ' warn' : ''}`}>
-          <span class="tile-l">{S.check.pending}</span>
-          <span class="tile-n" data-testid="check-pending">
-            {pending}
-          </span>
-        </div>
-        <div class="tile">
-          <span class="tile-l">{S.check.handled}</span>
-          <span class="tile-n">{handled}</span>
-        </div>
-      </div>
       {s.excluded.length > 0 && <Notice kind="info">{S.check.excludedN(s.excluded.length)}</Notice>}
       {s.table.dropped && s.table.dropped.length > 0 && <Notice kind="info">{S.check.droppedRows(s.table.dropped.join(S.listSep))}</Notice>}
-      <ul class="check-list">
-        {KEYS.map((k) => {
-          const n = counts[k];
-          const isHandled = n > 0 && s.checkHandled.includes(k);
-          const expanded = open === k && n > 0;
-          return (
-            <li key={k} class={`check-row${n > 0 && !isHandled ? ' attn' : ''}${n === 0 ? ' clean' : ''}`}>
-              <button type="button" class="rowbtn" aria-expanded={expanded} disabled={n === 0} onClick={() => setOpen(expanded ? null : k)}>
-                <span class="rb-main">
-                  <strong>{S.check.rows[k][0]}</strong>
-                  <span class="rb-note">{n === 0 ? S.check.noneFound : S.check.rows[k][1]}</span>
+      {/* 有發現的展開成卡片排在最上面，沒有發現的收成一張（5.47 U8） */}
+      {found.map((k) => {
+        const handled = s.checkHandled.includes(k);
+        return (
+          <section key={k} class={`card check-card${handled ? '' : ' attn'}`} data-testid="check-card">
+            <div class="check-head">
+              <span class={`tag ${handled ? 'ok' : 'warn'}`} data-testid={handled ? undefined : 'check-pending'}>
+                {handled ? S.check.handled : `${S.check.pending} ${counts[k]}`}
+              </span>
+              <h3>{S.check.rows[k][0]}</h3>
+            </div>
+            <p class="rb-note">{S.check.rows[k][1]}</p>
+            {detail(k)}
+          </section>
+        );
+      })}
+      {clean.length > 0 && (
+        <section class="card check-card" data-testid="check-clean">
+          <div class="check-head">
+            <span class="tag ok" aria-hidden="true">✓</span>
+            <h3>{found.length === 0 ? S.check.allClean(clean.length) : S.check.restClean(clean.length)}</h3>
+            <button class="btn quiet" type="button" aria-expanded={showClean} onClick={() => setShowClean(!showClean)}>
+              {S.check.showClean}
+            </button>
+          </div>
+          {showClean ? (
+            <ul class="check-list">
+              {clean.map((k) => (
+                <li key={k} class="check-row clean">
+                  <div class="rowbtn">
+                    <span class="rb-main">
+                      <strong>{S.check.rows[k][0]}</strong>
+                      <span class="rb-note">{S.check.noneFound}</span>
+                    </span>
+                    <span class="tag ok">{S.check.clean}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div class="chips">
+              {clean.map((k) => (
+                <span key={k} class="tag">
+                  {S.check.rows[k][0]}
                 </span>
-                {n === 0 ? <span class="tag ok">{S.check.clean}</span> : isHandled ? <span class="tag ok">{S.check.handled}</span> : <span class="tag warn">{n}</span>}
-              </button>
-              {expanded && <div class="check-detail">{detail(k)}</div>}
-            </li>
-          );
-        })}
-      </ul>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <ActBar fixed>
         <button class="btn secondary" type="button" onClick={() => go('prepare')}>
           {S.check.back}

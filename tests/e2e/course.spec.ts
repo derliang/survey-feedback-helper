@@ -260,7 +260,7 @@ test('名單外填答者：預設不進分配，按「納入」後算進去，�
   // 名單只放 1～11 號，林十二（12 號）不在名單上
   const roster = ['王一', '王二', '王三', '王四', '王五', '王六', '王七', '王八', '王九', '王十', '林十一'].map((n, i) => `${i + 1} ${n}`).join('\n');
   await page.getByRole('textbox', { name: '貼上名單' }).fill(roster);
-  await page.getByRole('button', { name: '加入名單' }).click();
+  await page.getByRole('button', { name: /^加入 \d+ 人$/ }).click();
   await step(page, '名額與分配').click();
   await expect(page.getByText(/有 1 位填答者不在匯入的學生名單中/)).toBeVisible();
   await expect(page.getByTestId('include-outside')).toBeVisible();

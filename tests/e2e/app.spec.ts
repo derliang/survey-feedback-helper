@@ -61,7 +61,7 @@ test('名單對照、資料檢查完整流程', async ({ page }) => {
 
   // 名單：混班頁籤也可切換；這裡用同一班
   await page.getByRole('textbox', { name: '貼上名單' }).fill(ROSTER_TEXT);
-  await page.getByRole('button', { name: '加入名單' }).click();
+  await page.getByRole('button', { name: /^加入 \d+ 人$/ }).click();
   await expect(page.getByText(/預覽（點格子可改）· 6 人/)).toBeVisible();
   await noOverflow(page);
   await page.getByRole('button', { name: '下一步：名單對照' }).click();
@@ -81,13 +81,10 @@ test('名單對照、資料檢查完整流程', async ({ page }) => {
 
   await page.getByRole('button', { name: '完成對照' }).click();
   await expect(page.getByRole('heading', { name: '資料檢查' })).toBeVisible();
-  const pending = page.getByTestId('check-pending');
-  await expect(pending).not.toHaveText('0');
-  await page.getByRole('button', { name: /^重複填答/ }).click();
+  await expect(page.getByTestId('check-pending').first()).toBeVisible();
   // Issue #117：確認「同一位學生」後，那一列也併入重複填答的判斷，所以可能有兩組重複
   await page.getByRole('button', { name: '採用最後提交的回覆' }).first().click();
   await expect(page.getByText('已排除 1 筆回覆')).toBeVisible();
-  await page.getByRole('button', { name: /^同一本書有不同名稱/ }).click();
   await page.getByRole('button', { name: /^合併成/ }).click();
   await noOverflow(page);
   // 欄位對應完成後可前往統計
@@ -100,7 +97,7 @@ test('作答資料不寫入瀏覽器儲存（硬規則 6）', async ({ page }) =
   await confirmType(page);
   await confirmMapping(page);
   await page.getByRole('textbox', { name: '貼上名單' }).fill(ROSTER_TEXT);
-  await page.getByRole('button', { name: '加入名單' }).click();
+  await page.getByRole('button', { name: /^加入 \d+ 人$/ }).click();
   const dump = await page.evaluate(async () => {
     const out: string[] = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage })];
     const dbs = (await indexedDB.databases?.()) ?? [];
