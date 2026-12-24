@@ -47,7 +47,7 @@ export const extraZh = {
     async: '剛才的動作沒有完成，請再試一次；一直發生的話，先輸出需要的檔案再重新整理。',
   },
   loadFail: { view: '畫面載入失敗，請檢查網路後重新整理。', guide: '教學頁載入失敗，請檢查網路後重新整理。', editor: '編輯器載入失敗，請檢查網路後重新整理。' },
-  check: { rows: (list: string) => `第 ${list} 列`, more: (n: number) => `…還有 ${n} 筆`, sep: '、' },
+  check: { rows: (list: string) => `第 ${list} 列`, more: (n: number) => `…還有 ${n} 筆`, sep: '、', dupPending: (n: number) => `還有 ${n} 筆重複未處理`, dupGo: '前往處理' },
   compare: {
     label: (cls: string, seat: string | number, name: string) => `${cls ? `${cls} ` : ''}${seat} 號 ${name}`,
     noName: '（沒填姓名）',
@@ -305,7 +305,7 @@ export const extraEn: Extra = {
     guide: 'The guide could not be loaded. Please check your network and reload.',
     editor: 'The editor could not be loaded. Please check your network and reload.',
   },
-  check: { rows: (list) => `Row ${list}`, more: (n) => `…and ${n} more`, sep: ', ' },
+  check: { rows: (list) => `Row ${list}`, more: (n) => `…and ${n} more`, sep: ', ', dupPending: (n) => `${n} duplicate ${n === 1 ? 'response' : 'responses'} not handled yet`, dupGo: 'Review now' },
   compare: {
     label: (cls, seat, name) => `${cls ? `${cls} ` : ''}No. ${seat} ${name}`,
     noName: '(no name entered)',

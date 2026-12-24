@@ -9,6 +9,7 @@ import { docSignature, overrideTexts } from '../../app/output-check';
 import { resolveSettings } from '../../editor/settings';
 import { findPossibleNames } from '../../core/possible-names';
 import { strings as S } from '../strings';
+import { DupNotice } from './DupNotice';
 import { ActBar, Notice } from '../parts/parts';
 import { docTools, PreviewStale, FN, type PreviewPrep, type HiddenHere } from './output/common';
 import { useExportJob, ExportStatus } from './output/job';
@@ -140,6 +141,8 @@ export function OutputView() {
         <h1>{S.output.title}</h1>
         <p class="meta">{s.name}</p>
       </header>
+
+      <DupNotice s={s} />
 
       {!summary && !vote && !qs && <ExportStatus job={job} />}
 
