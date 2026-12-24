@@ -1,7 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
-import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -53,6 +53,10 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       return `<div style="${sp}display:flex;gap:${pt(GEO.statsGap)}">${b.cards
         .map((it) => `<div style="flex:1;height:${pt(GEO.statsH)};background:${b.fill ?? '#fff1de'};border:0.5pt solid #ead9c3;text-align:center;display:flex;flex-direction:column;justify-content:center"><div style="font-size:${pt(GEO.statsValueSize)};font-weight:700;color:${b.color ?? HERO_FILL}">${esc(it.value)}</div><div style="font-size:${pt(GEO.statsLabelSize)};color:#66554a">${esc(it.label)}</div></div>`)
         .join('')}</div>`;
+    case 'kpis':
+      return `<div style="${sp}display:flex;gap:${pt(KPI.gap)};align-items:stretch;break-inside:avoid">${b.cards
+        .map((c) => `<div style="flex:${c.main ? KPI.mainWeight : 1} 1 0;min-width:0;overflow-wrap:anywhere;padding:${pt(KPI.padY)} ${pt(KPI.padX)};border-radius:${pt(KPI.radius)};background:${c.main ? '#ffecd2' : '#fff'};border:0.75pt solid ${c.main ? '#ffecd2' : '#ead9c3'}"><div style="font-size:${pt(KPI.labelSize)};line-height:${pt(KPI.labelLh)};color:${RUN.color}">${esc(c.label)}</div><div style="font-size:${pt(c.main ? KPI.mainSize : KPI.valueSize)};line-height:${pt(KPI.valueLh)};font-weight:700;color:${c.main ? HERO_FILL : PLAIN.ink}">${esc(c.value)}</div>${c.note ? `<div style="font-size:${pt(KPI.noteSize)};line-height:${pt(KPI.noteLh)};color:${RUN.color}">${esc(c.note)}</div>` : ''}</div>`)
+        .join('')}</div>`;
     case 'callout': {
       const t = TONES[b.tone];
       return `<div style="${sp}background:${t.fill};border-left:${pt(GEO.calloutBar)} solid ${t.bar};padding:${pt(GEO.calloutPad)};break-inside:avoid">${b.title ? `<div style="font-size:${pt(GEO.calloutSize)};font-weight:700;color:${t.ink};line-height:${pt(GEO.calloutTitleLh)}">${nl(b.title)}</div>` : ''}<div style="font-size:${pt(GEO.calloutSize)};line-height:${pt(doc.lineH)}">${nl(b.text)}</div></div>`;
@@ -61,7 +65,7 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       return `<div style="${sp}">${b.legend ? `<div style="font-size:9pt;line-height:${pt(BAR_LEGEND_H)};color:${PLAIN.head}">${esc(b.legend)}</div>` : ''}${b.rows
         .map(
           (r) =>
-            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)}">${esc(r.label)}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
+            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)};flex:none;overflow-wrap:anywhere">${esc(r.label)}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
         )
         .join('')}</div>`;
     case 'columns': {
@@ -89,10 +93,24 @@ export function docToHtml(rawDoc: DocModel, marginBoxes = true): string {
   const d = doc.deco;
   const inner = doc.blocks.map((b) => blockHtml(b, doc, contentWidth(P))).join('\n');
   const logo = d?.logo ? `<img src="${png(d.logo.png)}" style="height:${pt(Math.min(d.logo.h, P.mt - 24))}">` : '';
-  const head = d?.headerText || logo ? `<div class="hd"><span>${esc(d?.headerText ?? '')}</span>${logo}</div>` : '';
+  const run = d?.headerRight !== undefined;
+  // 頁首列：Chrome／Edge 用頁邊方塊（固定定位放進上邊界會印不出來）；其他瀏覽器與有 Logo 時接在內容最前面
+  const runInBoxes = run && marginBoxes && !logo;
+  const runHeight = RUN.ruleGap + RUN.lh + 3;
+  const head = run
+    ? runInBoxes
+      ? ''
+      : `<div class="hd run"><span>${esc(d?.headerText ?? '')}</span><span class="rt">${esc(d?.headerRight ?? '')}${logo}</span></div>`
+    : d?.headerText || logo
+      ? `<div class="hd"><span>${esc(d?.headerText ?? '')}</span>${logo}</div>`
+      : '';
+  const topMargin = run && !runInBoxes ? Math.max(0, P.mt - runHeight) : P.mt;
+  const runBox = (name: string, text: string, align: string, width: string) =>
+    `@${name}{content:${cssStr(text)};width:${width};text-align:${align};vertical-align:bottom;margin-bottom:${pt(RUN.ruleGap)};padding-bottom:3pt;border-bottom:0.75pt solid ${RUN.rule};font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:${pt(RUN.size)};color:${RUN.color}}`;
+  const runBoxes = runInBoxes ? `${runBox('top-left', d?.headerText ?? '', 'left', '50%')}${runBox('top-right', d?.headerRight ?? '', 'right', '50%')}` : '';
   const frame = d?.frame ? `<div class="fr" style="border:${pt(d.frame.width)} solid ${d.frame.color};border-radius:${d.frame.rounded ? '14pt' : '0'}"></div>` : '';
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(doc.title ?? '列印')}</title><style>
-@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};${marginBoxes ? `@bottom-left{content:${cssStr(doc.footerText)};font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:9pt;color:#8a97a5}` : ''}@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
+@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(topMargin)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};${d?.background ? `background:${d.background};` : ''}${runBoxes}${marginBoxes ? `@bottom-left{content:${cssStr(doc.footerText)};font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:9pt;color:#8a97a5}` : ''}@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:11pt;color:#222;${d?.background ? `background:${d.background};` : ''}}
@@ -103,6 +121,7 @@ thead{display:table-header-group}tr{break-inside:avoid}
 ul{margin-top:0}
 .fr{position:fixed;left:${pt(GEO.frameInset - P.mx)};right:${pt(GEO.frameInset - P.mx)};top:${pt(GEO.frameInset - P.mt)};bottom:${pt(GEO.frameInset - P.mb)};pointer-events:none}
 .hd{position:fixed;top:${pt(-P.mt * 0.6)};left:0;right:0;display:flex;justify-content:space-between;align-items:center;font-size:9pt;color:#8a97a5}
+.hd.run{position:static;margin-bottom:${pt(RUN.ruleGap)};gap:12pt;align-items:flex-end;padding-bottom:3pt;border-bottom:0.75pt solid ${RUN.rule};color:${RUN.color};line-height:${pt(RUN.lh)};overflow-wrap:anywhere}.hd.run .rt{display:flex;align-items:center;gap:6pt;text-align:right;max-width:60%;flex:none}
 .ft{margin-top:8pt;break-before:avoid;font-size:9pt;color:#8a97a5}
 </style></head><body>${frame}${head}${inner}${marginBoxes ? '' : `<div class="ft">${esc(doc.footerText)}</div>`}</body></html>`;
 }
@@ -111,7 +130,7 @@ ul{margin-top:0}
 export function previewHtml(rawDoc: DocModel): string {
   const P = pageOf(normalizeDoc(rawDoc));
   const inset = pt(GEO.frameInset);
-  const css = `html{background:#fff}body{width:${pt(P.w)};min-height:${pt(P.h)};position:relative;padding:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)}}.ft{position:absolute;left:${pt(P.mx)};bottom:${pt(P.mb / 2)}}.fr{left:${inset};right:${inset};top:${inset};bottom:${inset}}.hd{top:${pt(P.mt * 0.4)};left:${pt(P.mx)};right:${pt(P.mx)}}`;
+  const css = `html{background:#fff}body{width:${pt(P.w)};min-height:${pt(P.h)};position:relative;padding:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)}}.ft{position:absolute;left:${pt(P.mx)};bottom:${pt(P.mb / 2)}}.fr{left:${inset};right:${inset};top:${inset};bottom:${inset}}.hd{top:${pt(P.mt * 0.4)};left:${pt(P.mx)};right:${pt(P.mx)}}.hd.run{position:absolute;margin:0;top:${pt(P.mt - RUN.ruleGap - RUN.lh - 3)}}`;
   return docToHtml(rawDoc, false).replace('</style>', `${css}</style>`);
 }
 

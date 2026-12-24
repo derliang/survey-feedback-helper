@@ -123,13 +123,20 @@ export interface CalloutBlock extends BlockBase {
   title?: string;
   text: string;
 }
-export type Block = HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
+/** 個人回饋單的三個數字卡（5.42 B）：main 是橘底大字卡。說明文字換行不截斷。 */
+export interface KpisBlock extends BlockBase {
+  type: 'kpis';
+  cards: { label: string; value: string; note?: string; main?: boolean }[];
+}
+export type Block = KpisBlock | HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
 
 /** 頁面裝飾：背景色、頁框、頁首文字、Logo（每頁都畫）。 */
 export interface PageDeco {
   background?: string;
   frame?: { color: string; width: number; rounded: boolean };
   headerText?: string;
+  /** 有值時頁首改成左右兩端＋下方細線（個人回饋單的頁首列，5.42 B）。 */
+  headerRight?: string;
   logo?: { png: Uint8Array; w: number; h: number };
 }
 
@@ -211,6 +218,8 @@ export function normalizeDoc(doc: DocModel): DocModel {
         return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), value: n(c.value) })) };
       case 'callout':
         return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
+      case 'kpis':
+        return { ...b, cards: b.cards.map((c) => ({ ...c, label: n(c.label), value: n(c.value), ...(c.note !== undefined ? { note: n(c.note) } : {}) })) };
       case 'bars':
         return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text), ...(r.note !== undefined ? { note: n(r.note) } : {}) })), ...(b.legend !== undefined ? { legend: n(b.legend) } : {}) };
       case 'columns':
@@ -221,7 +230,10 @@ export function normalizeDoc(doc: DocModel): DocModel {
   };
   const out: DocModel = { ...doc, blocks: doc.blocks.map(block), footerText: n(doc.footerText) };
   if (doc.title !== undefined) out.title = n(doc.title);
-  if (doc.deco?.headerText !== undefined) out.deco = { ...doc.deco, headerText: n(doc.deco.headerText) };
+  if (doc.deco) {
+    const { headerText, headerRight } = doc.deco;
+    out.deco = { ...doc.deco, ...(headerText !== undefined ? { headerText: n(headerText) } : {}), ...(headerRight !== undefined ? { headerRight: n(headerRight) } : {}) };
+  }
   return out;
 }
 
@@ -249,6 +261,16 @@ function fromBase64(s: string): Uint8Array {
 
 /** 進階區塊的固定尺寸（PDF 與 Word 共用，兩邊才排得一樣）。 */
 export const GEO = { heroPad: 16, heroSubLh: 18, heroSubSize: 11, calloutPad: 10, calloutBar: 4, calloutSize: 11, calloutTitleLh: 18, statsH: 64, statsGap: 8, statsValueSize: 20, statsLabelSize: 10, textPad: 6, barRow: 20, barH: 9, barGap: 8, colGap: 14, frameInset: 18, cellPadX: 8, cellPadY: 3 };
+
+/** 數字卡尺寸（PDF、Word、列印共用）：主卡寬度是其他卡的 1.6 倍。 */
+export const KPI = { padX: 9, padY: 8, gap: 8, radius: 7, labelSize: 9, labelLh: 14, mainSize: 31, valueSize: 20, valueLh: 40, noteSize: 9, noteLh: 13, mainWeight: 1.6 };
+export const kpiWidths = (cards: KpisBlock['cards'], w: number): number[] => {
+  const weights = cards.map((c) => (c.main ? KPI.mainWeight : 1));
+  const sum = weights.reduce((a, c) => a + c, 0) || 1;
+  return weights.map((wt) => ((w - KPI.gap * (cards.length - 1)) * wt) / sum);
+};
+/** 頁首列（5.42 B）：字級、行高，以及基線與細線到內文頂端的距離。 */
+export const RUN = { size: 9, lh: 14, ruleGap: 14, color: '#66554a', rule: '#ead9c3' };
 
 /** 表格儲存格換行時的行高（PDF 與 Word 共用，#290）：單行時列高仍是 rowH，多行時列高 = 行數 × 行高 ＋ 上下留白。 */
 export const cellLineH = (size: number): number => Math.round(size * 1.45);
@@ -280,6 +302,7 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
   };
   add(reg, doc.footerText);
   add(reg, doc.deco?.headerText);
+  add(reg, doc.deco?.headerRight);
   eachBlock(doc.blocks, (b) => {
     if (b.type === 'heading') add(bol, b.text);
     else if (b.type === 'text') add(reg, b.text);
@@ -291,6 +314,7 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
       add(bol, b.title);
       add(reg, b.subtitle);
     } else if (b.type === 'stats') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label)));
+    else if (b.type === 'kpis') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label), add(reg, it.note)));
     else if (b.type === 'bars') {
       add(reg, b.legend ?? '');
       b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text), add(bol, r.note ?? '')));

@@ -31,6 +31,9 @@ export function docTexts(doc: DocModel): string[] {
         case 'stats':
           b.cards.forEach((c) => (add(c.value), add(c.label))); // 數字卡先印大字數值、再印標籤
           break;
+        case 'kpis':
+          b.cards.forEach((c) => (add(c.label), add(c.value), add(c.note)));
+          break;
         case 'callout':
           add(b.title);
           add(b.text);
@@ -49,6 +52,7 @@ export function docTexts(doc: DocModel): string[] {
   };
   add(doc.title);
   add(doc.deco?.headerText);
+  add(doc.deco?.headerRight);
   walk(doc.blocks);
   add(doc.footerText);
   return out;

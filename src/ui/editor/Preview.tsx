@@ -3,13 +3,19 @@ import { shownInThumb } from '../../editor/condition';
 import { ed, statLabelUi } from '../strings-editor';
 import { strings as S } from '../strings';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { fillVars } from '../../export/model';
+import { compareBars, kpiCards } from '../../app/render';
+import { SLOTS } from '../../editor/builtin';
+import { pageSetup } from '../../editor/compile';
+import { contentWidth, fillVars } from '../../export/model';
+import { sampleDerivedVars, sampleInput, sampleQuote } from '../../app/preview-sample';
+import { Bars, DocTable, Kpis, Quote } from './OutputBlocks';
+import { scoreTable } from '../../export/templates';
 import { describeCondition } from '../../editor/condition';
 import type { DragInfo } from './drag';
 import type { Palette } from '../chart-svg';
 import { buildChart, type ChartInput } from '../chart-types';
 import { chartPalette, chartText } from '../chart-text';
-import { STAT_KEYS, PAGE_SIZES, type DataEB, type EBlock, type EditorTemplate } from '../../editor/types';
+import { asChartKind, STAT_KEYS, PAGE_SIZES, type DataEB, type EBlock, type EditorTemplate } from '../../editor/types';
 import { SafeSvg } from '../parts/SafeSvg';
 
 /** 範例變數：鍵是範本裡的變數名稱（不翻譯），值依介面語言（#324）。 */
@@ -27,10 +33,17 @@ const SAMPLE_NUMS = [
 const sampleChart = (): ChartInput => ({ scaleMin: 1, scaleMax: 5, items: SAMPLE_NUMS.map((n, i) => ({ label: ed().sampleItems[i] ?? '', ...n })) });
 export const VAR_NAMES = Object.keys(sampleVars());
 
+/** 示範圖表資料換成回饋單的各題。 */
+const sampleItems = () => sampleChart().items.map((it) => ({ label: it.label, mine: it.mine, classMean: it.cls }));
+
 const px = (pt: number, s: number) => `${(pt * s).toFixed(2)}px`;
 
 interface Ctx {
   s: number;
+  /** 版心寬（pt）。 */
+  width: number;
+  /** 有頁面底色（暖色紙）：表格用素面。 */
+  warm: boolean;
   sel: string | null;
   interactive: boolean;
   vars: Record<string, string>;
@@ -42,7 +55,12 @@ interface Ctx {
   drag?: DragInfo | null;
 }
 
-function Placeholder({ b, s }: { b: DataEB; s: number }) {
+function Placeholder({ b, c }: { b: DataEB; c: Ctx }) {
+  const s = c.s;
+  const inp = sampleInput(c.vars, sampleItems());
+  if (b.slot === SLOTS.kpis) return <Kpis b={kpiCards(inp)} s={s} />;
+  if (b.slot === SLOTS.scoreTable) return <DocTable b={{ ...scoreTable(inp, c.width), ...(c.warm ? { plain: true } : {}) }} s={s} />;
+  if (b.slot === SLOTS.chart && asChartKind(b.chartType) === 'compare') return <Bars b={compareBars(inp, c.width, b.colors?.[0])} s={s} />;
   if (b.dataKind === 'table')
     return (
       <div class="ph ph-table" style={{ fontSize: px(9, s) }}>
@@ -72,6 +90,8 @@ function Placeholder({ b, s }: { b: DataEB; s: number }) {
 function Block({ b, c }: { b: EBlock; c: Ctx }) {
   const [editing, setEditing] = useState(false);
   const sel = c.sel === b.id;
+  // 空白的開場白不會印出來，預覽也不佔位（要寫字從區塊清單選它）
+  if (!sel && !editing && b.kind === 'text' && !b.text && (b.id === 'p-intro' || b.id === 'p-intro-brief')) return null;
   const pad = { marginTop: px(b.before ?? 0, c.s), marginBottom: px(b.after ?? 0, c.s) };
   let body;
   switch (b.kind) {
@@ -91,12 +111,16 @@ function Block({ b, c }: { b: EBlock; c: Ctx }) {
         />
       ) : (
         <div style={style} class="eb-text" onDblClick={() => c.interactive && setEditing(true)}>
-          {fillVars(b.text, c.vars) || ed().pvBlank}
+          {fillVars(b.text, c.vars) || (c.interactive ? ed().pvBlank : '')}
         </div>
       );
       break;
     }
     case 'bullets':
+      if (b.slot === SLOTS.quotes) {
+        body = <Quote text={sampleQuote(ed().pvComments)} s={c.s} />;
+        break;
+      }
       body = (
         <ul class="eb-ul" style={{ fontSize: px(b.size, c.s) }}>
           {(b.slot ? [ed().pvComments] : b.items).map((it, i) => (
@@ -106,7 +130,7 @@ function Block({ b, c }: { b: EBlock; c: Ctx }) {
       );
       break;
     case 'data':
-      body = <Placeholder b={b} s={c.s} />;
+      body = <Placeholder b={b} c={c} />;
       break;
     case 'image': {
       const src = c.images[b.src];
@@ -231,9 +255,12 @@ export function Preview(props: {
   // 縮圖：整張紙以 1pt＝1px 畫出，再用同一個 transform: scale 整體縮小；文字不另設縮小後的像素字級（太小的字級會被瀏覽器的最小字級放大，蓋住縮圖）
   const thumbK = props.thumb ? (props.scale ?? (w ? w / pw : 0.2)) : 1;
   const s = props.thumb ? 1 : (props.scale ?? (w ? (w / pw) * (props.factor ?? 1) : 0.5));
-  const vars = { ...sampleVars(), ...(props.vars ?? {}) };
+  const base: Record<string, string> = { ...sampleVars(), ...(props.vars ?? {}) };
+  const vars: Record<string, string> = { ...sampleDerivedVars(base, sampleItems()), ...base };
   const ctx: Ctx = {
     s,
+    width: contentWidth(pageSetup(p)),
+    warm: !!p.background,
     sel: props.sel ?? null,
     interactive: props.interactive ?? false,
     vars,
@@ -243,8 +270,8 @@ export function Preview(props: {
     ...(props.grip ? { grip: props.grip } : {}),
     drag: props.drag ?? null,
   };
-  // 縮圖一定要寫 'px' 字串：數字的 width／height 在這裡不會套用（紙張會變成撐滿容器），縮圖才會跑版
-  const dimv = (n: number): number | string => (props.thumb ? `${n}px` : n);
+  // 一定要寫 'px' 字串：數字的 width／height 在這裡不會套用，紙張會跟著內容撐開，和實際輸出對不起來
+  const dimv = (n: number): string => `${n}px`;
   const shown = props.thumb
     ? props.t.blocks.filter((b) => shownInThumb(b.when, vars))
     : props.t.blocks;
@@ -260,11 +287,17 @@ export function Preview(props: {
         borderRadius: p.frame?.rounded ? dimv(12 * s) : 0,
       }}
     >
+      {p.headerRight !== undefined && (
+        <div class="pv-run" style={{ top: px(p.mt - 31, s), left: px(p.mx, s), right: px(p.mx, s), fontSize: px(9, s), paddingBottom: px(3, s) }}>
+          <span>{fillVars(p.headerText ?? '', vars)}</span>
+          <span>{fillVars(p.headerRight, vars)}</span>
+        </div>
+      )}
       {p.logoSrc && ctx.images[p.logoSrc] && <img class="pv-logo" src={ctx.images[p.logoSrc]} alt="" style={{ height: dimv(36 * s) }} />}
       {shown.map((b) => (
         <Block key={b.id} b={b} c={ctx} />
       ))}
-      <div class="pv-foot" style={{ fontSize: 9 * s }}>
+      <div class="pv-foot" style={{ fontSize: dimv(9 * s) }}>
         {fillVars(p.footerText, vars)}{S.pipe}{ed().pvPage1}
       </div>
     </div>

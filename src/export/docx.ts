@@ -3,7 +3,7 @@
 // 多欄、標題區、摘要數字列、稱讚提示卡都用表格排版；Word 做不到的效果（圓角頁框、圓角底色）見 src/editor/word.ts 的標示。
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
-import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK } from './model';
+import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN } from './model';
 
 const tw = (pt: number) => Math.round(pt * 20);
 const col = (h: string) => h.slice(1).toUpperCase();
@@ -226,6 +226,35 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
         }),
       );
       sp(b.after ?? 0);
+    } else if (b.type === 'kpis') {
+      // 一列表格：卡片與欄距交錯。Word 沒有圓角，改直角（5.6）
+      const widths = kpiWidths(b.cards, w);
+      const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+      const edge = { style: BorderStyle.SINGLE, size: 6, color: col('#ead9c3') };
+      const line = (t: string, lh: number, size: number, ink: string, bld = false) =>
+        new Paragraph({ ...base, spacing: { line: tw(lh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(t, { font, size: size * 2, bold: bld, color: col(ink) }) });
+      const cells: InstanceType<typeof TableCell>[] = [];
+      const grid: number[] = [];
+      b.cards.forEach((c, i) => {
+        const children = [line(c.label, KPI.labelLh, KPI.labelSize, RUN.color), line(c.value, KPI.valueLh, c.main ? KPI.mainSize : KPI.valueSize, c.main ? HERO_FILL : PLAIN.ink, true)];
+        if (c.note) children.push(line(c.note, KPI.noteLh, KPI.noteSize, RUN.color));
+        cells.push(
+          new TableCell({
+            width: { size: tw(widths[i]!), type: WidthType.DXA },
+            margins: { top: tw(KPI.padY), bottom: tw(KPI.padY), left: tw(KPI.padX), right: tw(KPI.padX) },
+            borders: c.main ? cellNoBorders : { top: edge, bottom: edge, left: edge, right: edge },
+            shading: { type: ShadingType.CLEAR, fill: col(c.main ? '#ffecd2' : '#ffffff'), color: 'auto' },
+            children,
+          }),
+        );
+        grid.push(tw(widths[i]!));
+        if (i < b.cards.length - 1) {
+          cells.push(new TableCell({ width: { size: tw(KPI.gap), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, children: [emptyPara()] }));
+          grid.push(tw(KPI.gap));
+        }
+      });
+      out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid, layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: true, children: cells })] }));
+      sp(b.after ?? 0);
     } else if (b.type === 'bars') {
       // 外層一列三欄（名稱｜橫條｜數值）；橫條是欄內的一列小表格，用兩格底色畫出比例
       const noteW = b.noteW ?? 0;
@@ -330,7 +359,32 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       ww = deco.logo.w * (hh / deco.logo.h);
     headerRuns.push(new TextRun({ text: '\t', font }), new ImageRun({ type: 'png', data: deco.logo.png, transformation: { width: ww / 0.75, height: hh / 0.75 } }));
   }
-  const header = headerRuns.length
+  // 頁首列（5.42 B）：無框兩欄表格加底線，左右太長各自換行
+  const runHeader = () => {
+    const cw = contentWidth(P);
+    const right = [new TextRun({ text: deco!.headerRight!, font, size: RUN.size * 2, color: col(RUN.color) }), ...headerRuns.slice(deco!.headerText ? 1 : 0)];
+    const cell = (width: number, align: (typeof AlignmentType)[keyof typeof AlignmentType], children: typeof headerRuns) =>
+      new TableCell({
+        width: { size: tw(width), type: WidthType.DXA },
+        margins: { top: 0, bottom: tw(3), left: 0, right: 0 },
+        verticalAlign: VerticalAlign.BOTTOM,
+        borders: { ...cellNoBorders, bottom: { style: BorderStyle.SINGLE, size: 6, color: col(RUN.rule) } },
+        children: [new Paragraph({ ...base, alignment: align, spacing: { line: tw(deco!.logo ? 14 : RUN.lh), lineRule: deco!.logo ? LineRuleType.AT_LEAST : LineRuleType.EXACT, before: 0, after: 0 }, children })],
+      });
+    return new Header({
+      children: [
+        new Table({
+          width: { size: tw(cw), type: WidthType.DXA },
+          columnWidths: [tw(cw * 0.55), tw(cw * 0.45)],
+          layout: TableLayoutType.FIXED,
+          borders: noBorders,
+          rows: [new TableRow({ children: [cell(cw * 0.55, AlignmentType.LEFT, [new TextRun({ text: deco!.headerText ?? '', font, size: RUN.size * 2, color: col(RUN.color) })]), cell(cw * 0.45, AlignmentType.RIGHT, right)] })],
+        }),
+        emptyPara(2),
+      ],
+    });
+  };
+  const header = deco?.headerRight !== undefined ? runHeader() : headerRuns.length
     ? new Header({
         children: [
           new Paragraph({
@@ -365,7 +419,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           page: {
             // docx 套件在橫式時會自行對調寬高，所以一律給直式尺寸
             size: { width: tw(Math.min(P.w, P.h)), height: tw(Math.max(P.w, P.h)), orientation: landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
-            margin: { top: tw(P.mt), bottom: tw(P.mb), left: tw(P.mx), right: tw(P.mx), footer: tw(P.footerFromBottom), header: tw(deco?.logo ? 14 : P.mt * 0.4) },
+            margin: { top: tw(P.mt), bottom: tw(P.mb), left: tw(P.mx), right: tw(P.mx), footer: tw(P.footerFromBottom), header: tw(deco?.headerRight !== undefined ? Math.max(14, P.mt - RUN.ruleGap - RUN.lh - 3) : deco?.logo ? 14 : P.mt * 0.4) },
             ...(pageBorder
               ? {
                   borders: {

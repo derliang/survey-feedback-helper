@@ -189,7 +189,7 @@ export function personalInputs(
     const clsPrefix = mixed && classText(t.person) && !rule.includes('{班級}') ? `${classText(t.person)}-` : '';
     const commentKeys = reviewed.comments.slice(0, comments.length).map((c) => feedbackKey(c.recordId));
     const overrideKey = overrideKeyFor(t.person, s.rosterRows ?? []);
-    return { key: t.key, chart: chartData(summary, t, s.scale), fileName: clsPrefix + personalFileName(opts.fileNameRule, { 班級: classText(t.person), 座號: seat, 姓名: nameText(t.person), 事項: s.name }), input, comments, commentKeys, overrideKey };
+    return { key: t.key, chart: chartData(summary, t, s.scale), fileName: clsPrefix + personalFileName(opts.fileNameRule, { 班級: classText(t.person), 座號: seat, 姓名: nameText(t.person), 事項: displayTopic(s) }), input, comments, commentKeys, overrideKey };
   });
 }
 

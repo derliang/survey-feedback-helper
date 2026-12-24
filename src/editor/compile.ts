@@ -43,9 +43,13 @@ export function compile(template: EditorTemplate, ctx: CompileContext): DocModel
         case 'heading':
           out.push({ type: 'heading', text: fill(b.text), size: b.size, ...(b.color ? { color: b.color } : {}), ...spacing(b) });
           break;
-        case 'text':
-          out.push({ type: 'text', text: fill(b.text), size: b.size, ...(b.color ? { color: b.color } : {}), ...(b.bg ? { bg: b.bg } : {}), ...spacing(b) });
+        case 'text': {
+          // 內建回饋單的開場白預設空白（5.42 B 由數字卡取代）；區塊保留，老師的個別版本才有地方寫。空白就不佔行
+          const s = fill(b.text);
+          if (!s && (b.id === 'p-intro' || b.id === 'p-intro-brief')) break;
+          out.push({ type: 'text', text: s, size: b.size, ...(b.color ? { color: b.color } : {}), ...(b.bg ? { bg: b.bg } : {}), ...spacing(b) });
           break;
+        }
         case 'bullets': {
           // 槽帶入的是學生留言等資料，原樣輸出；只有範本自己的文字才換變數（#283：「{笑}」不被刪、「{姓名}」不被換回本人姓名）
           const got = b.slot ? ctx.slot(b.slot, b) : [];
@@ -117,6 +121,7 @@ export function compile(template: EditorTemplate, ctx: CompileContext): DocModel
     ...(t.page.background ? { background: t.page.background } : {}),
     ...(t.page.frame ? { frame: t.page.frame } : {}),
     ...(t.page.headerText ? { headerText: fill(t.page.headerText) } : {}),
+    ...(t.page.headerRight ? { headerRight: fill(t.page.headerRight) } : {}),
     ...(logo ? { logo: { png: logo, w: 90, h: 45 } } : {}),
   };
   if (Object.keys(deco).length) doc.deco = deco;

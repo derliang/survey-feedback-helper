@@ -148,6 +148,7 @@ export function importTemplate(text: string, existing: EditorTemplate[], opts: {
       mb: num(page.mb, 70),
       footerText: typeof page.footerText === 'string' ? page.footerText : '',
       ...(typeof page.headerText === 'string' ? { headerText: page.headerText } : {}),
+      ...(typeof page.headerRight === 'string' ? { headerRight: page.headerRight } : {}),
       ...(typeof page.background === 'string' && isHexColor(page.background) ? { background: page.background } : {}),
       ...(typeof page.logoSrc === 'string' ? { logoSrc: page.logoSrc } : {}),
       ...(isObj(page.frame) && isHexColor(page.frame.color)
