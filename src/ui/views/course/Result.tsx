@@ -5,7 +5,7 @@ import { courseApplicants, courseList, courseSummary, moveTo, personLabel, resul
 import { go, updateCourse, useApp } from '../../../app/store';
 import { strings as S } from '../../strings';
 import { ActBar, LiveStatus, Notice, Sheet, useWide } from '../../parts/parts';
-import { useDesktopMouse } from '../../parts/media';
+import { useDesktopMouse, useMedia } from '../../parts/media';
 import { extra } from '../../strings-extra';
 import { changeGate } from '../../gate';
 import { C, PENDING, Bar, type Snapshot } from './common';
@@ -16,6 +16,8 @@ export function Result(props: { onRules: () => void }) {
   const st = useApp();
   const wide = useWide();
   const desktop = useDesktopMouse();
+  // 手機順序（5.47 U12）：三個數字 → 課程清單 → 收合的抽籤編號、規則與紀錄
+  const phone = useMedia('(max-width: 599px)');
   const s = st.session!;
   const c = s.course;
   const sum = courseSummary(s, c)!;
@@ -171,6 +173,43 @@ export function Result(props: { onRules: () => void }) {
 
   const rate = Math.round(sum.firstRate * 100);
 
+  const seedCard = (
+    <div class="card seed-row">
+      <div>
+        <strong>{C().seed}</strong> <span class="tag" data-testid="seed-value">{c.seed}</span>
+        <p class="hint">{C().seedHint}</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn secondary small" type="button" disabled={c.fixed} onClick={() => rerun(newSeed())} data-testid="redraw">
+          {C().redraw}
+        </button>
+        <button class="btn secondary small" type="button" aria-pressed={c.fixed} onClick={() => updateCourse((cur) => ({ ...cur, fixed: !cur.fixed }))}>
+          {c.fixed ? C().unfix : C().fix}
+        </button>
+      </div>
+    </div>
+  );
+  const ruleCards = (
+    <>
+      <div class="card">
+        <h3>{C().rulesTitle}</h3>
+        <p class="hint">{C().rulesSummary(sum.courses.reduce((a, x) => a + x.capacity, 0), list.length)}</p>
+        <div class="side-btns">
+          <button class="btn secondary small" type="button" onClick={() => setPrioOpen(true)}>
+            {C().priority}{S.paren(c.priority.length)}
+          </button>
+          <button class="btn secondary small" type="button" onClick={props.onRules}>
+            {C().editRules}
+          </button>
+        </div>
+      </div>
+      <div class="card" data-testid="record">
+        <h3>{C().recordTitle}</h3>
+        <p class="hint">{C().record(c.seed, sum.courses.reduce((a, x) => a + x.capacity, 0), stampTaipei(c.ranAt))}</p>
+      </div>
+    </>
+  );
+
   return (
     <div class="course-body course-result">
       {stale && (
@@ -202,20 +241,7 @@ export function Result(props: { onRules: () => void }) {
         </div>
       </div>
 
-      <div class="card seed-row">
-        <div>
-          <strong>{C().seed}</strong> <span class="tag" data-testid="seed-value">{c.seed}</span>
-          <p class="hint">{C().seedHint}</p>
-        </div>
-        <div class="btn-row">
-          <button class="btn secondary small" type="button" disabled={c.fixed} onClick={() => rerun(newSeed())} data-testid="redraw">
-            {C().redraw}
-          </button>
-          <button class="btn secondary small" type="button" aria-pressed={c.fixed} onClick={() => updateCourse((cur) => ({ ...cur, fixed: !cur.fixed }))}>
-            {c.fixed ? C().unfix : C().fix}
-          </button>
-        </div>
-      </div>
+      {!phone && seedCard}
 
       {last && (
         <Notice
@@ -234,7 +260,7 @@ export function Result(props: { onRules: () => void }) {
         <nav class="wb-list" aria-label={C().listLabel}>
           <ul class="plain-ul">
             {sum.courses.map(crow)}
-            {pendingRow}
+            {(!phone || pendingRows.length > 0) && pendingRow}
           </ul>
         </nav>
         {wide && (
@@ -243,25 +269,21 @@ export function Result(props: { onRules: () => void }) {
             <Roster {...rosterProps(selName)} />
           </section>
         )}
-        <aside class="wb-side">
-          <div class="card">
-            <h3>{C().rulesTitle}</h3>
-            <p class="hint">{C().rulesSummary(sum.courses.reduce((a, x) => a + x.capacity, 0), list.length)}</p>
-            <div class="side-btns">
-              <button class="btn secondary small" type="button" onClick={() => setPrioOpen(true)}>
-                {C().priority}{S.paren(c.priority.length)}
-              </button>
-              <button class="btn secondary small" type="button" onClick={props.onRules}>
-                {C().editRules}
-              </button>
-            </div>
-          </div>
-          <div class="card" data-testid="record">
-            <h3>{C().recordTitle}</h3>
-            <p class="hint">{C().record(c.seed, sum.courses.reduce((a, x) => a + x.capacity, 0), stampTaipei(c.ranAt))}</p>
-          </div>
-        </aside>
+        {!phone && <aside class="wb-side">{ruleCards}</aside>}
       </div>
+
+      {phone && (
+        <details class="card crs-more" data-testid="course-more">
+          <summary>
+            <strong>{C().moreTitle}</strong>
+            <span class="hint">{C().moreSummary(c.seed, sum.courses.reduce((a, x) => a + x.capacity, 0))}</span>
+          </summary>
+          <div class="stack">
+            {seedCard}
+            {ruleCards}
+          </div>
+        </details>
+      )}
 
       {suggest.map((x) => (
         <Notice

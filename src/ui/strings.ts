@@ -1032,6 +1032,8 @@ export const strings = {
     rulesSummary: (cap: number, total: number) => `目前總名額 ${cap} 人，填答 ${total} 人。系統依志願順序分配；超額時先處理優先分配名單，其餘由可重現的抽籤決定。請在執行前核對名額與優先分配名單。`,
     editRules: '改名額與規則',
     recordTitle: '分配紀錄',
+    moreTitle: '抽籤編號、規則與分配紀錄',
+    moreSummary: (seed: string, cap: number) => `${seed} · 名額 ${cap}`,
     record: (seed: string, cap: number, at: string) => `抽籤編號 ${seed} · 逐志願輪＋可重現抽籤 · 名額 ${cap}${at === '' ? '' : ` · ${at}`}`,
     closeNote: (name: string, filled: number, min: number) => `課程「${name}」目前分配 ${filled} 人，未達最低開班 ${min} 人。系統僅提供提醒，不會自動停開或重分；請由老師決定是否維持開課及後續安排。`,
     seeThese: (n: number) => `看這 ${n} 人`,

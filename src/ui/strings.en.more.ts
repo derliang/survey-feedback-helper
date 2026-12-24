@@ -771,6 +771,8 @@ export const enMore: DeepPartial<Strings> = {
     rulesSummary: (cap, total) => `Total capacity ${cap} for ${total} students. Round by round; when oversubscribed the priority allocation list goes first, the rest are drawn by lot.`,
     editRules: 'Edit capacity and rules',
     recordTitle: 'Allocation record',
+    moreTitle: 'Draw ID, rules and allocation record',
+    moreSummary: (seed, cap) => `${seed} · capacity ${cap}`,
     record: (seed, cap, at) => `Draw number ${seed} · round by round with a repeatable lottery · capacity ${cap}${at === '' ? '' : ` · ${at}`}`,
     closeNote: (name, filled, min) => `${name} has only ${filled}, below the minimum of ${min}. Suggest closing it. Nothing is reallocated automatically; you decide.`,
     seeThese: (n) => `See these ${n}`,

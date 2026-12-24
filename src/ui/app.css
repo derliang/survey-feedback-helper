@@ -2432,6 +2432,22 @@ details[open] > :not(summary) {
   grid-template-columns: repeat(3, 1fr);
 }
 
+@media (max-width: 599px) {
+  .crs .cr-n::after {
+    content: ' ›';
+    color: var(--ink3);
+  }
+}
+/* 手機「名額與分配」的收合區（5.47 U12） */
+.crs-more summary {
+  min-height: var(--tap-min);
+  cursor: pointer;
+}
+.crs-more summary .hint {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 /* 匯入確認三畫面：待分類、量表上下限、選擇工作表（DESIGN.md 5.30） */
 .pend-card,
 .scale-card {

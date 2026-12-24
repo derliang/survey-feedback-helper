@@ -124,6 +124,9 @@ test('名額與分配：合併、分配、手動移人、復原、輸出', async
   await expect(page.getByTestId('close-note')).toContainText('不會自動停開或重分');
   await expect(page.getByTestId('crow').filter({ hasText: '攝影社' })).toContainText('建議人工評估');
   await noOverflow(page);
+  // 手機：抽籤編號收在「抽籤編號、規則與分配紀錄」裡（5.47 U12）
+  const more = page.getByTestId('course-more');
+  if (await more.count()) await more.locator('summary').click();
   const seed = await page.getByTestId('seed-value').innerText();
 
   // 重新抽籤換抽籤編號，復原後回到原本的抽籤編號與結果
