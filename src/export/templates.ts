@@ -262,11 +262,11 @@ function scorePages(inp: ClassSummaryInput, width: number): Block[] {
     const lastCol = lists.reduce((a, l, i) => (l.length ? i : a), 0);
     out.push(
       { type: 'pagebreak' },
-      { type: 'text', text: `${[inp.className, inp.topic].filter(Boolean).join(' ')}　班級總表・逐人分數（依座號）`, size: 9, color: PLAIN.head, after: 8 },
+      { type: 'text', text: `${[inp.className, inp.topic].filter(Boolean).join(' ')}\u3000班級總表・逐人分數（依座號）`, size: 9, color: PLAIN.head, after: 8 },
       { type: 'columns', gap, cols: lists.map((l, i) => (l.length || i === 0 ? [table(l, p === pages - 1 && i === lastCol)] : [])), after: 8 },
     );
   }
-  out.push({ type: 'text', text: `粗體綠底＝該項全班最高　　橘底＝比班級平均低 1 分以上${lowAny ? `\n${LOW_SAMPLE_NOTE}` : ''}`, size: 9, color: PLAIN.head });
+  out.push({ type: 'text', text: `粗體綠底＝該項全班最高\u3000\u3000橘底＝比班級平均低 1 分以上${lowAny ? `\n${LOW_SAMPLE_NOTE}` : ''}`, size: 9, color: PLAIN.head });
   return out;
 }
 
