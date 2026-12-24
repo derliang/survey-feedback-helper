@@ -3,7 +3,7 @@
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { wrap } from './layout';
-import { cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel, type TableBlock } from './model';
+import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -112,7 +112,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   type RowLayout = { lines: string[][]; h: number };
   const rowLayout = (b: TableBlock, cells: string[], widths: number[], font: F): RowLayout => {
     const lh = cellLineH(b.size);
-    const lines = widths.map((cw, i) => wrap(cells[i] ?? '', mw(font, b.size), Math.max(1, cw - GEO.cellPadX * 2)));
+    const lines = widths.map((cw, i) => wrap(cells[i] ?? '', mw(font, b.size), Math.max(1, cw - (b.padX ?? GEO.cellPadX) * 2)));
     const n = Math.max(1, ...lines.map((l) => l.length));
     return { lines, h: Math.max(b.rowH, n * lh + GEO.cellPadY * 2) };
   };
@@ -121,6 +121,12 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
     return { widths, header: rowLayout(b, b.header, widths, bold), rows: b.rows.map((r, ri) => rowLayout(b, r, widths, b.emphasisRows?.includes(ri) ? bold : regular)) };
   };
   const pageAvail = P.h - P.mt - P.mb;
+  /** 橫條圖每列的名稱行與列高（名稱放不下就換行，不截斷）。 */
+  const barRows = (b: BarsBlock) =>
+    b.rows.map((r) => {
+      const lines = wrap(r.label, mw(regular, 10.5), b.labelW);
+      return { ...r, lines, h: Math.max(GEO.barRow, lines.length * 14 + 4) };
+    });
   /** 提示卡的內文行（每則留言一行起頭，#291）。 */
   const calloutLines = (b: Extract<Block, { type: 'callout' }>, w: number) => wrap(b.text, mw(regular, GEO.calloutSize), w - GEO.calloutBar - GEO.calloutPad * 2);
 
@@ -159,6 +165,8 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         const t = b.title ? GEO.calloutTitleLh : 0;
         return GEO.calloutPad * 2 + t + calloutLines(b, w).length * lineH + sp;
       }
+      case 'bars':
+        return barRows(b).reduce((a, r) => a + r.h, 0) + sp;
       case 'columns': {
         const ws = colWidths(b, w);
         return Math.max(0, ...b.cols.map((c, i) => c.reduce((a, x) => a + heightOf(x, ws[i]!), 0))) + sp;
@@ -171,7 +179,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   };
 
   /** 整塊搬頁、不在中間換頁的區塊。 */
-  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'callout' || b.type === 'columns';
+  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
   /** 比一頁還高的提示卡改成分段畫（#291），不整塊搬頁。 */
   const splitCallout = (b: Block, w: number): boolean => b.type === 'callout' && heightOf({ ...b, before: 0, after: 0 }, w) > pageAvail;
   /** 標題後面至少要跟著一起放得下的高度（#300）：表格＝表頭＋第一列、圖片＝整張、整塊搬頁的區塊＝整塊（比一頁高就退回一行）。 */
@@ -234,23 +242,31 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         const lh = cellLineH(b.size);
         const draw = (cells: string[], lay: RowLayout, topY: number, fill: string, c: string, font: F) => {
           let cx = x;
+          const ri = b.rows.indexOf(cells);
+          const padX = b.padX ?? GEO.cellPadX;
           cells.forEach((_, i) => {
             const cw = widths[i] ?? 0;
-            fillRect(cx, topY, cw, lay.h, fill, '#c9d6e3');
+            const mark = b.marks?.[ri]?.[i];
+            if (b.plain) {
+              if (mark) fillRect(cx, topY, cw, lay.h, CELL_FILL[mark]);
+              const head = ri < 0;
+              page.drawLine({ start: { x: cx, y: P.h - topY - lay.h }, end: { x: cx + cw, y: P.h - topY - lay.h }, thickness: head ? 1.5 : 0.5, color: color(head ? PLAIN.ink : PLAIN.rule) });
+            } else fillRect(cx, topY, cw, lay.h, mark ? CELL_FILL[mark] : fill, '#c9d6e3');
             const lines = lay.lines[i] ?? [''];
             const align = b.align?.[i] ?? (i === 0 ? 'left' : 'center');
             // 多行時整段垂直置中；單行時與原本一樣在列高內置中
             let ty = topY + (lay.h - lines.length * lh) / 2;
             for (const ln of lines) {
-              const tw = font.widthOfTextAtSize(ln, b.size);
-              const tx = align === 'left' ? cx + GEO.cellPadX : align === 'right' ? cx + cw - tw - GEO.cellPadX : cx + (cw - tw) / 2;
-              text(ln, tx, ty, lh, b.size, font, c);
+              const f = mark === 'best' ? bold : font;
+              const tw = f.widthOfTextAtSize(ln, b.size);
+              const tx = align === 'left' ? cx + padX : align === 'right' ? cx + cw - tw - padX : cx + (cw - tw) / 2;
+              text(ln, tx, ty, lh, b.size, f, c);
               ty += lh;
             }
             cx += cw;
           });
         };
-        const header = () => draw(b.header, hl, y, '#1f4e79', '#ffffff', bold);
+        const header = () => draw(b.header, hl, y, '#1f4e79', b.plain ? PLAIN.head : '#ffffff', bold);
         ens(hl.h + (rl[0]?.h ?? 0));
         header();
         y += hl.h;
@@ -263,7 +279,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
             y += hl.h;
           }
           const emph = b.emphasisRows?.includes(ri);
-          draw(r, lay, y, emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#ffffff', '#222222', emph ? bold : regular);
+          draw(r, lay, y, emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#ffffff', b.plain ? PLAIN.ink : '#222222', emph ? bold : regular);
           y += lay.h;
         });
         y += b.after ?? 0;
@@ -315,10 +331,14 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         b.cards.forEach((it, i) => {
           const cx = x + i * (cw + GEO.statsGap);
           fillRect(cx, y, cw, GEO.statsH, b.fill ?? '#fff1de', '#ead9c3');
-          const vw = bold.widthOfTextAtSize(it.value, GEO.statsValueSize);
-          text(it.value, cx + (cw - vw) / 2, y + 6, 32, GEO.statsValueSize, bold, b.color ?? HERO_FILL);
-          const lw = regular.widthOfTextAtSize(it.label, GEO.statsLabelSize);
-          text(it.label, cx + (cw - lw) / 2, y + 38, 18, GEO.statsLabelSize, regular, '#66554a');
+          // 字太長就縮小到放得進卡片（項目名稱不截斷）
+          const fit = (f: F, s: string, size: number) => size * Math.min(1, (cw - 8) / Math.max(1, f.widthOfTextAtSize(s, size)));
+          const vs = fit(bold, it.value, GEO.statsValueSize);
+          const vw = bold.widthOfTextAtSize(it.value, vs);
+          text(it.value, cx + (cw - vw) / 2, y + 6, 32, vs, bold, b.color ?? HERO_FILL);
+          const ls = fit(regular, it.label, GEO.statsLabelSize);
+          const lw = regular.widthOfTextAtSize(it.label, ls);
+          text(it.label, cx + (cw - lw) / 2, y + 38, 18, ls, regular, '#66554a');
         });
         y += GEO.statsH + (b.after ?? 0);
         break;
@@ -356,6 +376,22 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
           first = false;
           if (split && i < lines.length) newPage();
         } while (i < lines.length);
+        y += b.after ?? 0;
+        break;
+      }
+      case 'bars': {
+        const trackX = x + b.labelW + GEO.barGap;
+        const trackW = w - b.labelW - b.valueW - GEO.barGap * 2;
+        for (const r of barRows(b)) {
+          ens(r.h);
+          r.lines.forEach((ln, i) => text(ln, x, y + (r.h - r.lines.length * 14) / 2 + i * 14, 14, 10.5, regular, PLAIN.ink));
+          const top = y + (r.h - GEO.barH) / 2;
+          fillRect(trackX, top, trackW, GEO.barH, '#efe8dc');
+          const fw = trackW * Math.max(0, Math.min(1, r.ratio));
+          if (fw > 0) fillRect(trackX, top, fw, GEO.barH, b.color);
+          text(r.text, x + w - b.valueW, y, r.h, 10.5, bold, PLAIN.ink);
+          y += r.h;
+        }
         y += b.after ?? 0;
         break;
       }

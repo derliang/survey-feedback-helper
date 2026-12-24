@@ -6,7 +6,7 @@ import { classDocFromTemplate, personalDocFromTemplate } from '../app/render';
 import { loadFonts } from '../fonts/loader';
 import { A4_PORTRAIT, type Block, type DocModel } from './model';
 import { renderPdf } from './pdf';
-import { fakeClassSummary, fakeFeedback, nodeFontSource } from './test-support';
+import { fakeClassSummary, fakeFeedback, nodeFontSource, tablesOf } from './test-support';
 
 interface Item {
   s: string;
@@ -44,14 +44,17 @@ describe('PDF 表格儲存格換行（#290）', () => {
     inp.items = [longItem, '口語表達清晰度與台風', '投影片設計', '時間掌控', '團隊合作與分工'];
     inp.students[3]!.name = longName;
     const doc = classDocFromTemplate(builtinTemplates()[1]!, inp, { version: 'teacher' });
-    const tb = doc.blocks.find((b) => b.type === 'table');
-    if (tb?.type !== 'table') throw new Error('應有表格');
-    const left = doc.page!.mx;
+    const tables = tablesOf(doc.blocks);
     const edges: [number, number][] = [];
-    let x = left;
-    for (const w of tb.widths) edges.push([x, (x += w)]);
+    let x = doc.page!.mx;
+    for (const t of tables) {
+      for (const w of t.widths) edges.push([x, (x += w)]);
+      x += 20; // 欄距
+    }
     const { all } = await items((await renderPdf(doc, fonts)).bytes);
-    const table = all.filter((it) => it.page === 1 && !isFooter(it) && it.y < doc.page!.h - doc.page!.mt - 30);
+    // 第 2 頁的成績表：頁首那一行以下、圖例以上
+    const head = all.find((it) => it.page === 2 && it.s === '座號')!;
+    const table = all.filter((it) => it.page === 2 && !isFooter(it) && it.y <= head.y + 40 && !it.s.includes('＝') && !it.s.includes('班級總表'));
     for (const it of table) {
       const col = edges.find(([l, r]) => it.x >= l - 0.5 && it.x < r);
       expect(col, it.s).toBeDefined();
@@ -60,7 +63,7 @@ describe('PDF 表格儲存格換行（#290）', () => {
     const inCol = (i: number) => table.filter((it) => it.x >= edges[i]![0] - 0.5 && it.x < edges[i]![1]);
     expect(joinText(inCol(2))).toContain(longItem.replace(/\s/g, '').slice(0, 12));
     expect(joinText(inCol(2)).replace(/\s/g, '')).toContain(longItem.replace(/\s/g, ''));
-    expect(joinText(inCol(1))).toContain(longName);
+    expect(joinText(inCol(1)).replace(/・/g, '‧')).toContain(longName); // pdfjs 把「‧」抽成「・」
   }, 60_000);
 
   it('表格跨頁時用實際列高換頁，不畫出頁底', async () => {
@@ -71,7 +74,7 @@ describe('PDF 表格儲存格換行（#290）', () => {
     const r = await renderPdf(doc, fonts);
     const { all } = await items(r.bytes);
     for (const it of all.filter((i) => !isFooter(i))) expect(it.y, it.s).toBeGreaterThanOrEqual(doc.page!.mb - 1);
-    expect(all.filter((i) => i.s === '座號').length).toBe(r.pageCount); // 每頁都有表頭
+    expect(new Set(all.filter((i) => i.s === '座號').map((i) => i.page)).size).toBe(r.pageCount - 1); // 第 2 頁起每頁都有表頭
   }, 60_000);
 });
 

@@ -1,7 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
-import { contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -26,12 +26,17 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
     case 'table': {
       const sum = b.widths.reduce((a, c) => a + c, 0) || 1;
       const al = (i: number) => b.align?.[i] ?? (i === 0 ? 'left' : 'center');
-      const cell = (t: string, i: number, tag: 'th' | 'td', style: string) => `<${tag} style="width:${((b.widths[i] ?? 0) / sum) * 100}%;text-align:${al(i)};${style}">${esc(t)}</${tag}>`;
-      const head = `<tr>${b.header.map((t, i) => cell(t, i, 'th', 'background:#1f4e79;color:#fff')).join('')}</tr>`;
+      const pad = b.padX !== undefined ? `padding:0 ${pt(b.padX)};` : '';
+      const cell = (t: string, i: number, tag: 'th' | 'td', style: string) => `<${tag} style="width:${((b.widths[i] ?? 0) / sum) * 100}%;text-align:${al(i)};${pad}${b.plain ? `border:0;border-bottom:${tag === 'th' ? `1.5pt solid ${PLAIN.ink}` : `0.5pt solid ${PLAIN.rule}`};height:${pt(b.rowH)};` : ''}${style}">${esc(t)}</${tag}>`;
+      const head = `<tr>${b.header.map((t, i) => cell(t, i, 'th', b.plain ? `color:${PLAIN.head}` : 'background:#1f4e79;color:#fff')).join('')}</tr>`;
       const rows = b.rows
         .map((r, ri) => {
           const emph = b.emphasisRows?.includes(ri);
-          return `<tr>${r.map((t, i) => cell(t, i, 'td', `background:${emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#fff'};${emph ? 'font-weight:700' : ''}`)).join('')}</tr>`;
+          const bg = (i: number) => {
+            const m = b.marks?.[ri]?.[i];
+            return m ? CELL_FILL[m] : b.plain ? 'transparent' : emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#fff';
+          };
+          return `<tr>${r.map((t, i) => cell(t, i, 'td', `background:${bg(i)};${emph || b.marks?.[ri]?.[i] === 'best' ? 'font-weight:700' : ''}`)).join('')}</tr>`;
         })
         .join('');
       return `<table class="t" style="${sp}font-size:${pt(b.size)};height:auto"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
@@ -52,6 +57,13 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       const t = TONES[b.tone];
       return `<div style="${sp}background:${t.fill};border-left:${pt(GEO.calloutBar)} solid ${t.bar};padding:${pt(GEO.calloutPad)};break-inside:avoid">${b.title ? `<div style="font-size:${pt(GEO.calloutSize)};font-weight:700;color:${t.ink};line-height:${pt(GEO.calloutTitleLh)}">${nl(b.title)}</div>` : ''}<div style="font-size:${pt(GEO.calloutSize)};line-height:${pt(doc.lineH)}">${nl(b.text)}</div></div>`;
     }
+    case 'bars':
+      return `<div style="${sp}">${b.rows
+        .map(
+          (r) =>
+            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)}">${esc(r.label)}</span><span style="flex:1;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span></span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b></div>`,
+        )
+        .join('')}</div>`;
     case 'columns': {
       const n = b.cols.length;
       const gap = b.gap ?? GEO.colGap;
