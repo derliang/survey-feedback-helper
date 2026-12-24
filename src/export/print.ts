@@ -63,8 +63,15 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
   }
 }
 
-/** DocModel → 完整的列印用 HTML（含 @page 尺寸與邊界、頁面背景、頁框、頁首文字、Logo、頁尾文字）。 */
-export function docToHtml(rawDoc: DocModel): string {
+/** 文字放進 CSS 字串（頁邊方塊的 content）：引號、反斜線、角括號與換行改用字碼跳脫。 */
+const cssStr = (s: string): string => `"${s.replace(/["\\<>\n\r]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+
+/**
+ * DocModel → 完整的列印用 HTML（含 @page 尺寸與邊界、頁面背景、頁框、頁首文字、Logo、頁尾文字）。
+ * 頁尾不可用固定定位壓進下邊界，Chrome 會因此多印一張只有頁尾的白紙。
+ * marginBoxes（Chrome／Edge）：頁尾文字放頁邊方塊，每頁都有；其他瀏覽器接在內容最後。
+ */
+export function docToHtml(rawDoc: DocModel, marginBoxes = true): string {
   const doc = normalizeDoc(rawDoc);
   const P = pageOf(doc);
   const d = doc.deco;
@@ -73,7 +80,7 @@ export function docToHtml(rawDoc: DocModel): string {
   const head = d?.headerText || logo ? `<div class="hd"><span>${esc(d?.headerText ?? '')}</span>${logo}</div>` : '';
   const frame = d?.frame ? `<div class="fr" style="border:${pt(d.frame.width)} solid ${d.frame.color};border-radius:${d.frame.rounded ? '14pt' : '0'}"></div>` : '';
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(doc.title ?? '列印')}</title><style>
-@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
+@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};${marginBoxes ? `@bottom-left{content:${cssStr(doc.footerText)};font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:9pt;color:#8a97a5}` : ''}@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:11pt;color:#222;${d?.background ? `background:${d.background};` : ''}}
@@ -84,8 +91,8 @@ thead{display:table-header-group}tr{break-inside:avoid}
 ul{margin-top:0}
 .fr{position:fixed;left:${pt(GEO.frameInset - P.mx)};right:${pt(GEO.frameInset - P.mx)};top:${pt(GEO.frameInset - P.mt)};bottom:${pt(GEO.frameInset - P.mb)};pointer-events:none}
 .hd{position:fixed;top:${pt(-P.mt * 0.6)};left:0;right:0;display:flex;justify-content:space-between;align-items:center;font-size:9pt;color:#8a97a5}
-.ft{position:fixed;bottom:${pt(P.footerFromBottom - P.mb)};left:0;font-size:9pt;color:#8a97a5}
-</style></head><body>${frame}${head}${inner}<div class="ft">${esc(doc.footerText)}</div></body></html>`;
+.ft{margin-top:8pt;break-before:avoid;font-size:9pt;color:#8a97a5}
+</style></head><body>${frame}${head}${inner}${marginBoxes ? '' : `<div class="ft">${esc(doc.footerText)}</div>`}</body></html>`;
 }
 
 /** 列印對話框可能不觸發 afterprint、主視窗也沒重新取得焦點時的保險清理時間。 */
@@ -123,7 +130,7 @@ export function printDoc(doc: DocModel): Promise<void> {
       window.addEventListener('focus', onFocus, { once: true });
       safety = setTimeout(done, SAFETY_MS);
     };
-    f.srcdoc = docToHtml(doc);
+    f.srcdoc = docToHtml(doc, 'CSSMarginRule' in globalThis);
     document.body.appendChild(f);
   });
 }

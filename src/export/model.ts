@@ -149,7 +149,8 @@ export function cleanTopic(topic: string): string {
 
 /** 填完變數後的標題整理：頭尾空白去掉；事項名稱本身已含「回饋單」時，不再重複結尾的「回饋單」（#144）。 */
 export function tidyFilled(text: string): string {
-  const t = text.trim();
+  // 事項名稱以「回饋」結尾時，範本接上「回饋單」會變「回饋回饋單」
+  const t = text.trim().replace(/回饋回饋單/g, '回饋單');
   return /回饋單.*回饋單$/.test(t) ? t.slice(0, -3) : t;
 }
 

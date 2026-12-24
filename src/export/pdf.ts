@@ -45,8 +45,11 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
 
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
-  const regular = await pdf.embedFont(fr, { subset: false });
-  const bold = await pdf.embedFont(fb, { subset: false });
+  // 關閉會換字形的 OpenType 特性：pdf-lib 的字寬表與文字對照表只收得到字碼直接對應的字形，
+  // 換過的字形（「fi」連字、英文字母後面的數字）會被當成全形寬畫出來，超出右邊界，複製出來也是亂碼
+  const features = { liga: false, clig: false, dlig: false, hlig: false, calt: false, locl: false };
+  const regular = await pdf.embedFont(fr, { subset: false, features });
+  const bold = await pdf.embedFont(fb, { subset: false, features });
   const has = new Set([...regular.getCharacterSet(), ...bold.getCharacterSet()]);
   const missingChars = [...new Set([...need.regular, ...need.bold])].filter((c) => !/[\s\p{Cc}]/u.test(c) && !has.has(c.codePointAt(0)!));
   if (doc.title) pdf.setTitle(doc.title);
