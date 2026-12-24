@@ -26,6 +26,13 @@ test('範本庫：內建範本、不橫向捲動、按鈕夠大', async ({ page 
   await expect(page.getByText('個人回饋單', { exact: true })).toBeVisible();
   await noOverflow(page);
   expect(await smallButtons(page)).toEqual([]);
+  // 放大看與版面說明（5.47 U11）
+  await expect(page.getByTestId('template-card').filter({ hasText: '班級總表' })).toContainText('橫式・A4・老師留存');
+  await page.getByRole('button', { name: '放大看「個人回饋單」' }).click();
+  await expect(page.getByRole('dialog').locator('.pv-page')).toBeVisible();
+  expect((await page.getByRole('dialog').locator('.pv-thumb').boundingBox())!.width).toBeGreaterThan(250);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '我的', exact: true }).click();
   await expect(page.getByTestId('template-card')).toHaveCount(0);
 });

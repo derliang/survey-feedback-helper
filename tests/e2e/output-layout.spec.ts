@@ -96,7 +96,7 @@ test('範本庫縮圖同樣修正：頁尾文字在縮圖框內（G4）', async 
   const foot = (await thumb.locator('.pv-foot').boundingBox())!;
   expect(foot.x).toBeGreaterThanOrEqual(t.x - 1);
   expect(foot.x + foot.width).toBeLessThanOrEqual(t.x + t.width + 1);
-  expect(foot.y + foot.height).toBeLessThanOrEqual(t.y + t.height + 1);
+  // 5.47 U11：縮圖放滿卡片寬度、下緣裁掉（頁尾可能在裁切範圍外），只驗左右不超出與字級
   expect(foot.height).toBeLessThan(20);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/lib-${info.project.name}.png` });
 });

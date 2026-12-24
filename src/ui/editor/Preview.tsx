@@ -1,4 +1,5 @@
 // 頁面預覽：直接畫範本（不是輸出檔），每個區塊可選取、可雙擊改字。資料區塊畫示意（真正的數字在輸出時才填）。
+import { shownInThumb } from '../../editor/condition';
 import { ed, statLabelUi } from '../strings-editor';
 import { strings as S } from '../strings';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -244,6 +245,9 @@ export function Preview(props: {
   };
   // 縮圖一定要寫 'px' 字串：數字的 width／height 在這裡不會套用（紙張會變成撐滿容器），縮圖才會跑版
   const dimv = (n: number): number | string => (props.thumb ? `${n}px` : n);
+  const shown = props.thumb
+    ? props.t.blocks.filter((b) => shownInThumb(b.when, vars))
+    : props.t.blocks;
   const paper = (
     <div
       class="pv-page doc-warm"
@@ -257,7 +261,7 @@ export function Preview(props: {
       }}
     >
       {p.logoSrc && ctx.images[p.logoSrc] && <img class="pv-logo" src={ctx.images[p.logoSrc]} alt="" style={{ height: dimv(36 * s) }} />}
-      {props.t.blocks.map((b) => (
+      {shown.map((b) => (
         <Block key={b.id} b={b} c={ctx} />
       ))}
       <div class="pv-foot" style={{ fontSize: 9 * s }}>

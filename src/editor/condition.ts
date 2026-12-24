@@ -61,3 +61,6 @@ export function describeCondition(c: Condition | undefined): string {
     }
   }
 }
+
+/** 範本庫縮圖照「學生版、資料齊全」呈現：條件不成立的區塊（例如沒有各題時的精簡開場）不畫。 */
+export const shownInThumb = (c: Condition | undefined, vars: CondContext['vars']): boolean => evalCondition(c, { version: 'student', vars: { 有各題: '是', 有優點: '是', 有建議: '是', ...vars } });
