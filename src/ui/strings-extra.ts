@@ -248,6 +248,7 @@ export const extraZh = {
   course: {
     noPref: '還沒指定哪些欄位是志願。',
     missing: (n: number) => `尚有 ${n} 個課程未設定名額；請補齊後再開始分配。`,
+    badNumber: '名額與最少人數請填 0 以上的整數。',
     allZero: '名額都是 0，請先填名額。',
     minOver: '最少開班人數不能高於該課程名額，請修正後再分配。',
   },
@@ -505,6 +506,7 @@ export const extraEn: Extra = {
   course: {
     noPref: 'No columns have been chosen as preferences yet.',
     missing: (n) => `${n} course(s) have no capacity set; please fill them in before allocating.`,
+    badNumber: 'Places and minimum size must be whole numbers, 0 or more.',
     allZero: 'All capacities are 0. Please fill in the capacities first.',
     minOver: 'The minimum class size cannot be higher than the course capacity; please fix it before allocating.',
   },

@@ -244,6 +244,9 @@ export function parseCount(text: string | undefined): number | null {
   return Number(t);
 }
 
+/** 名額欄打的字（#386）：只把全形轉半形，不刪掉負號或小數點，讓老師看得到打錯。 */
+export const countInput = (text: string): string => text.normalize('NFKC');
+
 export interface CapacityImport {
   /** 對到的課程 → 名額文字（只含讀得成整數的）。 */
   capacity: Record<string, string>;
@@ -393,6 +396,8 @@ export interface CourseIssues {
   noPrefCols: boolean;
   /** 還有課程名額沒填 */
   missing: string[];
+  /** 名額或最少人數填了但不是 0 以上整數的課程。 */
+  invalid: string[];
   /** 名額全為 0 或沒填 */
   allZero: boolean;
   /** 總名額少於填答人數時差幾人 */
@@ -412,6 +417,7 @@ export function courseIssues(s: Session, c: CourseState): CourseIssues {
   return {
     noPrefCols: prefColumns(s.cols).length === 0,
     missing,
+    invalid: names.filter((n) => [c.capacity[n], c.minSize[n]].some((v) => (v ?? '').trim() !== '' && parseCount(v) === null)),
     allZero: totalCap === 0,
     shortfall: Math.max(0, total - totalCap),
     minOverCap: names.filter((n) => {
@@ -426,6 +432,7 @@ export function courseIssues(s: Session, c: CourseState): CourseIssues {
 /** 能不能按「開始分配」，不能的話一句原因。 */
 export function cannotRun(i: CourseIssues): string | null {
   if (i.noPrefCols) return extra().course.noPref;
+  if (i.invalid.length > 0) return extra().course.badNumber;
   if (i.missing.length > 0) return extra().course.missing(i.missing.length);
   if (i.allZero) return extra().course.allZero;
   if (i.minOverCap.length > 0) return extra().course.minOver;

@@ -1,5 +1,7 @@
 // 從 CourseView.tsx 拆出（#337）。
 import type { Assignment } from '../../../core';
+import { countInput, parseCount } from '../../../app/course-app';
+import { extra } from '../../strings-extra';
 import { strings as S } from '../../strings';
 
 export const C = () => S.course;
@@ -7,19 +9,23 @@ export const C = () => S.course;
 export const PENDING = '__pending__';
 
 export function NumInput(props: { value: string; label: string; onChange: (v: string) => void; bad?: boolean; describedBy?: string; testid?: string }) {
+  const invalid = props.value.trim() !== '' && parseCount(props.value) === null;
+  const bad = props.bad || invalid;
   return (
+    <>
     <input
-      class={`input num${props.bad ? ' bad' : ''}`}
+      class={`input num${bad ? ' bad' : ''}`}
       type="text"
       inputMode="numeric"
-      pattern="[0-9]*"
       aria-label={props.label}
-      aria-invalid={props.bad ? 'true' : undefined}
+      aria-invalid={bad ? 'true' : undefined}
       aria-describedby={props.describedBy}
       data-testid={props.testid}
       value={props.value}
-      onInput={(e) => props.onChange(e.currentTarget.value.replace(/[^0-9]/g, ''))}
+      onInput={(e) => props.onChange(countInput(e.currentTarget.value))}
     />
+    {invalid && <span class="field-err">{extra().course.badNumber}</span>}
+    </>
   );
 }
 
