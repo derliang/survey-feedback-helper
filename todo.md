@@ -39,6 +39,7 @@
 ## 測試員實測
 
 - [~] 測試員第 1 輪（2026-12-24，`main` 50776fd）：開 #385～#397，2026-12-25 查仍開著 #389～#392、#395（併上方低嚴重度 Bug）；未測格子（離線、深色模式、觸控手勢、Safari／Firefox、手動移動與匯入名額檔等）見[帳本](docs/qa/ledger.md)。負責：test-round2（未測格子）、low-bugs（Bug）（皆待命）
+- [x] 測試員第 2 輪（2026-12-25，`main` 693b75b，深色／320／英文／帳本空白格）：開 #421～#423、#425～#428（#427 待決定），見[帳本](docs/qa/ledger.md)與 [qa 標籤](https://github.com/derliang/survey-feedback-helper/issues?q=is%3Aissue+is%3Aopen+label%3Aqa)。修復：待派
 
 ## 2026-12-23 驗證時發現（未修、未開 Issue）
 
