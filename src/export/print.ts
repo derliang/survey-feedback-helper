@@ -107,6 +107,14 @@ ul{margin-top:0}
 </style></head><body>${frame}${head}${inner}${marginBoxes ? '' : `<div class="ft">${esc(doc.footerText)}</div>`}</body></html>`;
 }
 
+/** 輸出頁的成品預覽：和列印同一份 HTML，另加螢幕用的紙張寬度、邊界、頁框與頁首位置。 */
+export function previewHtml(rawDoc: DocModel): string {
+  const P = pageOf(normalizeDoc(rawDoc));
+  const inset = pt(GEO.frameInset);
+  const css = `html{background:#fff}body{width:${pt(P.w)};min-height:${pt(P.h)};position:relative;padding:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)}}.ft{position:absolute;left:${pt(P.mx)};bottom:${pt(P.mb / 2)}}.fr{left:${inset};right:${inset};top:${inset};bottom:${inset}}.hd{top:${pt(P.mt * 0.4)};left:${pt(P.mx)};right:${pt(P.mx)}}`;
+  return docToHtml(rawDoc, false).replace('</style>', `${css}</style>`);
+}
+
 /** 列印對話框可能不觸發 afterprint、主視窗也沒重新取得焦點時的保險清理時間。 */
 const SAFETY_MS = 10 * 60_000;
 

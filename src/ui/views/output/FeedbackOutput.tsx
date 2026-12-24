@@ -1,75 +1,34 @@
-// 從 OutputView.tsx 拆出（#337）。
-import type { ComponentChildren, ComponentType } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+// 從 OutputView.tsx 拆出（#337）。版面依 DESIGN 5.42 D：桌機三欄（給誰看與版型｜預覽｜下載），手機與平板單欄。
+import type { ComponentType } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { type Audience, personalInputs } from '../../../app/output';
-import { type Session, setSession } from '../../../app/store';
+import { type Session, setSession, go } from '../../../app/store';
 import type { FeedbackSummary } from '../../../core';
 import { reviewCounts } from '../../../app/review';
 import { isTouchDevice } from '../../../storage';
 import { strings as S } from '../../strings';
-import { Icon, Notice, OptionGroup } from '../../parts/parts';
+import { ActBar, Icon, Notice, OptionGroup } from '../../parts/parts';
+import { useDesktop } from '../../parts/media';
 import { extra } from '../../strings-extra';
-import type { Fmt } from './common';
+import { FN, type Fmt } from './common';
 import { type ExportJob, ExportStatus } from './job';
 import { feedbackExports } from './exports';
 
-const PickerLazy = (() => {
-  let C: ComponentType | null = null;
-  return function Picker() {
+/** 版型選擇與預覽和編輯器同一包，開到輸出頁才載入。 */
+function lazy<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
+  let C: ComponentType<P> | null = null;
+  return function Lazy(props: P) {
     const [, set] = useState(0);
     useEffect(() => {
-      if (!C) void import('../../editor/OutputPicker').then((m) => { C = m.default; set((n) => n + 1); });
+      if (!C) void load().then((m) => { C = m.default; set((n) => n + 1); });
     }, []);
-    return C ? <C /> : <p class="hint">{S.output.templateLoading}</p>;
+    return C ? <C {...props} /> : <p class="hint">{S.output.templateLoading}</p>;
   };
-})();
-
-/**
- * 「⋯」更多選單（#325）：開啟時焦點進第一項；點選單外、按 Esc 都會關閉，Esc 把焦點還給「⋯」。
- */
-function MoreMenu(props: { disabled: boolean; label: string; children: ComponentChildren }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const ac = new AbortController();
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (!box.current?.contains(e.target as Node)) setOpen(false);
-      },
-      { signal: ac.signal },
-    );
-    return () => ac.abort();
-  }, [open]);
-  const shown = open && !props.disabled;
-  return (
-    <div
-      class="out-more"
-      ref={box}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !open) return;
-        e.stopPropagation();
-        setOpen(false);
-        btn.current?.focus();
-      }}
-    >
-      <button class="btn secondary" type="button" ref={btn} aria-label={props.label} aria-haspopup="menu" aria-expanded={shown} disabled={props.disabled} onClick={() => setOpen((v) => !v)}>
-        ⋯
-      </button>
-      {shown && (
-        // 選了一項就收起選單
-        <div class="out-pop" role="menu" aria-label={props.label} onClick={() => setOpen(false)}>
-          {props.children}
-        </div>
-      )}
-    </div>
-  );
 }
+const PickerLazy = lazy<object>(() => import('../../editor/OutputPicker'));
+const PreviewLazy = lazy<{ sel: ReturnType<typeof personalInputs>[number]; audience: Audience }>(() => import('../../editor/OutputPreview'));
 
-/** 報告回饋的輸出設定與下載欄。 */
+/** 報告回饋的輸出設定、成品預覽與下載。 */
 export function FeedbackOutput(props: {
   s: Session;
   summary: FeedbackSummary;
@@ -89,95 +48,135 @@ export function FeedbackOutput(props: {
   const { s, summary, audience, setAudience, counts, needPreview, previewed, nameFlags, openPreview, job, personal, sel, setWho } = props;
   const { dis, lbl } = job;
   const { classTable, onePersonal, printOne, batch } = props.exports;
+  const desktop = useDesktop();
   const personalDis = dis || !previewed || personal.length === 0;
+  const who = S.output.audiences[audience];
+  const at = Math.max(0, personal.findIndex((p) => p.key === sel?.key));
+  const move = (d: number) => setWho(personal[(at + d + personal.length) % personal.length]!.key);
+  const askPreview = needPreview && !previewed;
+  const batchBtn = (
+    <button class={`btn ${askPreview ? 'secondary' : 'primary'} grow`} type="button" data-testid="out-batch" disabled={personalDis} onClick={() => void batch()}>
+      {lbl('batch', S.output.allStudents(personal.length))}
+    </button>
+  );
+  const previewBtn = (
+    <button class="btn primary grow" type="button" onClick={openPreview}>
+      {extra().output.previewFirst(who)}
+    </button>
+  );
   return (
-        <div class="out-cols">
-          <div class="out-main">
-          <section class="card">
-            <h2>{S.output.stepWho}</h2>
-            <label class="field">
-              <span class="label">{S.output.topicName}</span>
-              <input class="input" type="text" data-testid="topic-name" value={s.name} onChange={(e) => setSession({ name: (e.target as HTMLInputElement).value.replace(/\s+/g, ' ').trim() || s.name })} />
-              <span class="hint">{S.output.topicHint}</span>
-            </label>
-            <OptionGroup label={S.output.audienceTitle} value={audience} options={(['teacher', 'student', 'parent'] as Audience[]).map((a) => ({ value: a, label: S.output.audiences[a] }))} onChange={setAudience} />
-            <p class="hint">{S.output.audienceNotes[audience]}</p>
-            {audience !== 'teacher' && counts.pending > 0 && <Notice kind="info">{S.output.unreviewed(counts.pending)}</Notice>}
-            {audience !== 'teacher' && counts.flaggedPending > 0 && <Notice kind="warn">{S.output.flaggedUnreviewed(counts.flaggedPending)}</Notice>}
-            {needPreview && (
-              <Notice
-                kind="warn"
-                title={S.output.warnTitle}
-                actions={
-                  <button class="btn secondary small" type="button" onClick={openPreview}>
-                    {previewed ? S.output.previewDone : extra().output.previewFirst(S.output.audiences[audience])}
-                  </button>
-                }
-              >
-                {S.output.warnBody}
-                {nameFlags > 0 && ` ${S.output.possibleNameCount(nameFlags)}`}
-              </Notice>
-            )}
-          </section>
+    <div class="out-cols">
+      <section class="card out-who">
+        <h2>{S.output.stepWho}</h2>
+        <OptionGroup label={S.output.audienceTitle} value={audience} options={(['teacher', 'student', 'parent'] as Audience[]).map((a) => ({ value: a, label: S.output.audiences[a] }))} onChange={setAudience} />
+        <p class="hint">{S.output.audienceNotes[audience]}</p>
+        {audience !== 'teacher' && counts.pending > 0 && <Notice kind="info">{S.output.unreviewed(counts.pending)}</Notice>}
+        {audience !== 'teacher' && counts.flaggedPending > 0 && <Notice kind="warn">{S.output.flaggedUnreviewed(counts.flaggedPending)}</Notice>}
+        <label class="field">
+          <span class="label">{S.output.topicName}</span>
+          <input class="input" type="text" data-testid="topic-name" value={s.name} onChange={(e) => setSession({ name: (e.target as HTMLInputElement).value.replace(/\s+/g, ' ').trim() || s.name })} />
+          <span class="hint">{S.output.topicHint}</span>
+        </label>
+      </section>
 
-          <section class="card">
-            <h2>{S.output.stepTemplate}</h2>
-            <p class="hint">{S.output.templateHint}</p>
-            <PickerLazy />
-          </section>
-          </div>
-
-          <aside class="out-side">
-            <section class="card out-dl" aria-busy={dis} aria-label={S.output.stepDownload}>
-              <h2>{S.output.stepDownload}</h2>
-              <ExportStatus job={job} />
-              <h3>{S.output.classTable}</h3>
-              <div class="out-eq">
-                {(['xlsx', 'docx', 'pdf'] as Fmt[]).map((f) => (
-                  <button key={f} class="btn secondary" type="button" disabled={dis || summary.targets.length === 0} onClick={() => void classTable(f)}>
-                    {lbl(`class-${f}`, S.output.fmtShort[f])}
-                  </button>
-                ))}
-              </div>
-              <hr class="out-sep" />
-              <h3>{S.output.personal}</h3>
-              {personal.length === 0 && <p class="hint">{S.output.noFeedbackTargets}</p>}
-              <label class="field">
-                <span class="label">{S.output.pickStudent}</span>
-                <select class="input" value={sel?.key ?? ''} onChange={(e) => setWho((e.target as HTMLSelectElement).value)}>
-                  {personal.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.fileName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div class="out-pers">
-                <button class="btn primary out-main-btn" type="button" disabled={personalDis} onClick={() => void onePersonal('docx')}>
-                  {lbl('one-docx', S.output.downloadWord)}
-                </button>
-                <button class="btn secondary" type="button" disabled={personalDis} onClick={() => void onePersonal('pdf')}>
-                  {lbl('one-pdf', S.output.pdf)}
-                </button>
-                {!isTouchDevice() && (
-                  <MoreMenu disabled={personalDis} label={S.output.more}>
-                    <button class="btn secondary" type="button" role="menuitem" onClick={() => void printOne()}>
-                      {lbl('print', S.output.print)}
-                    </button>
-                  </MoreMenu>
-                )}
-              </div>
-              {!previewed && (
-                <p class="hint lock-hint">
-                  <Icon name="lock" /> {S.output.needPreview}
-                </p>
-              )}
-              <p class="hint">{S.output.noteNoRank}</p>
-              <button class="btn secondary" type="button" disabled={personalDis} onClick={() => void batch()}>
-                {lbl('batch', S.output.allStudents(personal.length))}
+      <section class="card out-prev" aria-label={S.output.previewHead}>
+        <h2>{S.output.previewHead}</h2>
+        {sel ? (
+          <>
+            <div class="out-who-row">
+              <button class="btn secondary small" type="button" aria-label={S.output.prevStudent} onClick={() => move(-1)}>
+                ‹
               </button>
-            </section>
-          </aside>
-        </div>
+              <select class="input" data-testid="out-student" aria-label={S.output.pickStudent} value={sel.key} onChange={(e) => setWho((e.target as HTMLSelectElement).value)}>
+                {personal.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.fileName}
+                  </option>
+                ))}
+              </select>
+              <button class="btn secondary small" type="button" aria-label={S.output.nextStudent} onClick={() => move(1)}>
+                ›
+              </button>
+            </div>
+            <PreviewLazy sel={sel} audience={audience} />
+          </>
+        ) : (
+          <p class="hint">{S.output.noFeedbackTargets}</p>
+        )}
+      </section>
+
+      <section class="card out-tplcard">
+        <h2>{S.output.stepTemplate}</h2>
+        <PickerLazy />
+      </section>
+
+      <aside class="out-side">
+        <section class="card out-dl" aria-busy={dis} aria-label={S.output.stepDownload}>
+          <h2>{S.output.stepDownload}</h2>
+          <ExportStatus job={job} />
+          {askPreview && (
+            <Notice kind="warn" title={S.output.warnTitle}>
+              {S.output.warnBody}
+              {nameFlags > 0 && ` ${S.output.possibleNameCount(nameFlags)}`}
+            </Notice>
+          )}
+          {needPreview && previewed && (
+            <p class="out-seen">
+              <span>✓ {S.output.seenAll(who)}</span>
+              <button class="btn ghost small" type="button" onClick={openPreview}>
+                {S.output.seeAgain}
+              </button>
+            </p>
+          )}
+          {desktop && (
+            <div class="out-primary">
+              {askPreview && previewBtn}
+              {batchBtn}
+              <p class="hint">{S.output.zipNote}</p>
+            </div>
+          )}
+          {/* 手機與平板的主按鈕在底部；還沒看過預覽時，這裡另外列出停用的全班下載（5.42 D） */}
+          {!desktop && askPreview && batchBtn}
+          {!previewed && (
+            <p class="hint lock-hint">
+              <Icon name="lock" /> {S.output.needPreview}
+            </p>
+          )}
+          <h3>{desktop ? S.output.oneStudent : S.output.alsoDownload}</h3>
+          <div class="out-pers">
+            <button class="btn secondary" type="button" disabled={personalDis} onClick={() => void onePersonal('pdf')}>
+              {lbl('one-pdf', S.output.onePdf)}
+            </button>
+            <button class="btn secondary" type="button" disabled={personalDis} onClick={() => void onePersonal('docx')}>
+              {lbl('one-docx', S.output.oneWord)}
+            </button>
+            {!isTouchDevice() && (
+              <button class="btn secondary" type="button" disabled={personalDis} onClick={() => void printOne()}>
+                {lbl('print', S.output.printOne)}
+              </button>
+            )}
+          </div>
+          <h3>{S.output.classTableForTeacher}</h3>
+          <div class="out-eq">
+            {(['xlsx', 'docx', 'pdf'] as Fmt[]).map((f) => (
+              <button key={f} class="btn secondary" type="button" disabled={dis || summary.targets.length === 0} onClick={() => void classTable(f)}>
+                {lbl(`class-${f}`, S.output.fmtShort[f])}
+              </button>
+            ))}
+          </div>
+          <details class="out-names">
+            <summary>{S.output.namesAndSettings}</summary>
+            {sel && <p class="hint">{S.output.oneName(`${sel.fileName} ${FN().audience[audience]}.pdf`)}</p>}
+            <p class="hint">{S.output.zipName(`${s.name} ${FN().personal} ${FN().audience[audience]}.zip`)}</p>
+            <button class="btn ghost small" type="button" onClick={() => go('settings')}>
+              {S.output.toSettings}
+            </button>
+          </details>
+          <p class="hint">{S.output.noteNoRank}</p>
+        </section>
+      </aside>
+
+      {!desktop && <ActBar fixed>{askPreview ? previewBtn : batchBtn}</ActBar>}
+    </div>
   );
 }

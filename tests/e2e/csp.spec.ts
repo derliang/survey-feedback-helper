@@ -36,7 +36,7 @@ test('CSP：輸出 PDF 沒有違規、也沒有頁面錯誤', async ({ page }) =
   await page.getByRole('button', { name: '確認，下一步：欄位對應' }).click();
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await page.locator('.stepper').getByRole('button', { name: /輸出/ }).click();
-  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: 'PDF', exact: true }).last().click()]);
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: '這一位 PDF' }).click()]);
   expect(pdf.suggestedFilename()).toMatch(/\.pdf$/);
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);

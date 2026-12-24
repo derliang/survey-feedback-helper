@@ -1,6 +1,6 @@
 // 瀏覽器列印備用：頁尾（#299）與列印視窗的清理時機（#310）。printDoc 用假的 document／window 測，不需要瀏覽器。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { docToHtml, printDoc } from './print';
+import { docToHtml, previewHtml, printDoc } from './print';
 import type { DocModel } from './model';
 
 const doc: DocModel = { blocks: [{ type: 'text', text: '內容', size: 11 }], footerText: '○○中學 八年三班 王<小明>', lineH: 18 };
@@ -18,6 +18,15 @@ describe('列印版頁尾（#299）', () => {
     const html = docToHtml(doc, false);
     expect(html).toContain('<div class="ft">○○中學 八年三班 王&lt;小明&gt;</div>');
     expect(html).not.toContain('@bottom-left');
+  });
+});
+
+describe('輸出頁成品預覽（5.42 D）', () => {
+  it('和列印同一份內容，螢幕上依紙張寬度與邊界排版、頁尾接在最後', () => {
+    const html = previewHtml(doc);
+    expect(html).toContain('內容');
+    expect(html).toContain('<div class="ft">');
+    expect(html).toMatch(/body\{width:595(\.\d+)?pt;padding:/);
   });
 });
 

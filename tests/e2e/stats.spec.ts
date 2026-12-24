@@ -65,17 +65,17 @@ test('輸出：學生版要先預覽，班級總表與批次 PDF 可下載', asy
   await expect(page.getByRole('heading', { name: '輸出', level: 1 })).toBeVisible();
   await noOverflow(page);
 
-  // 輸出用範本：縮圖卡片（由編輯器範本產生），預設選內建個人回饋單
-  const card = page.getByTestId('output-template').first();
-  await expect(card).toBeVisible();
-  await expect(card.getByRole('radio')).toBeChecked();
-  await card.getByRole('radio').check();
+  // 版型：有文字說明的選項（手機、平板是下拉），預設內建個人回饋單
+  const tpl = page.getByTestId('output-template').first();
+  await expect(tpl).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(tpl.getByRole('radio')).toBeChecked();
+  else await expect(tpl.getByRole('combobox')).toHaveValue('builtin-personal');
 
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Excel/ }).first().click()]);
   expect(dl.suggestedFilename()).toBe('讀書報告回饋 班級總表.xlsx');
 
   await page.getByRole('radio', { name: '學生版' }).click();
-  const batch = page.getByRole('button', { name: /^全部 \d+ 位/ });
+  const batch = page.getByRole('button', { name: /^下載全班 \d+ 份/ });
   await expect(batch).toBeDisabled();
   await page.getByRole('button', { name: '先預覽學生版' }).click();
   await expect(page.getByTestId('preview')).toBeVisible();
@@ -86,7 +86,7 @@ test('輸出：學生版要先預覽，班級總表與批次 PDF 可下載', asy
   await noOverflow(page);
 
   // 單人 PDF 也走範本
-  const [one] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: 'PDF', exact: true }).first().click()]);
+  const [one] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: '這一位 PDF' }).click()]);
   expect(one.suggestedFilename()).toMatch(/\.pdf$/);
 
   const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), batch.click()]);
@@ -159,7 +159,7 @@ test('去識別化預覽：每則留言可留著、隱藏（可還原）、改�
   await expect(dlg.getByRole('button', { name: '勾選後完成' })).toBeDisabled();
   await dlg.getByRole('checkbox', { name: /我已逐則看過預覽/ }).check();
   await dlg.getByRole('button', { name: '預覽過了' }).click();
-  await expect(page.getByRole('button', { name: /^全部 \d+ 位/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^下載全班 \d+ 份/ })).toBeEnabled();
 });
 
 test('統計頁版面：選擇器在結果上方、審稿獨立成卡、進階設定收合、固定操作列', async ({ page }) => {

@@ -154,7 +154,7 @@ test('報告回饋：Word 班級總表與學生版個人回饋單（只含採用
   await page.getByRole('textbox', { name: '老師評語' }).fill('架構完整，繼續加油。');
 
   await step(page, '輸出').click();
-  const cls = await download(page, () => page.getByRole('button', { name: /Word/ }).first().click());
+  const cls = await download(page, () => page.locator('.out-eq').getByRole('button', { name: 'Word' }).click());
   expect(cls.suggestedFilename()).toBe('報告回饋 班級總表.docx');
   const ct = zipText(await bytesOf(cls));
   for (const must of ['王大明', '林雅婷']) expect(ct).toContain(must);
@@ -166,9 +166,9 @@ test('報告回饋：Word 班級總表與學生版個人回饋單（只含採用
   await expect(page.getByTestId('preview')).not.toContainText('圖片再大一點');
   await page.getByRole('checkbox', { name: /我已逐則看過預覽/ }).check();
   await page.getByRole('button', { name: '預覽過了' }).click();
-  const select = page.locator('select.input');
+  const select = page.getByTestId('out-student');
   await select.selectOption((await select.locator('option', { hasText: '林雅婷' }).first().getAttribute('value'))!);
-  const one = await download(page, () => page.getByRole('button', { name: '下載 Word' }).click());
+  const one = await download(page, () => page.getByRole('button', { name: '這一位 Word' }).click());
   expect(one.suggestedFilename()).toMatch(/\.docx$/);
   const ot = zipText(await bytesOf(one));
   expect(ot).toContain('講得很清楚');

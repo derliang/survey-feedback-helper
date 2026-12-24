@@ -85,7 +85,7 @@ test('輸出：範本改成堆疊圖，下載的 Word 裡的圖就不再是原�
   await toOutput(page);
 
   const media = async (): Promise<{ name: string; bytes: Uint8Array }[]> => {
-    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: '下載 Word' }).click()]);
+    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: '這一位 Word' }).click()]);
     const file = await d.path();
     const zip = unzipSync(new Uint8Array(await readFile(file)));
     return Object.entries(zip)

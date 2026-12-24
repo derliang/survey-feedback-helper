@@ -1,6 +1,6 @@
 // 從 OutputView.tsx 拆出（#337）。
 import { feedbackRecords, type Question, type VoteResult } from '../../../app/analysis';
-import { type Audience, classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from '../../../app/output';
+import { type Audience, classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, type PersonalOutput, voteReport, voteSheets } from '../../../app/output';
 import type { Review } from '../../../app/review';
 import type { Session } from '../../../app/store';
 import type { FeedbackSummary } from '../../../core';
@@ -31,35 +31,36 @@ export interface ReportContext {
   job: ExportJob;
 }
 
+/** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。會寫入 list 各項的 input.charts。 */
+export async function addCharts(list: PersonalOutput[], audience: Audience): Promise<PersonalOutput[]> {
+  if (audience === 'parent') return list;
+  const tools = await docTools();
+  const { buildChart } = await import('../../chart-types');
+  const { chartText, chartPalette } = await import('../../chart-text');
+  const text = chartText();
+  for (const p of list) {
+    const out: NonNullable<PersonalFeedbackInput['charts']> = {};
+    for (const spec of tools.chartSpecs(p)) {
+      const key = chartKey(spec);
+      if (out[key]) continue;
+      try {
+        const r = buildChart(spec.chartType, spec.compareLine === true, p.chart, text, { w: 440, palette: chartPalette(spec.colors) });
+        out[key] = { png: await svgToPng(r.svg, r.w, r.h), h: r.h };
+      } catch {
+        /* 畫不出圖就不放圖，其餘照常輸出 */
+      }
+    }
+    p.input.charts = out;
+  }
+  return list;
+}
+
 /** 報告回饋的四種下載：班級總表、單人、列印、全班壓縮檔。 */
 export function feedbackExports(ctx: FeedbackExportContext) {
   const { s, summary, review, audience, raters, fileRule, sel, guard, job } = ctx;
   const { run, setBusy, setProg, setStage, setProgN, cancelRef, staleOrFail } = job;
   const base = displayTopic(s);
-  /** 個人回饋單：依範本圖表區塊的設定（類型、參考線、顏色）替每位學生畫圖，輸出與預覽用同一套畫法。 */
-  const withCharts = async () => {
-    const list = personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule });
-    if (audience === 'parent') return list;
-    const tools = await docTools();
-    const { buildChart } = await import('../../chart-types');
-    const { chartText, chartPalette } = await import('../../chart-text');
-    const text = chartText();
-    for (const p of list) {
-      const out: NonNullable<PersonalFeedbackInput['charts']> = {};
-      for (const spec of tools.chartSpecs(p)) {
-        const key = chartKey(spec);
-        if (out[key]) continue;
-        try {
-          const r = buildChart(spec.chartType, spec.compareLine === true, p.chart, text, { w: 440, palette: chartPalette(spec.colors) });
-          out[key] = { png: await svgToPng(r.svg, r.w, r.h), h: r.h };
-        } catch {
-          /* 畫不出圖就不放圖，其餘照常輸出 */
-        }
-      }
-      p.input.charts = out;
-    }
-    return list;
-  };
+  const withCharts = async () => addCharts(personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule }), audience);
 
   const classTable = (fmt: Fmt) =>
     run(`class-${fmt}`, async () => {
