@@ -111,7 +111,7 @@ export function StatsView() {
         </p>
       </header>
       <DupNotice s={s} />
-      {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} />}
+      {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} canStart={fb !== null} />}
       {stale > 0 && (
         <Notice kind="warn">
           {extra().review.stale(stale)}

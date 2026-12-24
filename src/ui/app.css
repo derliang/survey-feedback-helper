@@ -4008,3 +4008,12 @@ ul.chips {
 .scale-seg button {
   white-space: nowrap;
 }
+
+/* 獨立審稿畫面（DESIGN 5.46 A） */
+.rv-cols { display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.rv-teacher > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+@media (min-width: 1024px) {
+  .rv-cols { grid-template-columns: 200px minmax(0, 1fr) 340px; }
+  .rv-list, .rv-prev { position: sticky; top: var(--sp-4); max-height: calc(100vh - 160px); overflow: auto; }
+}
+.rv .prep-head > .linkbtn { display: block; margin-right: auto; }

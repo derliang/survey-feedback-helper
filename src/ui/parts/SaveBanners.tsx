@@ -17,7 +17,7 @@ export function SaveBanners() {
   const touch = isTouchDevice();
   const phone = !useWide();
   const noFolder = st.folder.state !== 'ready';
-  const onReviewPage = st.route === 'stats' || st.route === 'output';
+  const onReviewPage = st.route === 'stats' || st.route === 'review' || st.route === 'output';
   const f = st.folder;
   // 原檔讀不到（#270）：先顯示「重試讀取」，這時不再疊一條「還沒存好」
   const reviewLocked = onReviewPage && !!st.review && st.reviewLocked;

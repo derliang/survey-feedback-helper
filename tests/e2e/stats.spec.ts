@@ -234,3 +234,24 @@ test('意見調查量表題：數字磚含「4–5 分比例」（稿件差異 #
   await expect(tile).toContainText('2 ／ 4 人');
   await noOverflow(page);
 });
+
+test('獨立審稿畫面：從統計頁開始審稿、逐位切換、回統計（U7）', async ({ page }) => {
+  await prepared(page);
+  await step(page, '統計').click();
+  await page.getByTestId('start-review').click();
+  await expect(page.getByRole('heading', { name: '審稿', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('rv-progress')).toContainText('已完成');
+  await noOverflow(page);
+  const heading = page.locator('.rv-main h2');
+  const first = await heading.textContent();
+  const comment = page.getByTestId('comment').first();
+  await comment.getByRole('button', { name: '採用' }).click();
+  await expect(comment).toContainText('已採用');
+  await page.getByRole('button', { name: '下一位 ›' }).click();
+  await expect(heading).not.toHaveText(first!);
+  await page.keyboard.press('Control+Enter');
+  await noOverflow(page);
+  if (page.viewportSize()!.width >= 1024) await expect(page.locator('.rv-prev iframe')).toBeVisible();
+  await page.getByRole('button', { name: '‹ 回統計' }).click();
+  await expect(page.getByRole('heading', { name: '統計', level: 1 })).toBeVisible();
+});

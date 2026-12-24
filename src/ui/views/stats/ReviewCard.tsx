@@ -1,7 +1,8 @@
 // 從 StatsView.tsx 拆出（#337）。
-import { downloadReview, useAppSelector } from '../../../app/store';
+import { downloadReview, go, useAppSelector } from '../../../app/store';
 import { isTouchDevice } from '../../../storage';
 import { strings as S } from '../../strings';
+import { extra } from '../../strings-extra';
 import { BulkAdopt, CommentList } from '../ReviewParts';
 import { TeacherComment } from '../Phrases';
 import { ui } from './common';
@@ -55,7 +56,7 @@ export function ReviewCard(props: { items: { key: string; text: string }[]; tota
 }
 
 /** 頁頂一行細橫幅（可關閉本次）：還沒審的留言數與儲存狀態合併成一則。 */
-export function TopBanner({ pending, flagged, onClose }: { pending: number; flagged: number; onClose: () => void }) {
+export function TopBanner({ pending, flagged, onClose, canStart }: { pending: number; flagged: number; onClose: () => void; canStart?: boolean }) {
   const st = { reviewUnsaved: useAppSelector((a) => a.reviewUnsaved) };
   const unsaved = st.reviewUnsaved;
   if (pending === 0 && !unsaved) return null;
@@ -63,6 +64,11 @@ export function TopBanner({ pending, flagged, onClose }: { pending: number; flag
   return (
     <div class={`strip ${flagged > 0 || unsaved ? 'warn' : 'info'}`} role="status" data-testid="top-banner">
       <span class="strip-text">{parts.join(S.clauseSep)}</span>
+      {canStart && pending > 0 && (
+        <button class="btn primary small" type="button" data-testid="start-review" onClick={() => go('review')}>
+          {extra().reviewScreen.start}
+        </button>
+      )}
       {unsaved && (
         <button class="btn secondary small" type="button" onClick={() => void downloadReview()}>
           {isTouchDevice() ? S.folder.saveToFiles : S.review.downloadReview}

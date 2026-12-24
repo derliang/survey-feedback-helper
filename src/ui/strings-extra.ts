@@ -155,6 +155,7 @@ export const extraZh = {
     themeEmpty: '還沒有主題。先新增一個，例如「戶外活動」，關鍵詞填「戶外、校外」。',
     themeNew: '新主題',
   },
+  reviewScreen: { title: '審稿', back: '‹ 回統計', start: '開始審稿', listTitle: '學生清單', done: (d: number, n: number) => `已完成 ${d}／${n} 人`, pos: (i: number, n: number, d: number) => `第 ${i}／${n} 人・已完成 ${d}`, left: (n: number) => `剩 ${n} 則`, finished: '✓ 審完', none: '沒有留言', heading: (name: string, n: number) => `${name} 的留言（${n}）`, teacher: '老師評語與常用評語', preview: '學生會看到的樣子', prev: '‹ 上一位', next: '下一位 ›', shortcut: 'Ctrl＋Enter：下一位' },
   statsUi: {
     student: '學生',
     seatsDec: '減少當選名額',
@@ -413,6 +414,7 @@ export const extraEn: Extra = {
     themeEmpty: 'No themes yet. Add one, such as “Outdoor” with keywords “outdoor, field trip”.',
     themeNew: 'New theme',
   },
+  reviewScreen: { title: 'Review', back: '‹ Back to statistics', start: 'Start reviewing', listTitle: 'Students', done: (d, n) => `${d} of ${n} people done`, pos: (i, n, d) => `Person ${i} of ${n} · ${d} done`, left: (n) => `${n} left`, finished: '✓ Done', none: 'No comments', heading: (name, n) => `Comments for ${name} (${n})`, teacher: 'Teacher comment and saved phrases', preview: 'What the student will see', prev: '‹ Previous', next: 'Next ›', shortcut: 'Ctrl+Enter: next person' },
   statsUi: {
     student: 'Student',
     seatsDec: 'Fewer seats',
