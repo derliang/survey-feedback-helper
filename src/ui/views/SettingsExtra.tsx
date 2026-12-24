@@ -1,7 +1,7 @@
 // 設定頁的兩張卡：預設值（三層設定）與備份與還原。依設計第六輪 A1～A3。
 import { useEffect, useState } from 'preact/hooks';
 import { getState, persist, set } from '../../app/store';
-import { personalFileName } from '../../app/output';
+import { FILENAME_VARS, personalFileName } from '../../app/output';
 import { downloadText, saveFile } from '../../storage';
 import { mergeFolderData, parseFolderData, serializeFolderData } from '../../storage/folder-data';
 import type { FolderData } from '../../storage/types';
@@ -79,8 +79,7 @@ export function DefaultsCard() {
       {k === 'filenameRule' && (
         <>
           <div class="var-row" role="group" aria-label={D.varsLabel}>
-            {/* 半形大括號內的四個名稱是程式認得的變數，介面換語言也不翻 */}
-            {['班級', '座號', '姓名', '事項'].map((v) => (
+            {FILENAME_VARS.map((v) => (
               <button key={v} type="button" class="btn var-btn" onClick={() => insertVar(v)}>
                 ＋ {`{${v}}`}
               </button>
