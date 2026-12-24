@@ -209,9 +209,9 @@ describe('編譯成輸出文件', () => {
     expect(heads(doc)).toEqual(['王小明 的分組報告回饋單', '每個項目的表現']);
     const withAll = compile(
       t,
-      ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'praise' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),
+      ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'quotes' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),
     );
-    expect(heads(withAll)).toContain('老師的話');
+    expect(withAll.blocks.find((b) => b.type === 'callout' && b.tone === 'teacher')).toMatchObject({ title: '老師的話', text: '加油' });
     // 槽帶入的是學生留言：原樣輸出，不當成範本變數（#283）
     expect(withAll.blocks.find((b) => b.type === 'bullets')).toMatchObject({ items: ['很棒 {姓名}'] });
     expect(withAll.footerText).toBe('301 王小明');
@@ -254,7 +254,7 @@ describe('Word 不支援效果標示', () => {
     expect(notes.some((x) => x.target === 'p-intro')).toBe(true);
     expect(notes.some((x) => x.target === 'c')).toBe(true);
     expect(notes.find((x) => x.target === 'p-chart')?.note).toBe('Word：轉為圖片');
-    expect(wordNotes(personal()).map((x) => x.target)).toEqual(['p-chart']);
+    expect(wordNotes(personal()).map((x) => x.target)).toEqual(['p-chart', 'p-teacher', 'p-next']);
   });
 });
 

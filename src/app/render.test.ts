@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { builtinTemplates } from '../editor/builtin';
 import type { EditorTemplate } from '../editor/types';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
-import type { BarsBlock } from '../export/model';
+import type { BarsBlock, CalloutBlock, DocModel } from '../export/model';
 import { classDocFromTemplate, dataUrlToPng, isSummaryTemplate, personalChoices, personalDocFromTemplate, pickTemplates } from './render';
 import { tablesOf } from '../export/test-support';
 
@@ -162,5 +162,24 @@ describe('教師版的自評留言（Issue #261）', () => {
   });
   it('沒有自評留言時不出現標題', () => {
     expect(texts(personalDocFromTemplate(personal, input(), { version: 'teacher' })).join('|')).not.toContain('自評留言');
+  });
+});
+
+describe('5.42 B 留言卡、老師的話、下一步框', () => {
+  const callouts = (d: DocModel) => d.blocks.filter((b): b is CalloutBlock => b.type === 'callout');
+  it('每則留言一張卡；老師的話與下一步各一框，下一步只點名最低項目', () => {
+    const got = callouts(personalDocFromTemplate(personal, input({ praise: ['講得很清楚', '投影片好看'] }), { version: 'student' }));
+    expect(got.map((c) => [c.tone, c.title ?? '', c.text])).toEqual([
+      ['quote', '', '「講得很清楚」　— 一位同學'],
+      ['quote', '', '「投影片好看」　— 一位同學'],
+      ['teacher', '老師的話', '繼續加油'],
+      ['next', '下一步可以試試：表達', '這是你這次分數最低的項目。'],
+    ]);
+  });
+  it('各項同分、或家長版沒有各題時不出下一步框', () => {
+    const same = input({ items: [{ label: '內容', mine: 4, classMean: 4 }, { label: '表達', mine: 4, classMean: 4 }] });
+    for (const inp of [same, input({ items: [] })]) {
+      expect(callouts(personalDocFromTemplate(personal, inp, { version: 'student' })).some((c) => c.tone === 'next')).toBe(false);
+    }
   });
 });

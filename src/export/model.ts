@@ -119,7 +119,7 @@ export interface StatsBlock extends BlockBase {
 /** 進階區塊：稱讚（praise）或提示（hint）卡片，左側色條。 */
 export interface CalloutBlock extends BlockBase {
   type: 'callout';
-  tone: 'praise' | 'hint';
+  tone: keyof typeof TONES;
   title?: string;
   text: string;
 }
@@ -256,6 +256,10 @@ export const cellLineH = (size: number): number => Math.round(size * 1.45);
 export const TONES = {
   praise: { fill: '#e3f3e6', bar: '#2f8f4e', ink: '#1d5c33' },
   hint: { fill: '#fff1d6', bar: '#c98512', ink: '#7a4f00' },
+  // 5.42 B：沒有明顯左色條（條色同底色）的三種框
+  quote: { fill: '#fbf5ea', bar: '#fbf5ea', ink: '#33291f' },
+  teacher: { fill: '#e1f1e8', bar: '#e1f1e8', ink: '#2f6f55' },
+  next: { fill: '#ffecd2', bar: '#ffecd2', ink: '#a84f00' },
 } as const;
 export const HERO_FILL = '#a84f00';
 

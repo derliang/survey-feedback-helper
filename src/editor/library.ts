@@ -85,7 +85,7 @@ const FIX: Record<EBlockKind, (b: Raw, seen: Set<string>, keepIds: boolean) => v
     b.perRow = Math.min(Math.max(per, 1), 6); // 與輸出端（compile）同一個範圍
   },
   callout: (b) => {
-    if (b.tone !== 'praise' && b.tone !== 'hint') b.tone = 'praise';
+    if (!['praise', 'hint', 'quote', 'teacher', 'next'].includes(b.tone as string)) b.tone = 'praise';
     b.title = str(b.title);
     b.text = str(b.text);
     if (b.slot !== undefined && typeof b.slot !== 'string') delete b.slot;

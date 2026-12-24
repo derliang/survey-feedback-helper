@@ -84,6 +84,14 @@ function compareBars(inp: PersonalFeedbackInput, width: number, color = '#2554d8
   return { type: 'bars', rows, labelW: Math.min(150, width * 0.3), valueW: 30, noteW: 34, color, legend: '藍條：你的分數　橘線：班級平均　右欄：和班級平均相差', after: 12 };
 }
 
+/** 分數最低的項目；沒有各題或各項同分時回空字串（不出下一步框）。 */
+function lowestItem(inp: PersonalFeedbackInput): string {
+  const scored = inp.items.filter((i): i is typeof i & { mine: number } => i.mine !== null);
+  if (scored.length < 2) return '';
+  const low = scored.reduce((a, b) => (b.mine < a.mine ? b : a));
+  return scored.some((i) => fmt1(i.mine) !== fmt1(low.mine)) ? low.label : '';
+}
+
 /** 個人回饋單：範本 ＋ 這位學生的統計資料。 */
 export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedbackInput, ctx: CommonCtx): DocModel {
   const width = contentWidth(pageSetup(t.page));
@@ -107,6 +115,7 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
     有優點: inp.praise.length ? '1' : '',
     有各題: inp.items.length ? '1' : '',
     有建議: inp.advice.length ? '1' : '',
+    最低項目: lowestItem(inp),
   };
   const slot = (name: string, b: SlotBlock): Block[] => {
     const size = 'size' in b && typeof b.size === 'number' ? b.size : 11;
@@ -125,6 +134,8 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
       }
       case SLOTS.praise:
         return inp.praise.length ? [{ type: 'bullets', items: inp.praise, size }] : [];
+      case SLOTS.quotes:
+        return inp.praise.map((t): Block => ({ type: 'callout', tone: 'quote', text: `「${t}」　— 一位同學`, after: 6 }));
       case SLOTS.advice:
         return inp.advice.length ? [{ type: 'bullets', items: inp.advice, size }] : [];
       case 'compare':

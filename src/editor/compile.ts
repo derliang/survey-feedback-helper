@@ -48,7 +48,13 @@ export function compile(template: EditorTemplate, ctx: CompileContext): DocModel
           break;
         case 'bullets': {
           // 槽帶入的是學生留言等資料，原樣輸出；只有範本自己的文字才換變數（#283：「{笑}」不被刪、「{姓名}」不被換回本人姓名）
-          const items = b.slot ? ctx.slot(b.slot, b).flatMap((x) => (x.type === 'bullets' ? x.items : [])) : b.items.map(fill);
+          const got = b.slot ? ctx.slot(b.slot, b) : [];
+          // 槽可以改用別的區塊呈現留言（留言卡，5.42 B）：原樣放進來，間距掛在最後一塊
+          if (got.some((x) => x.type !== 'bullets')) {
+            got.forEach((x, i) => out.push(i === got.length - 1 ? { ...x, ...spacing(b) } : x));
+            break;
+          }
+          const items = b.slot ? got.flatMap((x) => (x.type === 'bullets' ? x.items : [])) : b.items.map(fill);
           if (items.length) out.push({ type: 'bullets', items, size: b.size, ...spacing(b) });
           break;
         }

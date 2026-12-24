@@ -98,7 +98,7 @@ export interface StatsEB extends Base {
 /** 進階區塊：稱讚或提示卡片（左側色條）；有 slot 時內容由統計帶入。 */
 export interface CalloutEB extends Base {
   kind: 'callout';
-  tone: 'praise' | 'hint';
+  tone: 'praise' | 'hint' | 'quote' | 'teacher' | 'next';
   title: string;
   text: string;
   slot?: string;
