@@ -1,0 +1,243 @@
+<!doctype html><html lang="zh-Hant" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>F2 票選候選人（桌機）</title><style>/*
+ * 問卷回饋小幫手：設計 tokens（唯一來源）
+ * 說明見 docs/design/DESIGN.md。頁面與模擬頁要原樣放入下面三個色彩區塊。
+ * 色彩：淺色在 :root；深色在 prefers-color-scheme 與 [data-theme="dark"] 兩處，值必須相同。
+ */
+:root {
+  /* 色彩：表面 */
+  --paper: #f4f5f7;       /* 頁面底 */
+  --card: #ffffff;        /* 卡片、導覽列、輸入框底 */
+  --sunk: #eceef2;        /* 凹陷底：分段控制軌道、進度軌道、停用 */
+  /* 色彩：文字 */
+  --ink: #14171f;
+  --ink2: #444b5a;
+  --ink3: #5b6373;
+  /* 色彩：線 */
+  --line: #cfd3dc;
+  --line-soft: #e3e6ec;
+  /* 色彩：強調（鈷藍，唯一的強調色；深色版用較深的藍搭白字，不用粉彩色） */
+  --accent: #2554d8;
+  --on-accent: #ffffff;
+  --accent-soft: #e7edff;
+  --accent-ink: #1b3fa6;
+  /* 色彩：語意（不算強調色） */
+  --ok: #17713f;
+  --ok-soft: #dcf1e3;
+  --warn: #7a4f00;
+  --warn-soft: #fdf0d0;
+  --bad: #a8262b;
+  --bad-soft: #fbe2e0;
+  /* 色彩：圖表資料色（色盲友善；一定要搭配文字標籤，不單靠顏色） */
+  --d1: #2554d8;
+  --d2: #cf5f12;
+  --d3: #b3367a;
+  --d4: #0c7a88;
+  --d5: #8a6a0a;
+  --d0: #7b8494;          /* 其他、未分類 */
+  --warn-bar: #b97f00;       /* 同票、需處理的長條（對卡片 3.4:1） */
+  --bar-muted: #7f889b;   /* 未當選、未突顯的長條（對卡片 3.6:1） */
+  --ctl: #7f889b;         /* 控制項外框（選項卡、列按鈕）：對卡片與頁面底 3:1 以上 */
+  --ext-excel: #1d6f42;   /* 外部服務代表色：僅用於自畫的 Excel「X」圖示，不是品牌色 */
+  --scrim: rgba(12, 14, 20, 0.5);
+  --shadow: rgba(20, 24, 40, 0.16);
+  --shadow-sm: rgba(20, 24, 40, 0.08);   /* 卡片的細微層次 */
+
+  /* 字型：介面一律系統字型，不載入網路字型 */
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
+  --fs-xs: 13px;
+  --fs-sm: 14px;
+  --fs-md: 16px;   /* 手機輸入框不得小於 16，避免 iOS 自動放大 */
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+  --lh-body: 1.65;
+  --lh-tight: 1.3;
+
+  /* 間距（4 的倍數）、圓角、點擊區、動態 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --r-sm: 8px;     /* 按鈕、輸入框、選項 */
+  --r-md: 12px;    /* 卡片、面板、提示 */
+  --r-lg: 20px;    /* 底部彈出面板上緣 */
+  --tap: 48px;     /* 手機預設點擊高度；任何可點元件不得低於 44px */
+  --tap-min: 44px;
+  --dur: 160ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1014;
+    --card: #171a20;
+    --sunk: #0b0c10;
+    --ink: #eceef3;
+    --ink2: #b9bfcc;
+    --ink3: #8f97a8;
+    --line: #2b303a;
+    --line-soft: #20242c;
+    --accent: #3d68f0;
+    --on-accent: #ffffff;
+    --accent-soft: #1a2850;
+    --accent-ink: #9db8ff;
+    --ok: #6fd39a;
+    --ok-soft: #12291c;
+    --warn: #f2c35c;
+    --warn-soft: #2e2410;
+    --bad: #ff9d96;
+    --bad-soft: #3a1b1d;
+    --d1: #6f93ff;
+    --d2: #f08a47;
+    --d3: #e579b3;
+    --d4: #3fc0d0;
+    --d5: #d6b43a;
+    --d0: #8f97a8;
+    --warn-bar: #f0b429;
+    --bar-muted: #6e7789;
+    --ctl: #6e7789;
+    --scrim: rgba(0, 0, 0, 0.65);
+    --shadow: rgba(0, 0, 0, 0.6);
+    --shadow-sm: rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #0e1014;
+  --card: #171a20;
+  --sunk: #0b0c10;
+  --ink: #eceef3;
+  --ink2: #b9bfcc;
+  --ink3: #8f97a8;
+  --line: #2b303a;
+  --line-soft: #20242c;
+  --accent: #3d68f0;
+  --on-accent: #ffffff;
+  --accent-soft: #1a2850;
+  --accent-ink: #9db8ff;
+  --ok: #6fd39a;
+  --ok-soft: #12291c;
+  --warn: #f2c35c;
+  --warn-soft: #2e2410;
+  --bad: #ff9d96;
+  --bad-soft: #3a1b1d;
+  --d1: #6f93ff;
+  --d2: #f08a47;
+  --d3: #e579b3;
+  --d4: #3fc0d0;
+  --d5: #d6b43a;
+  --d0: #8f97a8;
+  --warn-bar: #f0b429;
+  --bar-muted: #6e7789;
+  --ctl: #6e7789;
+  --scrim: rgba(0, 0, 0, 0.65);
+  --shadow: rgba(0, 0, 0, 0.6);
+  --shadow-sm: rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+/*
+ * 輸出文件主題「溫暖」（個人回饋單預設）：紙張永遠是淺色，不隨深色模式改變。
+ * 用法：文件預覽與 PDF／Word 輸出的容器加 class="doc-warm"。
+ */
+.doc-warm {
+  --doc-paper: #fffdf9;
+  --doc-ink: #33291f;
+  --doc-ink2: #66554a;
+  --doc-line: #ead9c3;
+  --doc-accent: #a84f00;
+  --doc-accent-soft: #ffecd2;
+  --doc-leaf: #2f6f55;
+  --doc-leaf-soft: #e1f1e8;
+  --doc-card: #ffffff;
+  --doc-sunk: #efe8dc;
+  --doc-sunk2: #f4eee4;
+  --doc-blue-soft: #e3eaff;
+  --doc-blue-ink: #1b3fa6;
+  --doc-s1: #cf5f12;
+  --doc-s2: #eaa06a;
+  --doc-s3: #ddd5c8;
+  --doc-s4: #7f9be3;
+  --doc-s5: #2554d8;
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.55}
+.pin{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:#e0007a;color:#fff;font:700 13px/1 var(--font);font-style:normal;flex:none;box-shadow:0 0 0 2px #fff;position:relative;z-index:5;vertical-align:middle;margin-left:6px}
+.bar{height:56px;background:var(--card);border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:14px;padding:0 24px;white-space:nowrap}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--accent);display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.brand{font-weight:700;font-size:16px}
+.steps{display:flex;gap:4px;margin:0 auto}
+.stp{padding:0 16px;height:40px;display:flex;align-items:center;gap:7px;border-bottom:3px solid var(--line);color:var(--ink3);font-weight:600;font-size:13px}
+.stp.on{border-color:var(--accent);color:var(--accent-ink)}
+.stp.done{border-color:var(--accent);color:var(--ink2)}
+.stp b{width:20px;height:20px;border-radius:999px;border:2px solid currentColor;display:grid;place-items:center;font-size:11px}
+.stp.done b{background:var(--accent);border-color:var(--accent);color:#fff}
+.status{display:flex;align-items:center;gap:8px;height:36px;border:1px solid var(--warn-bar);background:var(--warn-soft);color:var(--warn);border-radius:999px;padding:0 14px;font-size:13px;font-weight:600}
+.lnk{color:var(--accent-ink);font-weight:600}
+.wrap{max-width:1240px;margin:0 auto;padding:24px}
+h1{font-size:24px;margin:0;line-height:1.3}
+h2{font-size:17px;margin:0;line-height:1.35}
+.meta{color:var(--ink3);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line-soft);border-radius:12px;box-shadow:0 1px 2px var(--shadow-sm);padding:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 20px;border-radius:8px;border:1px solid var(--ink3);background:var(--card);color:var(--ink);font-weight:600;font-size:15px;white-space:nowrap}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.g{border-color:transparent;background:transparent;color:var(--accent-ink);padding:0 8px}
+.btn.sm{height:44px;font-size:14px;padding:0 14px}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;background:var(--sunk);color:var(--ink2);font-size:12px;font-weight:600}
+.tag.w{background:var(--warn-soft);color:var(--warn)} .tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.a{background:var(--accent-soft);color:var(--accent-ink)}
+.seg{display:flex;background:var(--sunk);border-radius:8px;padding:3px;gap:3px}
+.seg span{flex:1;height:38px;display:grid;place-items:center;border-radius:6px;font-weight:600;color:var(--ink2);padding:0 14px;white-space:nowrap}
+.seg span.on{background:var(--card);color:var(--accent-ink);box-shadow:0 1px 3px var(--shadow)}
+.inp{height:44px;border:1px solid var(--ink3);border-radius:8px;background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:var(--ink);font-size:14px}
+.row{display:flex;align-items:center;gap:12px} .col{display:flex;flex-direction:column;gap:12px}
+.sp{flex:1}
+.act{height:72px;border-top:1px solid var(--line-soft);background:var(--card);display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0 24px}
+/* 手機 */
+.ph{width:390px;background:var(--paper)}
+.ph .top{height:52px;background:var(--card);display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line-soft)}
+.ph .psteps{display:flex;gap:6px;background:var(--card);padding:6px 16px 8px;border-bottom:1px solid var(--line-soft)}
+.ph .psteps span{flex:1;border-top:4px solid var(--line);padding-top:4px;text-align:center;font-size:11px;color:var(--ink3);font-weight:600}
+.ph .psteps span.on{border-color:var(--accent);color:var(--accent-ink)} .ph .psteps span.done{border-color:var(--accent)}
+.ph .body{padding:16px;display:flex;flex-direction:column;gap:12px}
+.ph .pact{border-top:1px solid var(--line-soft);background:var(--card);display:flex;gap:10px;padding:10px 16px 14px}
+.ph .pact .btn{flex:1}
+.ph .pact.one .btn{flex:none;height:52px}
+.ph h1{font-size:21px}
+</style><style>
+.f2-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.f2-pick{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1px solid var(--ctl);border-radius:8px;background:var(--card);font-weight:700}
+.f2-opt{display:flex;gap:12px;border:1px solid var(--ctl);border-radius:12px;padding:12px 14px;margin-top:8px;min-height:48px}
+.f2-opt.on{border:2px solid var(--accent);background:var(--accent-soft);padding:11px 13px}
+.f2-opt.off{border-color:var(--line);background:var(--sunk);color:var(--ink3)}
+.f2-dot{flex:none;width:20px;height:20px;border-radius:999px;border:2px solid var(--ctl);margin-top:2px;background:var(--card)}
+.f2-opt.on .f2-dot{border:6px solid var(--accent)}
+.f2-opt p{margin:2px 0 0;font-size:13px;color:var(--ink2)}
+.f2-cand{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line-soft);min-height:48px}
+.f2-cand b{flex:1}
+.f2-x{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--ink2)}
+.f2-note{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px;margin-top:10px}
+.f2-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.f2-tile{border:1px solid var(--line-soft);border-radius:12px;padding:10px 12px}
+.f2-tile.win{background:var(--accent-soft)}
+.f2-tile span{display:block;font-size:13px;color:var(--ink2)}
+.f2-tile b{font-size:22px}
+.f2-bar{margin:10px 0}
+.f2-bar div{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.f2-bar i{display:block;height:12px;border-radius:999px;background:var(--bar-muted);margin-top:4px}
+.f2-bar i.win{background:var(--accent)}
+.f2-sheet{border-top:2px solid var(--line);border-radius:18px 18px 0 0;background:var(--card);padding:16px;margin-top:18px;box-shadow:0 -6px 20px var(--shadow)}
+.f2-cap{font-size:13px;color:var(--ink2);margin:22px 0 8px;font-weight:700}
+.f2-btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:8px;border:1px solid var(--ctl);font-weight:700;padding:0 16px}
+.f2-btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.f2-input{flex:1;min-height:48px;border:1px solid var(--ctl);border-radius:8px;padding:0 12px;display:flex;align-items:center;color:var(--ink3);font-size:16px}
+.f2-wrap{max-width:1000px;margin:0 auto;padding:24px;display:grid;grid-template-columns:220px 1fr;gap:20px}
+.f2-side .f2-pick{margin-bottom:8px;border-color:var(--line)}
+.f2-side .f2-pick.on{background:var(--accent-soft);border-color:var(--accent)}
+.f2-pop{border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 8px 24px var(--shadow);padding:14px;max-width:460px;margin-bottom:12px}
+.f2-ph{max-width:390px;margin:0 auto;padding:14px}
+</style></head><body><div class="f2-wrap"><div class="f2-side"><div class="f2-cap" style="margin-top:0">職位</div><div class="f2-pick">班長</div><div class="f2-pick">午休不外出</div><div class="f2-pick on">班遊地點</div></div><div><div class="f2-cap" style="margin-top:0">① 點「候選人」在原地開面板，套用後結果立刻更新</div><div class="f2-pop"><h2>「班遊地點」的候選人</h2><div role="radiogroup" aria-label="這一題的候選人"><div class="f2-opt" role="radio" aria-checked="false"><span class="f2-dot"></span><div><b>全班名單</b><p>只認名單上的人；名單外算無效票。用來選幹部。</p></div></div><div class="f2-opt on" role="radio" aria-checked="true"><span class="f2-dot"></span><div><b>自己打候選人</b><p>只認你列出的項目；其他作答算無效票。用來票選班遊地點、作品。</p></div></div><div class="f2-opt" role="radio" aria-checked="false"><span class="f2-dot"></span><div><b>不是人名</b><p>照原本的作答計票，不比對名單、不改寫文字。用來表決班規（贊成／反對）。</p></div></div></div><p class="meta" style="margin:12px 0 0">先用回覆裡出現過的答案列好，打錯字的移掉就好。</p><div class="f2-cand"><b>海邊</b><span class="meta">15 票</span><span class="f2-x" role="button" aria-label="移除 海邊">✕</span></div><div class="f2-cand"><b>山上</b><span class="meta">12 票</span><span class="f2-x" role="button" aria-label="移除 山上">✕</span></div><div class="f2-cand"><b>海编</b><span class="meta">2 票</span><span class="f2-x" role="button" aria-label="移除 海编">✕</span></div><div class="f2-cand"><b>都可以</b><span class="meta">1 票</span><span class="f2-x" role="button" aria-label="移除 都可以">✕</span></div><div class="f2-row"><span class="f2-input">新增候選人</span><span class="f2-btn">加入</span></div><div class="f2-row" style="justify-content:flex-end"><span class="f2-btn">取消</span><span class="f2-btn p">套用</span></div></div><div class="card"><div class="row" style="flex-wrap:wrap"><h2>班遊地點</h2><span class="sp"></span><span class="meta">當選名額　− 1 ＋</span></div><div class="f2-row"><span class="meta">候選人</span><span class="f2-pick">自己打候選人 ▾</span></div><div class="f2-note">3 張票的作答不在清單上，算無效票：「海编」2 張、「都可以」1 張。</div><div class="f2-tiles"><div class="f2-tile"><span>計入票數</span><b>27</b></div><div class="f2-tile win"><span>最多票</span><b>海邊</b></div></div><div class="f2-bar"><div><span><b>海邊</b></span><span>15 票 · 56%</span></div><i class="win" style="width:56%"></i></div><div class="f2-bar"><div><span><b>山上</b></span><span>12 票 · 44%</span></div><i class="" style="width:44%"></i></div></div><div class="f2-cap">② 選幹部的題目：全班名單</div><div class="card"><div class="row" style="flex-wrap:wrap"><h2>班長</h2><span class="sp"></span><span class="meta">當選名額　− 1 ＋</span></div><div class="f2-row"><span class="meta">候選人</span><span class="f2-pick">全班名單 ▾</span></div><div class="f2-tiles"><div class="f2-tile"><span>計入票數</span><b>30</b></div><div class="f2-tile win"><span>當選</span><b>甲小明</b></div></div><div class="f2-bar"><div><span><b>甲小明</b> <span class="tag a">當選</span></span><span>17 票 · 57%</span></div><i class="win" style="width:57%"></i></div><div class="f2-bar"><div><span><b>乙小華</b></span><span>13 票 · 43%</span></div><i class="" style="width:43%"></i></div></div><div class="f2-cap">③ 表決班規的題目：不是人名</div><div class="card"><div class="row" style="flex-wrap:wrap"><h2>午休不外出</h2><span class="sp"></span><span class="meta">當選名額　− 1 ＋</span></div><div class="f2-row"><span class="meta">候選人</span><span class="f2-pick">不是人名 ▾</span><span class="meta">程式依作答判斷，可改</span></div><div class="f2-tiles"><div class="f2-tile"><span>計入票數</span><b>30</b></div><div class="f2-tile win"><span>最多票</span><b>贊成</b></div></div><div class="f2-bar"><div><span><b>贊成</b></span><span>22 票 · 73%</span></div><i class="win" style="width:73%"></i></div><div class="f2-bar"><div><span><b>反對</b></span><span>8 票 · 27%</span></div><i class="" style="width:27%"></i></div></div></div></div></body></html>
