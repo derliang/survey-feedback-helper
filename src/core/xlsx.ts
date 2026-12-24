@@ -57,11 +57,20 @@ function attr(tag: string, name: string): string | null {
   return m ? decodeXml(m[1] as string) : null;
 }
 
+/**
+ * OOXML 字串的 _xHHHH_ 跳脫（Issue #383）：Excel 把歸位字元等寫成 _x000D_；
+ * 字面上的 _x000D_ 則寫成 _x005F_x000D_，一次取代就能還原。換行統一成 \n。
+ */
+function decodeOoxml(s: string): string {
+  if (!s.includes('_x')) return s;
+  return s.replace(/_x([0-9a-f]{4})_/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/\r\n?/g, '\n');
+}
+
 /** 取 <t>…</t> 的文字（含富文字多段），略過注音 <rPh>。 */
 function textOf(xml: string): string {
   const noPhonetic = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
   let out = '';
-  for (const m of noPhonetic.matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) out += decodeXml(m[1] ?? '');
+  for (const m of noPhonetic.matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) out += decodeOoxml(decodeXml(m[1] ?? ''));
   return out;
 }
 
@@ -113,11 +122,19 @@ export function serialToDate(serial: number, date1904: boolean): Date {
 
 function parseSheet(xml: string, shared: string[], dateStyles: boolean[], date1904: boolean): Cell[][] {
   const rows: Cell[][] = [];
-  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-    const tag = m[1] ?? '';
-    const body = m[2] ?? '';
+  // r 屬性（列、儲存格）是選用的（Issue #383）：省略時接在前一個之後
+  let curRow = -1;
+  let curCol = -1;
+  for (const m of xml.matchAll(/<row\b([^>]*)>|<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    if (m[1] !== undefined) {
+      const n = attr(m[1], 'r');
+      curRow = n !== null ? Number(n) - 1 : curRow + 1;
+      curCol = -1;
+      continue;
+    }
+    const tag = m[2] ?? '';
+    const body = m[3] ?? '';
     const ref = attr(tag, 'r');
-    if (ref === null) continue;
     const type = attr(tag, 't');
     const style = Number(attr(tag, 's') ?? 0);
     const v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body)?.[1];
@@ -126,7 +143,7 @@ function parseSheet(xml: string, shared: string[], dateStyles: boolean[], date19
     else if (v !== undefined) {
       const raw = decodeXml(v);
       if (type === 's') value = shared[Number(raw)] ?? null;
-      else if (type === 'str') value = raw;
+      else if (type === 'str') value = decodeOoxml(raw);
       else if (type === 'b') value = raw === '1';
       else if (type === 'e') value = null;
       else if (type === 'd') value = new Date(raw.endsWith('Z') ? raw : raw + 'Z');
@@ -135,9 +152,10 @@ function parseSheet(xml: string, shared: string[], dateStyles: boolean[], date19
         value = Number.isFinite(n) ? (dateStyles[style] ? serialToDate(n, date1904) : n) : null;
       }
     }
-    const r = rowIndex(ref);
-    const row = (rows[r] ??= []);
-    row[colIndex(ref)] = value;
+    curRow = ref !== null ? rowIndex(ref) : Math.max(curRow, 0);
+    curCol = ref !== null ? colIndex(ref) : curCol + 1;
+    const row = (rows[curRow] ??= []);
+    row[curCol] = value;
   }
   for (let i = 0; i < rows.length; i++) {
     const row = (rows[i] ??= []);
