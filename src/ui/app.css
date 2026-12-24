@@ -2474,6 +2474,29 @@ details[open] > :not(summary) {
   margin: 0;
   padding: 0;
 }
+/* 手機教學（5.47 U10）：做法選擇、折疊列、一次一步 */
+.gchoose {
+  display: grid;
+  gap: var(--sp-2);
+}
+.gfold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--tap-min);
+  cursor: pointer;
+  list-style: none;
+}
+.gfold summary h2 {
+  margin: 0;
+}
+.gfold[open] summary .ic {
+  transform: rotate(180deg);
+}
+.gstep .btn-row {
+  margin-top: var(--sp-3);
+}
 /* 手機「名額與分配」的收合區（5.47 U12） */
 .crs-more summary {
   min-height: var(--tap-min);

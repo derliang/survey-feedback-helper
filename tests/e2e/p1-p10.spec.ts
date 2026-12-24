@@ -27,6 +27,7 @@ test('P1：600–1023 教學圖解與題型對照單欄；桌機共同前置多�
 
 test('P2：選單路徑每個「›」與前一詞不斷行，句號併進最後一個小標', async ({ page }) => {
   await openGuide(page);
+  if (page.viewportSize()!.width < 600) await page.getByRole('radio', { name: /下載檔案再匯入/ }).click();
   const bad = await page.evaluate(() => {
     const out: string[] = [];
     for (const p of document.querySelectorAll<HTMLElement>('.mp-part')) {
@@ -43,6 +44,7 @@ test('P2：選單路徑每個「›」與前一詞不斷行，句號併進最後
 
 test('P5：「遇到問題」選帳號圖有標題，檔名與教學一致', async ({ page }) => {
   await openGuide(page);
+  if (page.viewportSize()!.width < 600) await page.getByRole('radio', { name: /直接讀取試算表/ }).click();
   await page.locator('summary', { hasText: '遇到問題' }).first().click();
   const fig = page.locator('#g2 .g-chooser');
   await expect(fig.locator('.g-title')).toHaveText('選擇帳戶');
