@@ -12,7 +12,6 @@ import {
   movePref,
   pendingCols,
   prefColumns,
-  scaleChoices,
   scaleDoubt,
   scoreSignature,
   withRank,
@@ -22,7 +21,7 @@ import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
 import { ActBar, Icon, Notice, Sheet, RadioGroup } from '../parts/parts';
 import { extra } from '../strings-extra';
-import { PendingCard, ScaleCard } from './MappingParts';
+import { PendingCard, ScaleCard, ScaleField } from './MappingParts';
 
 function rolesFor(kind: string): Role[] {
   const base: Role[] = ['timestamp', 'respondentClass', 'respondentSeat', 'respondentClassSeat', 'respondentName', 'respondentEmail'];
@@ -188,23 +187,7 @@ export function MappingView() {
           </span>
         </Notice>
       )}
-      {hasScore && !doubt && (
-        <div class="field">
-          <span class="label" id="scale-l">
-            {S.mapping.scale}
-          </span>
-          <RadioGroup class="seg" aria-labelledby="scale-l">
-            {scaleChoices(s.scale).map(({ min, max }) => {
-              const on = s.scale.min === min && s.scale.max === max;
-              return (
-                <button key={`${min}-${max}`} type="button" role="radio" aria-checked={on} class={on ? 'on' : ''} onClick={() => setSession({ scale: { min, max }, scaleConfirmed: true })}>
-                  {S.mapping.scaleRange(min, max)}
-                </button>
-              );
-            })}
-          </RadioGroup>
-        </div>
-      )}
+      {hasScore && !doubt && <ScaleField scale={s.scale} />}
       {unused.length > 0 && (
         <details class="unused">
           <summary>{S.mapping.unused(unused.length)}</summary>

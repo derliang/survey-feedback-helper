@@ -1,7 +1,10 @@
+import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import {
+  scaleChoices,
   type ColumnInfo,
   type Role,
+  type Scale,
   type ScaleDoubt,
   ignoreAllPending,
   setAllPendingRole,
@@ -186,5 +189,81 @@ export function ScaleCard(props: { s: Session; doubt: ScaleDoubt }) {
       </div>
       {confirmed && <Notice kind="ok">{(picked?.key === '0-10' ? M.scaleDoneLegal : M.scaleDone)(pickedLabel, zeros, 0)}</Notice>}
     </section>
+  );
+}
+
+/** 量表分段選擇＋「自訂」上下限（Issue #246）。兩欄都是整數、0～1000、最低小於最高才能套用。 */
+export function ScaleField({ scale }: { scale: Scale }) {
+  const M = S.mapping;
+  const [custom, setCustom] = useState<{ min: string; max: string } | null>(null);
+  const min = Number(custom?.min || NaN);
+  const max = Number(custom?.max || NaN);
+  const valid = Number.isInteger(min) && Number.isInteger(max) && min >= 0 && max <= 1000 && min < max;
+  const apply = () => {
+    if (!valid) return;
+    setSession({ scale: { min, max }, scaleConfirmed: true });
+    setCustom(null);
+  };
+  const box = (k: 'min' | 'max', label: string) => (
+    <div class="field">
+      <label class="label" for={`scale-${k}`}>
+        {label}
+      </label>
+      <input
+        id={`scale-${k}`}
+        class="input"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={1000}
+        value={custom?.[k] ?? ''}
+        onInput={(e) => setCustom((c) => c && { ...c, [k]: (e.target as HTMLInputElement).value })}
+        onKeyDown={(e) => e.key === 'Enter' && apply()}
+      />
+    </div>
+  );
+  return (
+    <div class="field">
+      <span class="label" id="scale-l">
+        {M.scale}
+      </span>
+      <RadioGroup class="seg scale-seg" aria-labelledby="scale-l">
+        {scaleChoices(scale).map((c) => {
+          const on = !custom && scale.min === c.min && scale.max === c.max;
+          return (
+            <button
+              key={`${c.min}-${c.max}`}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              class={on ? 'on' : ''}
+              onClick={() => {
+                setCustom(null);
+                setSession({ scale: c, scaleConfirmed: true });
+              }}
+            >
+              {M.scaleRange(c.min, c.max)}
+            </button>
+          );
+        })}
+        <button type="button" role="radio" aria-checked={!!custom} class={custom ? 'on' : ''} onClick={() => setCustom({ min: String(scale.min), max: String(scale.max) })}>
+          {M.scaleCustom}
+        </button>
+      </RadioGroup>
+      {custom && (
+        <div class="scale-custom">
+          {box('min', M.scaleMin)}
+          {box('max', M.scaleMax)}
+          <button type="button" class="btn" disabled={!valid} onClick={apply}>
+            {M.scaleApply}
+          </button>
+          {!valid && (
+            <p class="hint" role="alert">
+              {M.scaleInvalid}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

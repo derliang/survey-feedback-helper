@@ -3883,3 +3883,24 @@ ul.chips {
 .summary-h {
   display: inline;
 }
+/* 自訂量表上下限（#246）：兩個數字欄與套用鈕同列，放不下就換行 */
+.scale-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.scale-custom .field {
+  flex: 1 1 7rem;
+  max-width: 10rem;
+}
+.scale-custom .hint {
+  flex: 1 1 100%;
+}
+
+.scale-seg {
+  flex-wrap: wrap;
+}
+.scale-seg button {
+  white-space: nowrap;
+}
