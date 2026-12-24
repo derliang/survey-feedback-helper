@@ -35,6 +35,13 @@ export function parsePastedRoster(text: string, mixed: boolean, defaultClass = '
   return rows;
 }
 
+/** 貼上的列接在現有名單後面（#385）；班級、座號、姓名都相同的列不重複加。 */
+export function appendRosterRows(rows: readonly RosterRow[], added: readonly RosterRow[]): RosterRow[] {
+  const key = (r: RosterRow) => `${r.class}\u0000${r.seat}\u0000${r.name}`;
+  const have = new Set(rows.map(key));
+  return [...rows, ...added.filter((r) => !have.has(key(r)))];
+}
+
 /**
  * 「同一班」模式的班級欄要顯示的值（#314）：已有名單列時取第一列的班級；還沒有名單時取使用者先打好的草稿，
  * 不能從空名單推回空字串，否則每打一個字就被清掉。
