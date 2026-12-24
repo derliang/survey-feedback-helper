@@ -33,6 +33,8 @@ test('統計：全班總覽、個人結果、自評與同學評分比較與審�
   await expect(page.getByRole('heading', { name: '自評與同學評分比較' })).toBeVisible();
   await expect(page.getByTestId('comment').first()).toBeVisible();
   await noOverflow(page);
+  // 單欄版面的圖表限寬，圖內文字才不會放大
+  expect((await page.locator('.chart-fig svg').first().boundingBox())!.width).toBeLessThanOrEqual(720);
 
   // 採用一則、隱藏一則，狀態立刻改變
   const first = page.getByTestId('comment').first();

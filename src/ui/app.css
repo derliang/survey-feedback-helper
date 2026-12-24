@@ -4020,6 +4020,8 @@ ul.chips {
 
 /* 報告回饋全班一覽（DESIGN 5.46 B） */
 .stats .wb.wb-single { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main'; }
+/* 單欄時圖表不撐滿整頁，否則圖內文字放大到內文兩倍 */
+.stats .wb-single .chart-fig { max-width: 720px; }
 .rv-back { display: block; margin-right: auto; }
 .class-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .class-head h2 { margin-right: auto; }
