@@ -31,6 +31,23 @@ describe('班級總表固定版面', () => {
     expect(marks).toEqual(['best', null, 'low', 'best']);
   });
 
+  it('低分門檻是滿分的 10%、最少 1 分；圖例寫出實際分數', () => {
+    for (const [scaleMax, values, mean, marked, legend] of [
+      [100, [95, 82, 75, 88], 85, ['best', null, 'low', null], '低 10 分以上'],
+      [5, [5, 4.2, 3, 4], 4, ['best', null, 'low', null], '低 1 分以上'],
+      [15, [15, 11, 10.5, 12], 12, ['best', null, 'low', null], '低 1.5 分以上'],
+    ] as const) {
+      const inp = { ...fakeClassSummary(4), scaleMax };
+      inp.items = ['內容'];
+      inp.students = values.map((v, i) => ({ seat: i + 1, name: `學生${i + 1}`, values: [v], mean: v }));
+      inp.classMeans = [mean];
+      const doc = classSummaryDoc(inp);
+      const marks = tablesOf(doc.blocks).flatMap((t) => t.marks ?? []).slice(0, 4).map((r) => r[2]);
+      expect(marks, `滿分 ${scaleMax}`).toEqual(marked);
+      expect(JSON.stringify(doc.blocks), `滿分 ${scaleMax}`).toContain(legend);
+    }
+  });
+
   it('摘要：分布界線是滿分的 85%、80%、75%', () => {
     const inp = { ...fakeClassSummary(3), scaleMax: 5 };
     const text = JSON.stringify(classSummaryDoc(inp).blocks);

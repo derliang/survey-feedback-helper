@@ -196,6 +196,8 @@ const PAD_X = 3;
 
 /** 第 2 頁起：依座號列逐人分數，左右兩欄（欄太多時一欄），固定分頁點。 */
 function scorePages(inp: ClassSummaryInput, width: number): Block[] {
+  // 「明顯偏低」的門檻：滿分的 10%，最少 1 分（使用者 2026-12-24 裁示）
+  const lowGap = Math.max(1, (inp.scaleMax ?? 10) * 0.1);
   const { header, mixed, withN, lowAny } = classSummaryColumns(inp);
   const colCount = inp.items.length + (mixed ? 1 : 0) <= 8 ? 2 : 1;
   const gap = 20;
@@ -228,7 +230,7 @@ function scorePages(inp: ClassSummaryInput, width: number): Block[] {
         if (v === null) return null;
         if (best[i] === r1(v)) return 'best';
         const mean = inp.classMeans[i];
-        return mean !== null && mean !== undefined && r1(mean) - r1(v) >= 0.999 ? 'low' : null;
+        return mean !== null && mean !== undefined && r1(mean) - r1(v) >= lowGap - 0.001 ? 'low' : null;
       }),
       null,
       ...(withN ? [null] : []),
@@ -266,7 +268,7 @@ function scorePages(inp: ClassSummaryInput, width: number): Block[] {
       { type: 'columns', gap, cols: lists.map((l, i) => (l.length || i === 0 ? [table(l, p === pages - 1 && i === lastCol)] : [])), after: 8 },
     );
   }
-  out.push({ type: 'text', text: `粗體綠底＝該項全班最高\u3000\u3000橘底＝比班級平均低 1 分以上${lowAny ? `\n${LOW_SAMPLE_NOTE}` : ''}`, size: 9, color: PLAIN.head });
+  out.push({ type: 'text', text: `粗體綠底＝該項全班最高\u3000\u3000橘底＝比班級平均低 ${r1(lowGap)} 分以上${lowAny ? `\n${LOW_SAMPLE_NOTE}` : ''}`, size: 9, color: PLAIN.head });
   return out;
 }
 
