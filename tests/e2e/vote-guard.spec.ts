@@ -29,7 +29,6 @@ test('同人多票：兩份並排列出時間與投給誰，預設只算最後�
     ['2026-10-04 12:02:00', '林雅婷', '甲小明'],
   ]);
   await gotoPrep(page, '資料檢查');
-  await page.getByRole('button', { name: /^重複填答/ }).click();
   const copies = page.getByTestId('dup-copies');
   await expect(copies).toContainText('第 1 份');
   await expect(copies).toContainText('第 2 份');

@@ -1,7 +1,7 @@
 /* 編輯器樣式：只用 tokens，不寫死色碼。紙張（.pv-page）加 doc-warm，內部色彩一律用 --doc-*（紙張永遠淺色，不跟深色模式）。 */
 .lib-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--sp-3);
 }
 .lib-card {
@@ -14,7 +14,7 @@
   padding: var(--sp-3);
 }
 .lib-thumb {
-  height: 164px;
+  height: 220px;
   overflow: hidden;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
@@ -27,9 +27,36 @@
 .lib-thumb .pv-box {
   pointer-events: none;
 }
+.lib-spec {
+  color: var(--ink3);
+  font-size: var(--fs-sm);
+}
+/* 放大看（5.47 U11）：面板佔滿畫面，紙張最寬 800 */
+.sheet:has(.lib-zoom) {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+}
+.lib-zoom {
+  width: 100%;
+  max-width: 800px;
+  align-self: center;
+}
+/* 範本庫的縮圖與放大看：不顯示編輯器的條件標籤與斜線底 */
+.pv-box.thumb .eb-tag {
+  display: none;
+}
+.pv-box.thumb .eb.cond {
+  background: none;
+}
 .lib-acts {
   display: flex;
   gap: var(--sp-2);
+}
+.lib-acts .btn {
+  white-space: nowrap;
+  padding-inline: var(--sp-3);
 }
 .lib-acts .more {
   flex: none;

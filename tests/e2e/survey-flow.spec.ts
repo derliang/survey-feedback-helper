@@ -230,7 +230,6 @@ test('異常檔案：評分題混入一筆文字，資料檢查列出該列，�
   await expect(page.getByRole('combobox', { name: '課程滿意度的用途' })).toHaveValue('score');
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await gotoPrep(page, '資料檢查');
-  await page.getByRole('button', { name: /^評分格式異常/ }).click();
   await expect(page.getByText(/第 5 列：五分（不是數字）/)).toBeVisible();
   await noOverflow(page);
 });
@@ -245,7 +244,6 @@ test('重複回覆：同班同名但座號不同要提醒，不預設刪除；�
   ];
   await openFeedback(page, { name: '報告回饋 (回覆).xlsx', mimeType: 'application/octet-stream', buffer: makeXlsx(FB_HEAD, rows) });
   await gotoPrep(page, '資料檢查');
-  await page.getByRole('button', { name: /^重複填答/ }).click();
   await expect(page.getByText(/座號不同，可能是同班同名的不同人/)).toBeVisible();
   // 採用最後提交的回覆降為次要按鈕，避免順手按下而刪掉另一個人
   await expect(page.getByRole('button', { name: '採用最後提交的回覆' })).toHaveClass(/secondary/);
@@ -264,7 +262,7 @@ test('重複回覆：同班同名但座號不同要提醒，不預設刪除；�
   await openFeedback(page, { name: '報告回饋 (回覆).xlsx', mimeType: 'application/octet-stream', buffer: makeXlsx(FB_HEAD, rows) });
   await gotoPrep(page, '資料檢查');
   await expect(page.getByText(/已排除 \d+ 筆回覆/)).toBeHidden();
-  await expect(page.getByRole('button', { name: /^重複填答/ })).toBeEnabled();
+  await expect(page.getByTestId('check-card').filter({ hasText: '重複填答' })).toBeVisible();
 
   // 沒處理就去看結果：統計頁與輸出頁提醒，一鍵回資料檢查（#397）
   for (const target of ['統計', '輸出']) {
@@ -272,7 +270,6 @@ test('重複回覆：同班同名但座號不同要提醒，不預設刪除；�
     await expect(page.getByText('還有 1 筆重複未處理')).toBeVisible();
   }
   await page.getByRole('button', { name: '前往處理' }).click();
-  await page.getByRole('button', { name: /^重複填答/ }).click();
   await page.getByRole('button', { name: '採用最後提交的回覆' }).click();
   await step(page, '統計').click();
   await expect(page.getByRole('heading', { name: '統計', level: 1 })).toBeVisible();

@@ -36,6 +36,7 @@ async function openGuide(page: Page) {
 }
 
 test('教學頁：每個流程的每一步都有圖（共同前置 5、做法一 5＋遇到問題 1、做法二 3、設計技巧 5），文字短、沒有點陣圖', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機一次只看一步，另見 guide.spec（5.47 U10）');
   await openGuide(page);
   await figuresOk(page, '#g1', 5);
   await figuresOk(page, '#g2', 6); // 5 步＋「遇到問題」折疊裡的 1 張
@@ -56,6 +57,7 @@ test('教學頁：每個流程的每一步都有圖（共同前置 5、做法一
 });
 
 test('教學頁：沒核對的 Google 畫面標「待核對」、已核對的不標；不再有「個人帳號／學校帳號被擋」的說法', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機一次只看一步，另見 guide.spec（5.47 U10）');
   await openGuide(page);
   // 做法一第 3、4 張（Google 選帳號、選檔視窗）字樣沒核對：虛線框、灰條、圖下標「待核對」
   for (const n of [2, 3]) {
@@ -77,6 +79,7 @@ test('教學頁：沒核對的 Google 畫面標「待核對」、已核對的不
 });
 
 test('教學頁：展開「遇到問題」後仍無橫向溢出、圖不被裁切', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機一次只看一步，另見 guide.spec（5.47 U10）');
   await openGuide(page);
   await page.locator('#g2 details.fold summary').click();
   await figuresOk(page, '#g2', 6);
@@ -96,6 +99,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await openGuide(page);
     await noOverflow(page);
+    if (page.viewportSize()!.width < 600) await page.locator('#g5 summary').click();
     await page.getByRole('button', { name: '用快速範本' }).click();
     await expect(page.getByRole('heading', { name: '快速範本', level: 1 })).toBeVisible();
     await noOverflow(page);

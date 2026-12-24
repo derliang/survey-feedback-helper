@@ -799,7 +799,7 @@ export function Diagram(props: { id: FigId }) {
 }
 
 /** 圖解步驟：每一步＝一張圖（可省略）＋編號＋一兩句短字。欄數跟著卡片寬度自動排（CSS）。 */
-export function DSteps(props: { steps: { fig?: FigId; text: ComponentChildren }[]; class?: string }) {
+export function DSteps(props: { steps: { fig?: FigId; text: ComponentChildren }[]; class?: string; start?: number }) {
   return (
     <ol class={`dsteps${props.class ? ` ${props.class}` : ''}`}>
       {props.steps.map((s, i) => (
@@ -807,7 +807,7 @@ export function DSteps(props: { steps: { fig?: FigId; text: ComponentChildren }[
           {s.fig && <Diagram id={s.fig} />}
           <div class="dtx">
             <span class="num" aria-hidden="true">
-              {i + 1}
+              {i + (props.start ?? 1)}
             </span>
             <p>{s.text}</p>
           </div>

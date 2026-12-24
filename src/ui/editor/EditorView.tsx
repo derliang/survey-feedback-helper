@@ -40,6 +40,13 @@ export default function EditorView() {
 
 // ---- 範本庫 ----
 
+/** 這份範本給誰（範本庫卡片下方）：看內建來源；自己從零建立的不猜。 */
+function whoFor(t: EditorTemplate): string {
+  const src = t.builtin ? t.id : t.basedOn;
+  if (!src) return '';
+  return src === 'builtin-class-summary' ? ed().forTeacher : ed().forStudent;
+}
+
 /** 頁數：以分頁線計（內容超出一頁的自動換頁要到輸出才知道）。 */
 function pageCount(t: EditorTemplate): number {
   let n = 1;
@@ -55,6 +62,8 @@ function Library({ e }: { e: ES }) {
   const [filter, setFilter] = useState<'all' | 'builtin' | 'mine'>('all');
   const all = allTemplates(e.data);
   const list = all.filter((t) => filter === 'all' || (filter === 'builtin') === t.builtin);
+  const [zoomId, setZoomId] = useState('');
+  const zoomed = all.find((t) => t.id === zoomId);
   const menu = e.menuFor ? allTemplates(e.data).find((t) => t.id === e.menuFor) : undefined;
   return (
     <>
@@ -87,10 +96,11 @@ function Library({ e }: { e: ES }) {
         {list.map((t) => (
           <div key={t.id} class="lib-card" data-testid="template-card">
             <button type="button" class="lib-thumb" aria-label={ed().editNamed(t.name)} onClick={() => openEditor(t.id)}>
-              <Preview t={t} scale={0.13} thumb />
+              <Preview t={t} thumb />
             </button>
             <div class="lib-meta">
               <strong>{t.name}</strong>
+              <span class="lib-spec">{[t.page.orientation === 'landscape' ? ed().landscape : ed().portrait, t.page.size, whoFor(t)].filter(Boolean).join('・')}</span>
               <span class="tags">
                 <span class="tag">{t.builtin ? ed().builtin : ed().mine}</span>
                 {e.useId === t.id && <span class="tag ok">{ed().usedForOutput}</span>}
@@ -100,6 +110,9 @@ function Library({ e }: { e: ES }) {
               <button type="button" class="btn primary small grow" onClick={() => chooseTemplate(t.id)} aria-label={ed().useNamed(t.name)}>
                 {ed().useForOutput}
               </button>
+              <button type="button" class="btn secondary small" onClick={() => setZoomId(t.id)} aria-label={ed().zoomNamed(t.name)}>
+                {ed().viewBig}
+              </button>
               <button type="button" class="btn secondary small more" onClick={() => setMenuFor(t.id)} aria-label={ed().menuOf(t.name)} title={ed().menu}>
                 ⋯
               </button>
@@ -108,6 +121,9 @@ function Library({ e }: { e: ES }) {
         ))}
       </div>
       <div class="btn-row">
+        <button type="button" class="btn secondary" onClick={newTemplate}>
+          {ed().createNew}
+        </button>
         <label class="btn secondary">
           {ed().importFile}
           <input
@@ -122,10 +138,14 @@ function Library({ e }: { e: ES }) {
             }}
           />
         </label>
-        <button type="button" class="btn" onClick={newTemplate}>
-          {ed().createNew}
-        </button>
       </div>
+      {zoomed && (
+        <Sheet title={zoomed.name} onClose={() => setZoomId('')} wide>
+          <div class="lib-zoom">
+            <Preview t={zoomed} thumb />
+          </div>
+        </Sheet>
+      )}
       {menu && (
         <Sheet title={menu.name} onClose={() => setMenuFor(null)}>
           <div class="opt-list">
@@ -588,7 +608,7 @@ function Zoom({ e, pages }: { e: ES; pages: number }) {
       <button type="button" class="chip" onClick={() => setZoom(null)} aria-label={ed().fitWidth}>
         {Math.round(f * 100)}%
       </button>
-      <button type="button" class="icbtn" aria-label={ed().zoomIn} disabled={f >= 3} onClick={() => setZoom(Math.min(3, f + 0.25))}>
+      <button type="button" class="icbtn" aria-label={ed().viewBig} disabled={f >= 3} onClick={() => setZoom(Math.min(3, f + 0.25))}>
         ＋
       </button>
       <span class="zoom-pages" data-testid="page-count">

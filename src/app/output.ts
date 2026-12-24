@@ -124,6 +124,9 @@ export interface PersonalOutput {
 /** 設定頁的預設檔名規則：與原本的「座號 姓名」相同（座號補成兩位）。 */
 export const DEFAULT_FILENAME_RULE = '{座號} {姓名}';
 
+/** 檔名規則認得的變數（介面換語言也不翻）。 */
+export const FILENAME_VARS = ['班級', '座號', '姓名', '事項'] as const;
+
 /**
  * 依設定頁「檔名規則」組出個人回饋單檔名（#273）。座號補成兩位；空的變數留下的多餘分隔符號會去掉；
  * 檔名不能用的字元換成「_」；組不出東西時退回姓名。

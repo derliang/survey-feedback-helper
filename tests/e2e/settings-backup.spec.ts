@@ -21,14 +21,22 @@ test('三層設定：切層、標出來源、還原到上一層、不橫向捲�
   await expect(card.locator('.tag', { hasText: '已自訂' })).toHaveCount(0);
   await expect(card.getByText('目前的值')).toHaveCount(0);
   await card.getByLabel('學校名稱').fill('範例國中');
+  // 檔名預覽與變數按鈕（5.47 U9）
+  const preview = card.getByTestId('name-preview');
+  await expect(preview).toContainText('01 甲小明.pdf');
+  await card.locator('#def-filenameRule').fill('{座號}_');
+  await card.getByRole('button', { name: '＋ {姓名}' }).click();
+  await expect(card.locator('#def-filenameRule')).toHaveValue('{座號}_{姓名}');
+  await expect(preview).toContainText('01_甲小明.pdf');
+  await card.getByRole('button', { name: '改回上一層的設定值' }).last().click();
   await expect(card.locator('.tag', { hasText: '已自訂' })).toHaveCount(1);
-  await card.getByRole('radio', { name: '問卷類型' }).click();
+  await card.getByLabel('套用到').selectOption('kind');
   await card.locator('#def-kind').selectOption({ label: '票選' });
   await card.getByRole('radio', { name: '學生版' }).click();
   await expect(card.getByText('沿用全域預設').first()).toBeVisible();
-  await card.getByRole('radio', { name: '這次輸出' }).click();
+  await card.getByLabel('套用到').selectOption('run');
   await expect(card.getByText('只對這一次輸出有效')).toBeVisible();
-  await card.getByRole('radio', { name: '全域預設' }).click();
+  await card.getByLabel('套用到').selectOption('global');
   await card.getByRole('button', { name: '改回上一層的設定值' }).first().click();
   await expect(card.getByLabel('學校名稱')).toHaveValue('');
 });

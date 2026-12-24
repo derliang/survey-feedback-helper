@@ -162,15 +162,16 @@ test('快速範本：選範本看題目、複製清單，六個都在', async ({
   await page.goto('./');
   await page.getByRole('button', { name: '用快速範本' }).click();
   await expect(page.getByRole('heading', { name: '快速範本', level: 1 })).toBeVisible();
-  await expect(page.getByRole('radio')).toHaveCount(6);
-  await page.getByRole('radio', { name: /班規議題票選/ }).click();
+  const card = page.locator('.tpl-card');
+  await expect(card).toHaveCount(6);
+  await card.filter({ hasText: '班規議題票選' }).click();
   await expect(page.getByText('議題一的立場').first()).toBeVisible();
   await expect(page.getByText('票選幹部').first()).toBeVisible();
   // 題型名稱已於 2026-11-07 核對：畫面上不再標「待核對」，卡底改寫核對日期
   await expect(page.getByText(/待核對/)).toHaveCount(0);
   await expect(page.getByText(/2026-11-07 核對/).first()).toBeVisible();
   await noOverflow(page);
-  await page.getByRole('radio', { name: /家長意見/ }).click();
+  await card.filter({ hasText: '家長意見' }).click();
   await expect(page.getByRole('textbox', { name: '複製題目清單' })).toHaveValue(/1\. 我清楚了解孩子在班上的學習狀況/);
   await page.getByRole('button', { name: '複製題目清單' }).first().click();
   await expect(page.getByText(/已複製|不讓程式複製/)).toBeVisible();
@@ -196,6 +197,11 @@ test('教學頁與示範資料：六個區段，載入示範資料進準備資�
   await page.goto('./');
   await page.getByRole('button', { name: 'Google 表單怎麼設計' }).click();
   await expect(page.getByRole('heading', { name: 'Google 表單教學', level: 1 })).toBeVisible();
+  // 手機：先選做法，其餘段落收合（5.47 U10）
+  if (page.viewportSize()!.width < 600) {
+    await page.getByRole('radio', { name: /下載檔案再匯入/ }).click();
+    for (const id of ['g4', 'g5', 'g6']) await page.locator(`#${id} > summary`).click();
+  }
   await expect(page.getByRole('heading', { name: '做法二：下載檔案再匯入' })).toBeVisible();
   await expect(page.getByText('Microsoft Excel (.xlsx)').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: /五個技巧/ })).toBeVisible();

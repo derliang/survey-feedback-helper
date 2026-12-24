@@ -32,6 +32,7 @@ async function openGuide(page: Page) {
 }
 
 test('教學頁：標題、六個區段與兩個做法的內容', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機版面另驗（5.47 U10）');
   await openGuide(page);
   for (const id of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']) await expect(page.locator(`#${id}`)).toBeAttached();
   await expect(page.getByRole('heading', { name: '共同前置：建立回應試算表' })).toBeVisible();
@@ -53,6 +54,7 @@ test('教學頁：標題、六個區段與兩個做法的內容', async ({ page 
 });
 
 test('教學頁：導覽六項、錨點跳到對應區段、目前項目標 aria-current', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機版面另驗（5.47 U10）');
   await openGuide(page);
   const phone = page.viewportSize()!.width < 600;
   if (phone) {
@@ -71,6 +73,7 @@ test('教學頁：導覽六項、錨點跳到對應區段、目前項目標 aria
 });
 
 test('教學頁：「遇到問題」折疊預設收合，展開看得到三種情況與「改用做法二」', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機版面另驗（5.47 U10）');
   await openGuide(page);
   const fold = page.locator('#g2 details.fold');
   await expect(fold).not.toHaveAttribute('open', '');
@@ -86,6 +89,7 @@ test('教學頁：「遇到問題」折疊預設收合，展開看得到三種�
 });
 
 test('教學頁：版面——桌機兩個做法並排、平板以下上下排；無橫向溢出、可點元件 ≥ 44', async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機版面另驗（5.47 U10）');
   await openGuide(page);
   const w = page.viewportSize()!.width;
   const a = (await page.locator('#g2').boundingBox())!;
@@ -109,6 +113,7 @@ test('教學頁：版面——桌機兩個做法並排、平板以下上下排�
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`教學頁：${scheme === 'light' ? '淺色' : '深色'}無橫向溢出、可點元件 ≥ 44`, async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 600, '手機版面另驗（5.47 U10）');
     await page.emulateMedia({ colorScheme: scheme });
     await openGuide(page);
     if (page.viewportSize()!.width < 600) {
@@ -121,3 +126,41 @@ for (const scheme of ['light', 'dark'] as const) {
     await tapTargetsOk(page);
   });
 }
+
+test('手機教學（5.47 U10）：先選做法、一次一步、其他段落收合', async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 600, '只有手機');
+  await openGuide(page);
+  await expect(page.locator('#g2, #g3')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: /下載檔案再匯入/ })).toContainText('手機建議');
+  for (const id of ['g1', 'g4', 'g5', 'g6']) await expect(page.locator(`details#${id}`)).not.toHaveAttribute('open', '');
+  await expect(page.locator('#g1 summary')).toContainText('建立回應試算表（5 步）');
+  await noOverflow(page);
+  await tapTargetsOk(page);
+  await page.getByRole('radio', { name: /下載檔案再匯入/ }).click();
+  await expect(page.locator('#g3 > .gstep .dstep')).toHaveCount(1);
+  await expect(page.locator('#g3')).toContainText('第 1／2 步');
+  await page.getByRole('button', { name: '下一步' }).click();
+  await expect(page.locator('#g3')).toContainText('第 2／2 步');
+  await expect(page.locator('#g3 .gstep .num')).toHaveText('2');
+  await page.getByRole('radio', { name: /直接讀取試算表/ }).click();
+  await expect(page.locator('#g2')).toContainText('第 1／5 步');
+  await page.locator('#g2 details.fold summary').click();
+  await noOverflow(page);
+  await tapTargetsOk(page);
+  await page.locator('#g2').getByRole('link', { name: '改用做法二' }).click();
+  await expect(page.locator('#g3')).toBeVisible();
+});
+
+test('手機快速範本（5.47 U10）：選中的情境原地展開，換一張時前一張收合', async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 600, '只有手機');
+  await page.goto('./');
+  await page.getByRole('button', { name: '用快速範本' }).click();
+  const cards = page.locator('.tpl-grid > .tpl-card');
+  await cards.nth(1).click();
+  await expect(cards.nth(1)).toHaveAttribute('aria-expanded', 'true');
+  await expect(cards.nth(0)).toHaveAttribute('aria-expanded', 'false');
+  // 題目緊接在選中的卡片後面
+  await expect(page.locator('.tpl-card[aria-expanded="true"] + section .tpl-q')).toBeVisible();
+  await expect(page.locator('.tpl-grid > section')).toHaveCount(1);
+  await noOverflow(page);
+});

@@ -116,6 +116,21 @@ export function checkCounts(r: CheckReport): Record<CheckKey, number> {
   };
 }
 
+/** 這份問卷實際會跑的檢查（沒有對應欄位的不算，資料檢查頁的「其餘 N 項」用）。 */
+export function applicableChecks(s: Session): CheckKey[] {
+  const has = (role: string) => s.cols.some((c) => c.role === role);
+  const on: Record<CheckKey, boolean> = {
+    duplicates: true,
+    timestamps: has('timestamp'),
+    scores: has('score') && !!s.scale,
+    blanks: has('score') || has('choice'),
+    titles: has('bookTitle'),
+    targets: s.kind === 'feedback',
+  };
+  const counts = checkCounts(checkReport(s));
+  return (Object.keys(on) as CheckKey[]).filter((k) => on[k] || counts[k] > 0);
+}
+
 /** 有問題而且老師還沒處理或忽略的類別。 */
 export function pendingChecks(s: Session): CheckKey[] {
   const counts = checkCounts(checkReport(s));

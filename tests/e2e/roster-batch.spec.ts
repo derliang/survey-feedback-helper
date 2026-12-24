@@ -24,7 +24,7 @@ async function toCompare(page: Page) {
   await page.getByRole('button', { name: '套用' }).click();
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await page.getByRole('textbox', { name: '貼上名單' }).fill(SHIFTED);
-  await page.getByRole('button', { name: '加入名單' }).click();
+  await page.getByRole('button', { name: /^加入 \d+ 人$/ }).click();
   await page.getByRole('button', { name: '下一步：名單對照' }).click();
   await page.getByRole('tab', { name: /需要確認/ }).click();
 }
