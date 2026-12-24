@@ -237,7 +237,8 @@ test('英文介面：切換後主要畫面變英文，沒翻到的字退回中�
 test('桌機懸停（5.26）：次按鈕懸停換 --sunk，停用不變；減少動態時 transition 為 0', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', '懸停只在有滑鼠的桌機');
   await page.goto('./');
-  const btn = page.locator('.btn.secondary:not(:disabled)').first();
+  // 只取主內容區：頁首按鈕會被「已可離線使用」橫幅蓋住（#393）
+  const btn = page.locator('main .btn.secondary:not(:disabled)').first();
   await expect(btn).toBeVisible();
   const bg = () => btn.evaluate((el) => getComputedStyle(el).backgroundColor);
   await page.emulateMedia({ reducedMotion: 'reduce' });
