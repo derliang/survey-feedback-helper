@@ -3503,6 +3503,36 @@ ul.chips {
   flex: 1 1 200px;
   max-width: 320px;
 }
+/* 預設輸出設定（5.47 U9）：右上角「套用到」、檔名變數按鈕與預覽 */
+.scope-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+}
+.scope-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+.scope-pick .input {
+  width: auto;
+}
+.var-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.name-preview {
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--sunk);
+  border-radius: var(--r-sm);
+  overflow-wrap: anywhere;
+}
 
 /* 準備資料桌機：右欄撐到 1240 容器（左 340＋右 860），不留 160 空白（S11） */
 .prep-grid .view {

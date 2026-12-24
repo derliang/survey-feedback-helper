@@ -1,6 +1,7 @@
 // 設定頁的兩張卡：預設值（三層設定）與備份與還原。依設計第六輪 A1～A3。
 import { useEffect, useState } from 'preact/hooks';
 import { getState, persist, set } from '../../app/store';
+import { personalFileName } from '../../app/output';
 import { downloadText, saveFile } from '../../storage';
 import { mergeFolderData, parseFolderData, serializeFolderData } from '../../storage/folder-data';
 import type { FolderData } from '../../storage/types';
@@ -8,7 +9,7 @@ import { type BackupSummary, type EditorData, bundleBackup, mergeEditorData, par
 import { type Layer, type ReportSettings, resolveSettings, settingSources } from '../../editor/settings';
 import type { ReportVersion } from '../../editor/types';
 import { applyEditorData, es, layers, load, setLayerValue, useEditor } from '../editor/state';
-import { Notice, OptionGroup, onRadioKeys } from '../parts/parts';
+import { Notice, onRadioKeys } from '../parts/parts';
 import { useTouch } from '../parts/media';
 import { radioTabIndex } from '../keys';
 import { backupText, defaultsText } from '../strings-backup';
@@ -53,6 +54,19 @@ export function DefaultsCard() {
     );
   }
 
+  const rule = mine.filenameRule ?? value.filenameRule;
+  // 變數按鈕：插在游標處（取代選取的文字），插完把游標放在變數後面
+  function insertVar(name: string) {
+    const el = document.getElementById('def-filenameRule') as HTMLInputElement;
+    const token = `{${name}}`;
+    const at = el.selectionStart ?? rule.length;
+    setLayerValue(layer, kind, 'filenameRule', rule.slice(0, at) + token + rule.slice(el.selectionEnd ?? at));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(at + token.length, at + token.length);
+    });
+  }
+
   const text = (k: 'school' | 'filenameRule') => (
     <div class="field" key={k}>
       <div class="label-row">
@@ -62,18 +76,42 @@ export function DefaultsCard() {
         <Tag k={k} />
       </div>
       <input id={`def-${k}`} class="input" type="text" value={mine[k] ?? value[k]} onInput={(e) => setLayerValue(layer, kind, k, (e.target as HTMLInputElement).value)} />
+      {k === 'filenameRule' && (
+        <>
+          <div class="var-row" role="group" aria-label={D.varsLabel}>
+            {/* 半形大括號內的四個名稱是程式認得的變數，介面換語言也不翻 */}
+            {['班級', '座號', '姓名', '事項'].map((v) => (
+              <button key={v} type="button" class="btn var-btn" onClick={() => insertVar(v)}>
+                ＋ {`{${v}}`}
+              </button>
+            ))}
+          </div>
+          <p class="name-preview" data-testid="name-preview">
+            {D.preview}
+            <b>{personalFileName(rule, D.sample)}.pdf</b>
+          </p>
+        </>
+      )}
     </div>
   );
   return (
     <section class="card" data-testid="defaults-card">
-      <h2>{D.title}</h2>
+      <div class="scope-head">
+        <h2>{D.title}</h2>
+        <label class="scope-pick">
+          {D.scopeLabel}
+          <select id="def-layer" class="input" aria-label={D.scopeLabel} value={layer} onChange={(e) => setLayer((e.target as HTMLSelectElement).value as Layer)}>
+            {(['global', 'kind', 'run'] as Layer[]).map((x) => (
+              <option key={x} value={x}>
+                {D.layers[x]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <p class="hint">{D.intro}</p>
-      <div class="scope-row">
-        <div class="field">
-          <span class="label">{D.scopeLabel}</span>
-          <OptionGroup label={D.scopeLabel} value={layer} options={(['global', 'kind', 'run'] as Layer[]).map((x) => ({ value: x, label: D.layers[x] }))} onChange={(v) => setLayer(v)} />
-        </div>
-        {layer === 'kind' && (
+      {layer === 'kind' && (
+        <div class="scope-row">
           <div class="field">
             <label class="label" for="def-kind">
               {D.layers.kind}
@@ -86,8 +124,8 @@ export function DefaultsCard() {
               ))}
             </select>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {layer === 'run' && <Notice kind="warn">{D.runNote}</Notice>}
       <div class="stack" style="margin-top:var(--sp-3)">
         {text('school')}
