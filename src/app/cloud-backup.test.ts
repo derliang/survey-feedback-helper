@@ -18,6 +18,7 @@ describe("雲端自動備份（DESIGN.md 5.28）", () => {
   beforeEach(() => {
     saveToDrive.mockReset();
     set({
+      data: { version: 1, surveys: [], rosters: [{ id: "r", name: "名單", students: [] }] },
       toast: null,
       cloudAlert: null,
       cloud: { lastSaved: null, paused: null },

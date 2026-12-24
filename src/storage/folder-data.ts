@@ -127,6 +127,57 @@ export function mergePhrases(base: PhraseCategory[] | undefined, incoming: Phras
   return out;
 }
 
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** 依 id 三方合併：以 theirs 為底，只套用 mine 相對 base 的增、改、刪。 */
+function applyById<T extends { id: string }>(base: T[], theirs: T[], mine: T[], both: (b: T | undefined, t: T, m: T) => T = (_b, _t, m) => m): T[] {
+  const was = new Map(base.map((x) => [x.id, x]));
+  const now = new Map(mine.map((x) => [x.id, x]));
+  const has = new Set(theirs.map((x) => x.id));
+  const out: T[] = mine.filter((m) => !has.has(m.id) && !same(m, was.get(m.id)));
+  for (const t of theirs) {
+    const b = was.get(t.id);
+    const m = now.get(t.id);
+    if (same(m, b)) out.push(t);
+    else if (m) out.push(same(t, b) ? m : both(b, t, m));
+  }
+  return out;
+}
+
+/** 同一類評語兩邊都改過：雙方新增的都留，任一方刪掉的不復活。 */
+function mergeCategory(base: PhraseCategory | undefined, theirs: PhraseCategory, mine: PhraseCategory): PhraseCategory {
+  const texts = (c: PhraseCategory | undefined) => new Set(c?.phrases.map((p) => p.text));
+  const was = texts(base);
+  const t = texts(theirs);
+  const m = texts(mine);
+  return {
+    ...mine,
+    name: mine.name === base?.name ? theirs.name : mine.name,
+    phrases: [...mine.phrases.filter((p) => !was.has(p.text) || t.has(p.text)), ...theirs.phrases.filter((p) => !m.has(p.text) && !was.has(p.text))],
+  };
+}
+
+/**
+ * 寫設定檔前，檔案已被別的分頁或電腦改過時用（#380）。
+ * base：這一頁上次讀到或寫出的內容；theirs：檔案現在的內容；mine：這一頁要寫的內容。
+ * 只用 mergeFolderData 會讓已刪除的項目復活、舊內容蓋掉別人的新內容，所以要看 base。
+ */
+export function applyFolderChanges(base: FolderData, theirs: FolderData, mine: FolderData): FolderData {
+  const [b, t, m] = [base, theirs, mine].map((d) => parseFolderData(serializeFolderData(d))) as [FolderData, FolderData, FolderData];
+  if (same(t, b)) return mine;
+  const phrases = same(m.phrases, b.phrases)
+    ? t.phrases
+    : same(t.phrases, b.phrases)
+      ? m.phrases
+      : applyById(b.phrases ?? [], t.phrases ?? [], m.phrases ?? [], mergeCategory);
+  return {
+    version: 1,
+    surveys: applyById(b.surveys, t.surveys, m.surveys, (_b, x, y) => (x.lastUsed > y.lastUsed ? x : y)),
+    rosters: applyById(b.rosters, t.rosters, m.rosters),
+    ...(phrases ? { phrases } : {}),
+  };
+}
+
 /** 新增或更新一份問卷設定。 */
 export function upsertSurvey(data: FolderData, survey: SavedSurvey): FolderData {
   return { ...data, surveys: [survey, ...data.surveys.filter((s) => s.id !== survey.id)] };
