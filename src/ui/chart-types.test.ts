@@ -145,10 +145,12 @@ describe('回饋單：統計裡的分數分布與輸出接線', () => {
       average: { mine: 4, classMean: 4 },
       praise: [],
       advice: [],
-      charts: { [chartKey({ chartType: 'compare', compareLine: true })]: { png: new Uint8Array([1]), h: 100 }, [chartKey({ chartType: 'stacked', compareLine: true })]: { png: new Uint8Array([2]), h: 150 } },
+      charts: { [chartKey({ chartType: 'bar', compareLine: true })]: { png: new Uint8Array([1]), h: 100 }, [chartKey({ chartType: 'stacked', compareLine: true })]: { png: new Uint8Array([2]), h: 150 } },
     };
     const img = (t: EditorTemplate) => personalDocFromTemplate(t, inp, { version: 'teacher' }).blocks.find((b) => b.type === 'image') as { png: Uint8Array; h: number } | undefined;
-    expect(img(personal)!.png[0]).toBe(1);
+    const bar: EditorTemplate = { ...personal, blocks: personal.blocks.map((b) => (b.kind === 'data' && b.dataKind === 'chart' ? { ...b, chartType: 'bar' } : b)) };
+    expect(img(bar)!.png[0]).toBe(1);
+    expect(img(personal)).toBeUndefined(); // 對照條是原生區塊（5.42 B）
     const stacked: EditorTemplate = { ...personal, blocks: personal.blocks.map((b) => (b.kind === 'data' && b.dataKind === 'chart' ? { ...b, chartType: 'stacked' } : b)) };
     const got = img(stacked)!;
     expect(got.png[0]).toBe(2);

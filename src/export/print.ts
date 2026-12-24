@@ -1,7 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
-import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -58,10 +58,10 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       return `<div style="${sp}background:${t.fill};border-left:${pt(GEO.calloutBar)} solid ${t.bar};padding:${pt(GEO.calloutPad)};break-inside:avoid">${b.title ? `<div style="font-size:${pt(GEO.calloutSize)};font-weight:700;color:${t.ink};line-height:${pt(GEO.calloutTitleLh)}">${nl(b.title)}</div>` : ''}<div style="font-size:${pt(GEO.calloutSize)};line-height:${pt(doc.lineH)}">${nl(b.text)}</div></div>`;
     }
     case 'bars':
-      return `<div style="${sp}">${b.rows
+      return `<div style="${sp}">${b.legend ? `<div style="font-size:9pt;line-height:${pt(BAR_LEGEND_H)};color:${PLAIN.head}">${esc(b.legend)}</div>` : ''}${b.rows
         .map(
           (r) =>
-            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)}">${esc(r.label)}</span><span style="flex:1;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span></span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b></div>`,
+            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)}">${esc(r.label)}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
         )
         .join('')}</div>`;
     case 'columns': {

@@ -62,11 +62,18 @@ export const PLAIN = { ink: '#33291f', head: '#66554a', rule: '#ead9c3' } as con
 /** 橫條圖：每列「名稱｜橫條｜數值」。 */
 export interface BarsBlock extends BlockBase {
   type: 'bars';
-  rows: { label: string; text: string; ratio: number }[];
+  /** mark：在條上畫一條刻線（0～1，例如班級平均）；note：數值右邊的小欄（例如和班級平均的差）。 */
+  rows: { label: string; text: string; ratio: number; mark?: number; note?: string; noteColor?: string }[];
   labelW: number;
   valueW: number;
   color: string;
+  noteW?: number;
+  /** 圖上方的一行圖例。 */
+  legend?: string;
 }
+/** 對照條的班級平均刻線色與圖例行高。 */
+export const BAR_MARK = '#a84f00';
+export const BAR_LEGEND_H = 16;
 export interface ImageBlock extends BlockBase {
   type: 'image';
   png: Uint8Array;
@@ -205,7 +212,7 @@ export function normalizeDoc(doc: DocModel): DocModel {
       case 'callout':
         return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
       case 'bars':
-        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text) })) };
+        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text), ...(r.note !== undefined ? { note: n(r.note) } : {}) })), ...(b.legend !== undefined ? { legend: n(b.legend) } : {}) };
       case 'columns':
         return { ...b, cols: b.cols.map((c) => c.map(block)) };
       default:
@@ -280,7 +287,10 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
       add(bol, b.title);
       add(reg, b.subtitle);
     } else if (b.type === 'stats') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label)));
-    else if (b.type === 'bars') b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text)));
+    else if (b.type === 'bars') {
+      add(reg, b.legend ?? '');
+      b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text), add(bol, r.note ?? '')));
+    }
     else if (b.type === 'callout') {
       add(bol, b.title);
       add(reg, b.text);

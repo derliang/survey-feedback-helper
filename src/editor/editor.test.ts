@@ -202,11 +202,11 @@ describe('編譯成輸出文件', () => {
   it('變數、條件、槽', () => {
     const t = personal();
     const table = { type: 'table' as const, widths: [100], header: ['x'], rows: [['1']], rowH: 20, size: 10 };
-    const doc = compile(t, ctx({ slot: (s) => (s === SLOTS.scoreTable ? [table] : []) }));
+    const doc = compile(t, ctx({ slot: (s) => (s === SLOTS.chart ? [table] : []) }));
     expect(doc.blocks[0]).toMatchObject({ type: 'heading', text: '王小明 的分組報告回饋單' });
     expect(doc.blocks.some((b) => b.type === 'table')).toBe(true);
     const heads = (d: typeof doc) => d.blocks.filter((b) => b.type === 'heading').map((b) => (b as { text: string }).text);
-    expect(heads(doc)).toEqual(['王小明 的分組報告回饋單', '各向度評分']);
+    expect(heads(doc)).toEqual(['王小明 的分組報告回饋單', '每個項目的表現']);
     const withAll = compile(
       t,
       ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'praise' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),

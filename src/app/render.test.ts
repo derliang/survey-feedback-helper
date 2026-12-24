@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { builtinTemplates } from '../editor/builtin';
 import type { EditorTemplate } from '../editor/types';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
+import type { BarsBlock } from '../export/model';
 import { classDocFromTemplate, dataUrlToPng, isSummaryTemplate, personalChoices, personalDocFromTemplate, pickTemplates } from './render';
 import { tablesOf } from '../export/test-support';
 
@@ -33,7 +34,8 @@ describe('驗收 #144 標題與圖高', () => {
   });
   it('圖片高度依 chartH 計算，不寫死 190', () => {
     const png = new Uint8Array([1, 2, 3]);
-    const d = personalDocFromTemplate(personal, input({ chartPng: png, chartH: 222 }), { version: 'teacher' });
+    const barChart: EditorTemplate = { ...personal, blocks: personal.blocks.map((b) => (b.id === 'p-chart' ? { ...b, chartType: 'bar' } : b)) as EditorTemplate['blocks'] };
+    const d = personalDocFromTemplate(barChart, input({ chartPng: png, chartH: 222 }), { version: 'teacher' });
     const img = d.blocks.find((b) => b.type === 'image') as { w: number; h: number };
     expect(img.h / img.w).toBeCloseTo(222 / 440, 5);
   });
@@ -53,8 +55,14 @@ describe('輸出接線：範本 → DocModel', () => {
     expect(all).toContain('講得很清楚');
     expect(all).toContain('繼續加油');
     expect(all).not.toContain('{');
-    const table = d.blocks.find((b) => b.type === 'table');
-    expect(table && 'rows' in table && table.rows.map((r) => r[0])).toEqual(['內容', '表達', '平均']);
+    // 5.42 B：同一組分數只畫一次（對照條，不再另放表格）
+    expect(d.blocks.some((x) => x.type === 'table' || x.type === 'image')).toBe(false);
+    const bars = d.blocks.find((x) => x.type === 'bars') as BarsBlock;
+    expect(bars.rows.map((r) => [r.label, r.text, r.note, r.ratio, r.mark])).toEqual([
+      ['內容', '4.5', '+0.5', 0.9, 0.8],
+      ['表達', '3.5', '-0.5', 0.7, 0.8],
+    ]);
+    expect(bars.legend).toContain('班級平均');
     expect(d.footerText).toBe('○○國中 三年二班 林小宇');
     expect(d.title).toBe('林小宇 的小組報告回饋單');
   });
@@ -67,8 +75,9 @@ describe('輸出接線：範本 → DocModel', () => {
 
   it('圖表有圖才放；學生覆寫能隱藏區塊與換變數', () => {
     const png = new Uint8Array([1, 2, 3]);
-    expect(personalDocFromTemplate(personal, input({ chartPng: png }), { version: 'teacher' }).blocks.some((b) => b.type === 'image')).toBe(true);
-    expect(personalDocFromTemplate(personal, input(), { version: 'teacher' }).blocks.some((b) => b.type === 'image')).toBe(false);
+    const barChart: EditorTemplate = { ...personal, blocks: personal.blocks.map((b) => (b.id === 'p-chart' ? { ...b, chartType: 'bar' } : b)) as EditorTemplate['blocks'] };
+    expect(personalDocFromTemplate(barChart, input({ chartPng: png }), { version: 'teacher' }).blocks.some((b) => b.type === 'image')).toBe(true);
+    expect(personalDocFromTemplate(barChart, input(), { version: 'teacher' }).blocks.some((b) => b.type === 'image')).toBe(false);
     const d = personalDocFromTemplate(personal, input(), { version: 'teacher', override: { blocks: { 'p-teacher': { hidden: true } }, vars: { 姓名: '小宇' } } });
     expect(texts(d).join('|')).not.toContain('繼續加油');
     expect(texts(d).join('|')).toContain('小宇 的小組報告回饋單');
@@ -111,9 +120,8 @@ describe('差距欄不出現負零（#152）', () => {
   it('差距極小的負值顯示 +0.0，不是 -0.0', () => {
     const inp = input({ items: [{ label: '表達清晰', mine: 5, classMean: 5.04 }], average: { mine: 5, classMean: 5.04 } });
     const d = personalDocFromTemplate(personal, inp, { version: 'teacher' });
-    const table = d.blocks.find((b) => b.type === 'table');
-    const rows = table && 'rows' in table ? table.rows : [];
-    expect(rows[0]?.[3]).toBe('+0.0');
+    const rows = (d.blocks.find((b) => b.type === 'bars') as BarsBlock).rows;
+    expect(rows[0]?.note).toBe('+0.0');
     expect(JSON.stringify(rows)).not.toContain('-0.0');
   });
 });

@@ -37,8 +37,7 @@ export function builtinTemplates(): EditorTemplate[] {
       { id: 'p-intro', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。以下是各向度的表現與同學們的留言。', size: 11, color: '#222222', after: 10, label: '開場白', when: HAS_ITEMS },
       // 家長版不含各題（#293）：開場白不提各向度、不出「各向度評分」標題
       { id: 'p-intro-brief', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。', size: 11, color: '#222222', after: 10, label: '精簡開場（不含各題）', when: NO_ITEMS },
-      h('p-h1', '各向度評分', 14, { before: 6, after: 6, when: HAS_ITEMS }),
-      { id: 'p-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' },
+      h('p-h1', '每個項目的表現', 14, { before: 6, after: 6, when: HAS_ITEMS }),
       { id: 'p-chart', kind: 'data', slot: SLOTS.chart, dataKind: 'chart', chartType: 'compare', compareLine: true, after: 12, label: '對照圖' },
       h('p-h2', '同學的留言', 14, { before: 6, after: 6, when: { kind: 'var', name: '有優點', op: 'nonEmpty' } }),
       { id: 'p-praise', kind: 'bullets', slot: SLOTS.praise, items: [], size: 11, after: 10, label: '優點留言', when: { kind: 'var', name: '有優點', op: 'nonEmpty' } },

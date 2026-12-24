@@ -185,7 +185,7 @@ describe('家長版回饋單不含各題（#293）', () => {
     // 學生版維持原樣
     const student = personalInputs(s, sum, emptyReview('s1'), 'student', raters).find((p) => p.input.student.name === '林雅婷')!;
     const d = personalDocFromTemplate(personal!, student.input, { version: 'student' });
-    expect(JSON.stringify(d.blocks)).toContain('各向度評分');
+    expect(JSON.stringify(d.blocks)).toContain('每個項目的表現');
   });
 });
 

@@ -4,9 +4,9 @@ import { builtinTemplates, SLOTS } from '../editor/builtin';
 import { compile, pageSetup, type SlotBlock } from '../editor/compile';
 import type { StudentOverride } from '../editor/overrides';
 import { walk } from '../editor/ops';
-import { chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
+import { asChartKind, chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
 import * as advanced from '../export/advanced';
-import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel } from '../export/model';
+import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel, BAR_MARK, type BarsBlock } from '../export/model';
 import { classSummaryTable, scoreTable } from '../export/templates';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 
@@ -67,6 +67,23 @@ const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 const finish = (doc: DocModel): DocModel => ({ ...doc, footerText: clean(doc.footerText) });
 
+/** 對照條：分數條、班級平均刻線、和班級平均的差（用顯示的一位小數相減，和畫面上的數字對得起來）。 */
+function compareBars(inp: PersonalFeedbackInput, width: number, color = '#2554d8'): BarsBlock {
+  const ratio = (v: number | null) => (v === null || inp.scaleMax <= 0 ? 0 : v / inp.scaleMax);
+  const rows = inp.items.map((it) => {
+    const d = it.mine === null || it.classMean === null ? null : (Math.round(it.mine * 10) - Math.round(it.classMean * 10)) / 10;
+    return {
+      label: it.label,
+      text: fmt1(it.mine),
+      ratio: ratio(it.mine),
+      ...(it.classMean === null ? {} : { mark: ratio(it.classMean) }),
+      note: d === null ? '' : `${d >= 0 ? '+' : ''}${d.toFixed(1)}`,
+      noteColor: d === null || d === 0 ? '#66554a' : d > 0 ? '#2f6f55' : BAR_MARK,
+    };
+  });
+  return { type: 'bars', rows, labelW: Math.min(150, width * 0.3), valueW: 30, noteW: 34, color, legend: '藍條：你的分數　橘線：班級平均　右欄：和班級平均相差', after: 12 };
+}
+
 /** 個人回饋單：範本 ＋ 這位學生的統計資料。 */
 export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedbackInput, ctx: CommonCtx): DocModel {
   const width = contentWidth(pageSetup(t.page));
@@ -98,6 +115,8 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
         // 沒有各題（家長版）時不輸出只剩平均列的空殼表格（#293）
         return inp.items.length ? [scoreTable(inp, width)] : [];
       case SLOTS.chart: {
+        // 對照條直接畫成原生區塊（5.42 B）：名稱換行不截斷、帶班級平均刻線與差值；其他圖表類型仍放圖片
+        if (asChartKind((b as { chartType?: string }).chartType) === 'compare' && inp.items.length) return [compareBars(inp, width, (b as { colors?: string[] }).colors?.[0])];
         const pick = inp.charts?.[chartKey(b as { chartType?: string; compareLine?: boolean; colors?: string[] })];
         const png = pick?.png ?? inp.chartPng;
         if (!png) return [];
