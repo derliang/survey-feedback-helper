@@ -26,7 +26,7 @@ describe('輸出頁成品預覽（5.42 D）', () => {
     const html = previewHtml(doc);
     expect(html).toContain('內容');
     expect(html).toContain('<div class="ft">');
-    expect(html).toMatch(/body\{width:595(\.\d+)?pt;padding:/);
+    expect(html).toMatch(/body\{width:595(\.\d+)?pt;min-height:841(\.\d+)?pt;/);
   });
 });
 
