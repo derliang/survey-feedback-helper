@@ -17,7 +17,7 @@ import {
   summarize,
 } from '../core';
 import { prefColumns } from './columns';
-import { newSeed } from './analysis';
+import { newSeed } from './stats-opts';
 import { rosterComparison } from './progress';
 import type { Session } from './store';
 import { extra } from '../ui/strings-extra';

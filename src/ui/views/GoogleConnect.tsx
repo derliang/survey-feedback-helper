@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { setCloudToken } from "../../app/cloud";
+import { loadEnTemplates } from "../../app/en-templates";
 import {
   backupToDrive,
   openSurveyTable,
@@ -81,7 +82,7 @@ export function GoogleConnectDialog(props: {
   const read = async (s: GoogleServices, t: string) => {
     setPhase("reading");
     const { pickAndRead } = await import("../../google/session");
-    const r = await pickAndRead(s, t);
+    const [r] = await Promise.all([pickAndRead(s, t), loadEnTemplates()]);
     if (!mounted.current) return;
     if (r.status === "cancelled") return setPhase("intro");
     if (r.status === "ok") {

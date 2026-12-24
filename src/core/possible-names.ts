@@ -204,18 +204,3 @@ export interface PossibleNameOptions {
   givenNames?: readonly string[];
 }
 
-export interface FlaggedText {
-  /** 對應輸入陣列的索引。 */
-  index: number;
-  hits: PossibleName[];
-}
-
-/** 對多則留言逐則偵測，只回傳有命中的（供「逐則預覽」把可疑留言排前面或標記）。 */
-export function flagPossibleNames(texts: readonly string[], opts: PossibleNameOptions = {}): FlaggedText[] {
-  const flagged: FlaggedText[] = [];
-  texts.forEach((t, index) => {
-    const hits = findPossibleNames(t, opts);
-    if (hits.length > 0) flagged.push({ index, hits });
-  });
-  return flagged;
-}
