@@ -87,6 +87,7 @@ export type Route =
   | "output"
   | "settings"
   | "method"
+  | "review"
   | "editor"
   | "guide"
   | "templates";

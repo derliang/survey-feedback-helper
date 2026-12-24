@@ -1,6 +1,8 @@
 // 從 StatsView.tsx 拆出（#337）。
+import { useState } from 'preact/hooks';
 import { type FeedbackSummary, isLowSample, selfVsOthers } from '../../../core';
-import { useAppSelector } from '../../../app/store';
+import { personOrder } from '../../../app/output';
+import { set, useAppSelector } from '../../../app/store';
 import { barsSvg, pairedBarsSvg } from '../../chart-svg';
 import { strings as S } from '../../strings';
 import { Notice } from '../../parts/parts';
@@ -8,94 +10,126 @@ import { extra } from '../../strings-extra';
 import { diffText } from '../../../export/model';
 import { memoLast } from '../../memo';
 import { ui, f1, personName, seatOf } from './common';
-import { Chart } from './ChartFigure';
+import { Chart, ImageSave } from './ChartFigure';
 import { Tile } from './Parts';
 import { ScoreHints } from './ScoreHints';
+
+/** 全班總覽（DESIGN 5.46 B）：先答「哪一項最弱」，名次、長條、各項分數合成一張表。 */
+function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: boolean }) {
+  const session = useAppSelector((a) => a.session);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'score' | 'seat'>('score');
+  const max = session?.scale.max ?? 10;
+  // 比該項班級平均低滿分的 8%（滿分 10 時 0.8 分）就標 ▾
+  const gap = max * 0.08;
+  const X = extra().stats;
+  const means = summary.classItemMeans;
+  const known = means.filter((m): m is number => m !== null);
+  const best = summary.items.length > 1 ? Math.max(...known) : null;
+  const worst = summary.items.length > 1 ? Math.min(...known) : null;
+  const rows = [...summary.targets]
+    .sort((a, b) => (sort === 'score' ? (a.rank ?? 999) - (b.rank ?? 999) : personOrder(a.person, b.person)))
+    .filter((r) => `${seatOf(r)} ${personName(r)}`.includes(q.trim()));
+  const mean = summary.classMean.value;
+  const imgSvg = barsSvg(
+    [...summary.targets].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999)).map((r) => ({ label: personName(r), value: r.total ?? 0, note: f1(r.total) })),
+    { title: S.stats.total, max, w: wide ? 560 : 340 },
+  );
+  const pos = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+  return (
+    <>
+      <div class="tiles">
+        <Tile label={S.stats.classMean} value={f1(mean)} note={S.stats.classMeanNote(summary.classMean.included, summary.classMean.total)} />
+        {summary.items.map((it, i) => (
+          <Tile key={it.id} label={it.label} value={f1(means[i])} note={best !== worst && means[i] === best ? X.highest : best !== worst && means[i] === worst ? X.lowest : undefined} />
+        ))}
+        <Tile label={X.targets} value={S.stats.people(summary.targets.length)} />
+      </div>
+      {summary.problems.length > 0 && <Notice kind="warn">{S.stats.problems(summary.problems.length)}</Notice>}
+      <ScoreHints />
+      {summary.targets.some((t) => isLowSample(t.raters)) && <Notice kind="warn">{S.stats.lowRatersNote(summary.targets.filter((t) => isLowSample(t.raters)).length)}</Notice>}
+      {summary.rankMayChange && <Notice kind="info">{S.stats.rankMayChange}</Notice>}
+      <section class="card class-list">
+        <div class="class-head">
+          <h2>{X.classOverview}</h2>
+          <input class="input" type="search" value={q} placeholder={X.search} aria-label={X.search} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+          <select class="input" value={sort} aria-label={X.sortBy} onChange={(e) => setSort((e.target as HTMLSelectElement).value as 'score' | 'seat')}>
+            <option value="score">{X.byScore}</option>
+            <option value="seat">{X.bySeat}</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="roster-table stats-table">
+            <thead>
+              <tr>
+                <th>{X.rank}</th>
+                <th>{ui().student}</th>
+                <th>{S.stats.total}</th>
+                {wide && summary.items.map((i) => <th key={i.id}>{i.label}</th>)}
+                {wide && <th>{S.stats.ratersCol}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key} class="pickrow" onClick={() => set({ statSel: r.key })}>
+                  <td>{r.rank ?? '—'}</td>
+                  <td>
+                    <button class="linkbtn" type="button">
+                      {`${seatOf(r)} ${personName(r)}`.trim()}
+                    </button>
+                    {!wide && isLowSample(r.raters) && <span class="tag warn">{S.stats.lowRaters(r.raters)}</span>}
+                  </td>
+                  <td>
+                    <span class="score">
+                      <strong>{f1(r.total)}</strong>
+                      {wide && r.total !== null && (
+                        <span class="sbar" aria-hidden="true">
+                          <i class={mean !== null && r.total < mean ? 'low' : ''} style={{ width: pos(r.total) }} />
+                          {mean !== null && <b style={{ left: pos(mean) }} />}
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  {wide &&
+                    r.averageRow.map((m, i) => (
+                      <td key={i}>
+                        {f1(m)}
+                        {m !== null && means[i] != null && (means[i] as number) - m >= gap - 1e-9 && '▾'}
+                      </td>
+                    ))}
+                  {wide && <td>{isLowSample(r.raters) ? <span class="tag warn">{S.stats.lowRaters(r.raters)}</span> : r.raters}</td>}
+                </tr>
+              ))}
+              <tr class="flag">
+                <td colSpan={2}>{S.stats.classMean}</td>
+                <td>
+                  <strong>{f1(mean)}</strong>
+                </td>
+                {wide && means.map((m, i) => <td key={i}>{f1(m)}</td>)}
+                {wide && <td />}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {wide && <p class="hint">{X.lowMark(f1(gap))}</p>}
+        <ImageSave svg={imgSvg} />
+      </section>
+    </>
+  );
+}
 
 export function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary; sel: string; wide: boolean }) {
   const st = { session: useAppSelector((a) => a.session) };
   const w = wide ? 560 : 340;
   const t = summary.targets.find((x) => x.key === sel);
-  if (!t) {
-    // 全班總覽
-    const rows = [...summary.targets].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
-    return (
-      <>
-        <div class="tiles">
-          <Tile label={S.stats.classMean} value={f1(summary.classMean.value)} note={S.stats.classMeanNote(summary.classMean.included, summary.classMean.total)} />
-          <Tile label={extra().stats.targets} value={S.stats.people(summary.targets.length)} />
-        </div>
-        {summary.problems.length > 0 && <Notice kind="warn">{S.stats.problems(summary.problems.length)}</Notice>}
-        <ScoreHints />
-        {summary.targets.some((t) => isLowSample(t.raters)) && (
-          <Notice kind="warn">{S.stats.lowRatersNote(summary.targets.filter((t) => isLowSample(t.raters)).length)}</Notice>
-        )}
-        {summary.rankMayChange && <Notice kind="info">{S.stats.rankMayChange}</Notice>}
-        <Chart
-          svg={barsSvg(
-            rows.map((r) => ({ label: personName(r), value: r.total ?? 0, note: f1(r.total) })),
-            { title: S.stats.total, max: st.session?.scale.max ?? 10, w },
-          )}
-        />
-        <div class="table-wrap">
-          <table class="roster-table stats-table">
-            <thead>
-              <tr>
-                <th>{extra().stats.rank}</th>
-                {wide ? (
-                  <>
-                    <th>{extra().stats.seat}</th>
-                    <th>{extra().stats.name}</th>
-                  </>
-                ) : (
-                  <th>{ui().student}</th>
-                )}
-                {summary.items.map((i) => (
-                  <th key={i.id}>{i.label}</th>
-                ))}
-                <th>{S.stats.total}</th>
-                <th>{S.stats.ratersCol}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.key}>
-                  <td>{r.rank ?? '—'}</td>
-                  {wide ? (
-                    <>
-                      <td>{seatOf(r)}</td>
-                      <td>{personName(r)}</td>
-                    </>
-                  ) : (
-                    <td>{`${seatOf(r)} ${personName(r)}`.trim()}</td>
-                  )}
-                  {r.averageRow.map((m, i) => (
-                    <td key={i}>{f1(m)}</td>
-                  ))}
-                  <td>
-                    <strong>{f1(r.total)}</strong>
-                  </td>
-                  <td>{isLowSample(r.raters) ? <span class="tag warn">{S.stats.lowRaters(r.raters)}</span> : r.raters}</td>
-                </tr>
-              ))}
-              <tr class="flag">
-                <td colSpan={wide ? 3 : 2}>{S.stats.classMean}</td>
-                {summary.classItemMeans.map((m, i) => (
-                  <td key={i}>{f1(m)}</td>
-                ))}
-                <td>
-                  <strong>{f1(summary.classMean.value)}</strong>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </>
-    );
-  }
+  if (!t) return <ClassOverview summary={summary} wide={wide} />;
   const gap = selfVsOthersMemo(summary).find((g) => g.key === t.key);
   return (
     <>
+      <button class="linkbtn rv-back" type="button" onClick={() => set({ statSel: '' })}>
+        {extra().stats.backToClass}
+      </button>
+      <h2>{`${seatOf(t)} ${personName(t)}`.trim()}</h2>
       <div class="tiles">
         <Tile label={S.stats.total} value={f1(t.total)} />
         <Tile label={S.stats.classMean} value={f1(summary.classMean.value)} note={S.stats.classMeanNote(summary.classMean.included)} />

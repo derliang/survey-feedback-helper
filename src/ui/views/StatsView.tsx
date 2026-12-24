@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { opinionQuestions, runFeedback, runVote, voteGuardPending, blankColumns } from '../../app/analysis';
+import { type Question, opinionQuestions, runFeedback, runVote, voteGuardPending, blankColumns } from '../../app/analysis';
 import { canGoStats } from '../../app/progress';
 import { feedbackKey, openKey } from '../../app/output';
 import { reviewCounts, setTeacher, staleReviews } from '../../app/review';
@@ -12,7 +12,7 @@ import { Keywords } from './ReviewParts';
 import { extra } from '../strings-extra';
 import { CommentsView, CrossView, type OpinionView, ViewTabs } from './OpinionTabs';
 import { memoLast } from '../memo';
-import { ui, f1, personName, seatOf } from './stats/common';
+import { ui, f1, pct, personName, seatOf } from './stats/common';
 import { WorkList, Advanced } from './stats/Parts';
 import { FeedbackMain } from './stats/FeedbackMain';
 import { QuestionMain } from './stats/QuestionMain';
@@ -56,13 +56,12 @@ export function StatsView() {
   let commentItems: { key: string; text: string }[] = [];
   if (fb) {
     listTitle = S.stats.listTitle.feedback;
-    const sorted = [...fb.targets].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
-    entries = [{ key: '', name: extra().stats.classOverview, note: S.stats.people(fb.targets.length) }, ...sorted.map((t) => ({ key: t.key, name: `${seatOf(t)} ${personName(t)}`.trim(), note: `${f1(t.total)}・${S.stats.rank(t.rank)}` }))];
+    entries = [{ key: '', name: extra().stats.classOverview }, ...fb.targets.map((t) => ({ key: t.key, name: `${seatOf(t)} ${personName(t)}`.trim() }))];
     if (!entries.some((e) => e.key === sel)) sel = '';
     commentItems = fb.targets.flatMap((t) => t.comments.map((c) => ({ key: feedbackKey(c.recordId), text: c.text })));
   } else if (qs) {
     listTitle = S.stats.listTitle.opinion;
-    entries = qs.map((q) => ({ key: String(q.col.index), name: q.col.label }));
+    entries = qs.map((q) => ({ key: String(q.col.index), name: q.col.label, note: keyNumber(q) }));
     if (!entries.some((e) => e.key === sel)) sel = entries[0]?.key ?? '';
     commentItems = qs.flatMap((q) => (q.kind === 'comment' ? q.stat.answers.map((a) => ({ key: openKey(q.col.index, a.row), text: a.text })) : []));
   } else if (vote) {
@@ -95,8 +94,6 @@ export function StatsView() {
           ...(hasComments ? [`${ui().advWords}${S.colon}${ui().advWordsN(st.review?.keywords.length ?? 0)}`] : []),
         ].join('・');
   const hasAdvanced = fb !== null || vote !== null || (qs !== null && (hasComments || hasScoreQ));
-  // 審稿卡在右欄（報告回饋）；意見調查的留言題把審稿卡當成結果放在主欄
-  const hasSide = fb !== null && st.review !== null;
 
   return (
     <main class="page stats" id="main">
@@ -111,7 +108,7 @@ export function StatsView() {
         </p>
       </header>
       <DupNotice s={s} />
-      {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} />}
+      {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} canStart={fb !== null} />}
       {stale > 0 && (
         <Notice kind="warn">
           {extra().review.stale(stale)}
@@ -121,8 +118,8 @@ export function StatsView() {
       {qs && view === 'cross' && <CrossView s={s} />}
       {qs && view === 'comments' && <CommentsView qs={qs} items={commentItems} />}
       {(!qs || view === 'q') && (
-      <div class={`wb${hasSide ? '' : ' wb-noside'}`}>
-        <WorkList title={listTitle} entries={entries} sel={sel} />
+      <div class={`wb${fb ? ' wb-single' : ' wb-noside'}`}>
+        {!fb && <WorkList title={listTitle} entries={entries} sel={sel} />}
         <LiveStatus text={extra().nowShowing(entries.find((e) => e.key === sel)?.name ?? '')} />
         <section class="wb-main">
           {blanks.length > 0 && <Notice kind="info">{ui().blankCols(blanks.map((c) => c.label))}</Notice>}
@@ -131,28 +128,21 @@ export function StatsView() {
           {qs && selQ && <QuestionMain q={selQ} wide={wide} reviewTotal={total} />}
           {qs && !selQ && <p class="hint">{S.stats.noData}</p>}
           {vote && <VoteMain v={vote} sel={sel} wide={wide} />}
-        </section>
-        {hasSide && fb && (
-          <aside class="wb-side">
+          {fb && selT && st.review && (
             <ReviewCard
-              items={selT ? selT.comments.map((c) => ({ key: feedbackKey(c.recordId), text: c.text })) : []}
+              items={selT.comments.map((c) => ({ key: feedbackKey(c.recordId), text: c.text }))}
               total={total.total}
               pending={total.pending}
-              hint={selT ? undefined : ui().pickToReview}
-              teacher={
-                selT
-                  ? {
-                      key: selT.key,
-                      value: st.review?.teacher[selT.key] ?? '',
-                      onChange: (v) => updateReview((r) => setTeacher(r, selT.key, v)),
-                      name: personName(selT),
-                      allNames: fb.targets.map(personName),
-                    }
-                  : undefined
-              }
+              teacher={{
+                key: selT.key,
+                value: st.review.teacher[selT.key] ?? '',
+                onChange: (v) => updateReview((r) => setTeacher(r, selT.key, v)),
+                name: personName(selT),
+                allNames: fb.targets.map(personName),
+              }}
             />
-          </aside>
-        )}
+          )}
+        </section>
       </div>
       )}
       {hasAdvanced && (
@@ -173,6 +163,14 @@ export function StatsView() {
       </ActBar>
     </main>
   );
+}
+
+/** 左欄每題帶一個重點數字（DESIGN 5.46 C）。 */
+function keyNumber(q: Question): string {
+  if (q.kind === 'score') return `${S.stats.mean} ${f1(q.stat.mean)}`;
+  if (q.kind === 'comment') return extra().stats.nComments(q.stat.answers.length);
+  const top = [...q.stat.counts].sort((a, b) => b.count - a.count)[0];
+  return top && top.count > 0 ? `${top.option} ${pct(top.share)}` : '';
 }
 
 const blankColumnsMemo = memoLast((s: Session) => blankColumns(s), (s) => [s.table, s.cols, s.excluded]);
