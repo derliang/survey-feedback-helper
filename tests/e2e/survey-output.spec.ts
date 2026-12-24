@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { type Download, type Page, expect, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { makeXlsx } from './fixtures';
+import { makeXlsx, openSureColumns } from './fixtures';
 
 const noOverflow = async (page: Page) => {
   const width = page.viewportSize()!.width;
@@ -145,7 +145,8 @@ test('單選題與詳答：匯入→欄位對應→統計人數，詳答列為�
   await rail(page, '問卷類型').click();
   await page.getByRole('radio', { name: /意見調查/ }).click();
   await page.getByRole('button', { name: '確認，下一步：欄位對應' }).click();
-  await expect(page.getByRole('button', { name: /^你最常用哪種交通工具上學？：/ })).toContainText('選擇題');
+  await openSureColumns(page);
+  await expect(page.getByRole('combobox', { name: '你最常用哪種交通工具上學？的用途' })).toHaveValue('choice');
   await noOverflow(page);
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await step(page, '統計').click();

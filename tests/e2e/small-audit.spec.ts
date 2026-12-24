@@ -14,15 +14,16 @@ async function prepared(page: Page) {
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
 }
 
-test('首頁（S1）：「選擇 Excel 檔」是第一顆主要按鈕，停用的「開啟試算表」排在後面', async ({ page }) => {
+test('首頁（5.44 U1）：「選擇 Excel 檔」是主按鈕、旁邊是示範資料；示範資料可直接進入準備資料', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.open-buttons .btn').first()).toBeVisible();
-  await expect(page.locator('.open-buttons .btn')).toHaveCount(3);
-  const names = await page.locator('.open-buttons .btn').allTextContents();
-  expect(names[0]).toBe('選擇 Excel 檔');
-  expect(names.at(-1)).toBe('開啟試算表');
-  await expect(page.locator('.open-buttons .btn').first()).toHaveClass(/primary/);
-  await expect(page.getByRole('navigation', { name: '新手協助' })).toBeVisible();
+  const buttons = page.locator('.open-buttons .btn');
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.first()).toHaveClass(/primary/);
+  await expect(buttons.first()).toHaveText('選擇 Excel 檔');
+  await expect(page.getByRole('heading', { name: '你會拿到什麼' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.getByTestId('home-demo').click();
+  await expect(page.getByTestId('demo-tag')).toBeAttached();
 });
 
 test('儲存警示（G1、#90）：沒有審稿變更不顯示；改了才在頁頂出現，可關閉本次', async ({ page }) => {

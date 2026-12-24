@@ -3,7 +3,8 @@ import { TEMPLATE_FORM_URL } from '../../app/guide-config';
 import { QUICK_TEMPLATES, questionsAsText } from '../../app/quick-templates';
 import { localizeTemplate, questionHintL, questionsAsTextL } from '../../app/quick-templates.en';
 import { currentLang } from '../locale';
-import { go, openDemoTable, set, useApp } from '../../app/store';
+import { go, useApp } from '../../app/store';
+import { loadDemo } from '../demo';
 import { strings as S } from '../strings';
 import { AccountChooser, Icon, Notice, RadioGroup } from '../parts/parts';
 import { rich as r } from '../parts/rich';
@@ -74,20 +75,10 @@ function Guide() {
   const G = S.guide;
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useActiveSection();
-  const loadDemo = async () => {
+  const tryDemo = async () => {
     setLoading(true);
-    try {
-      const { buildSampleDataset } = await import('../../core/sample-dataset');
-      const d = buildSampleDataset({ students: 41, seed: 'demo' });
-      openDemoTable(
-        d.responseTable,
-        d.roster.map((s) => ({ class: s.class, seat: String(s.seat), name: s.name })),
-      );
-    } catch {
-      set({ toast: G.demoFail });
-    } finally {
-      setLoading(false);
-    }
+    await loadDemo();
+    setLoading(false);
   };
   const steps = (list: string[], figs: FigId[]) => <DSteps steps={list.map((t, i) => ({ fig: figs[i], text: r(t) }))} />;
   return (
@@ -260,7 +251,7 @@ function Guide() {
             <h2 id="g6h">{G.demoTitle}</h2>
             <p>{G.demoBody}</p>
             <div class="btn-row">
-              <button class="btn primary" type="button" disabled={loading} onClick={() => void loadDemo()}>
+              <button class="btn primary" type="button" disabled={loading} onClick={() => void tryDemo()}>
                 {G.demoLoad}
               </button>
             </div>

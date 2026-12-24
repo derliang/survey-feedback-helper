@@ -57,7 +57,7 @@ test('PWA：有 manifest，安裝 Service Worker 後離線重新整理仍能開'
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 15_000 }).toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: '選擇要整理的問卷' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '把 Google 表單的回覆，變成可以發下去的回饋單' })).toBeVisible();
   // 離線也能進需要動態載入的頁面
   await page.getByRole('button', { name: '用快速範本' }).click();
   await expect(page.getByRole('heading', { name: '快速範本', level: 1 })).toBeVisible();
@@ -82,7 +82,7 @@ test('PWA 快取只放程式本身，不放問卷資料', async ({ page }) => {
 test('鍵盤：Tab 先到「跳到主要內容」；面板內 Tab 循環、Esc 關閉並還原焦點', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', '鍵盤操作以桌機驗證');
   await page.goto('./');
-  await expect(page.getByRole('heading', { name: '選擇要整理的問卷' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '把 Google 表單的回覆，變成可以發下去的回饋單' })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: '跳到主要內容' })).toBeFocused();
   const open = page.locator('.folder-bar').getByRole('button', { name: /選擇資料夾/ });
@@ -222,11 +222,11 @@ test('英文介面：切換後主要畫面變英文，沒翻到的字退回中�
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Choose the survey to work on' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Turn Google Form replies into feedback sheets you can hand out' })).toBeVisible();
   await noOverflow(page);
   // 重新整理後仍是英文
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Choose the survey to work on' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Turn Google Form replies into feedback sheets you can hand out' })).toBeVisible();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await settingsTab(page, 'look', 'en');
   await page.getByRole('radio', { name: '繁體中文' }).click();

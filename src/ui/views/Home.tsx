@@ -17,6 +17,7 @@ import { rich } from "../parts/rich";
 import { googleConfigured } from "./google-on";
 import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
 import { leftBox } from "../drop";
+import { loadDemo } from "../demo";
 
 // iOS 的「檔案」選擇器遇到不認得的副檔名會把檔案灰掉：試算表加上 MIME，設定檔在觸控裝置不設限（讀進來再檢查格式）。
 const SURVEY_ACCEPT =
@@ -103,7 +104,7 @@ export function Home() {
       <h1>{S.home.title}</h1>
       <p class="lead">{S.home.lead}</p>
       <div class="home-grid">
-        <section aria-label={S.home.pickFile}>
+        <section class="home-start" aria-label={S.home.pickFile}>
           <div
             class={`drop${over ? " over" : ""}`}
             data-testid="drop"
@@ -135,25 +136,24 @@ export function Home() {
             <button
               class="btn secondary"
               type="button"
-              onClick={() => cfgRef.current?.click()}
+              data-testid="home-demo"
+              onClick={() => void loadDemo()}
             >
-              {S.home.openConfig}
-            </button>
-            <button
-              class="btn secondary"
-              type="button"
-              disabled={!googleOn}
-              aria-describedby="sheet-why"
-              onClick={() => setGoogleOpen(true)}
-            >
-              {S.home.openSheet}
+              {S.home.tryDemo}
             </button>
           </div>
-          <p class="hint open-why" id="sheet-why">
-            <Icon name="info" />
-            <span>
-              {googleOn ? S.home.openSheetReady : S.home.openSheetWhy}
-            </span>
+          <p class="hint open-why">
+            <span>{S.home.before}</span>
+            <button class="btn ghost small" type="button" onClick={() => cfgRef.current?.click()}>
+              {S.home.openConfig}
+            </button>
+            {googleOn ? (
+              <button class="btn ghost small" type="button" onClick={() => setGoogleOpen(true)}>
+                {S.home.openSheet}
+              </button>
+            ) : (
+              <span>{S.home.openSheetWhy}</span>
+            )}
           </p>
           <input
             ref={fileRef}
@@ -178,6 +178,15 @@ export function Home() {
               e.currentTarget.value = "";
             }}
           />
+          <ol class="home-steps">
+            {S.home.steps.map(([t, d], i) => (
+              <li key={t} class="card">
+                <span class="tag accent" aria-hidden="true">{i + 1}</span>
+                <strong>{t}</strong>
+                <span class="hint">{d}</span>
+              </li>
+            ))}
+          </ol>
           <nav class="home-help" aria-label={S.home2.help}>
             <h2 class="home-help-h">{S.home2.help}</h2>
             <button
@@ -205,6 +214,22 @@ export function Home() {
           </nav>
         </section>
 
+        <div class="home-side">
+        <section class="home-outputs" aria-labelledby="outputs-h">
+          <h2 id="outputs-h">{S.home.outputs}</h2>
+          <ul>
+            {S.home.outputNames.map((n, i) => (
+              <li key={n}>
+                <span class={`mini mini-${i}`} aria-hidden="true">
+                  <i class="mini-title" />
+                  <i class="mini-stats" />
+                  <i class="mini-rows" />
+                </span>
+                <span class="hint">{n}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
         <section aria-labelledby="recent-h">
           <h2 id="recent-h">{S.home.recent}</h2>
           {recent.length > 0 ? (
@@ -254,6 +279,7 @@ export function Home() {
             </p>
           )}
         </section>
+        </div>
       </div>
 
       <footer class="folder-bar">

@@ -30,8 +30,8 @@ const enCore: DeepPartial<Strings> = {
   ],
   privacyPolicy: 'Privacy policy',
   home: {
-    title: 'Choose the survey to work on',
-    lead: 'Drop in an Excel file.',
+    title: 'Turn Google Form replies into feedback sheets you can hand out',
+    lead: 'Nothing to install and no server: your survey results stay in this browser.',
     drop: 'Drop an Excel or CSV file here',
     dropOr: 'or use the buttons below',
     pickFile: 'Choose Excel file',
@@ -39,6 +39,15 @@ const enCore: DeepPartial<Strings> = {
     recent: 'Recent surveys',
     recentEmpty: 'No recent surveys yet. Surveys you have processed will appear here.',
     autoFill: 'Settings are reused after you choose the file again',
+    tryDemo: 'Try it with sample data',
+    before: 'Done this before?',
+    steps: [
+      ['Download the replies from Google Forms', 'Sheet → File → Download → Excel'],
+      ['Drop the file in', 'Columns are recognised; you only confirm'],
+      ['Get reports and feedback sheets', 'Download as PDF, Word or Excel'],
+    ],
+    outputs: 'What you get',
+    outputNames: ['Feedback sheets', 'Class table', 'Opinion survey report'],
     kindNames: { vote: 'Election', opinion: 'Opinion survey', feedback: 'Presentation feedback', course: 'Course sign-up' },
   },
   home2: {
@@ -47,6 +56,7 @@ const enCore: DeepPartial<Strings> = {
     help: 'Getting started',
   },
   folder: {
+    unsavedShort: 'Not saved',
     label: 'Folder: ',
     connected: 'Folder access granted',
     none: 'No folder chosen yet',

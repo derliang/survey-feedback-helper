@@ -133,11 +133,18 @@ select {
   border-bottom-color: var(--line);
 }
 .offline-ready {
-  /* 只出現幾秒的一次性提示：浮在頁頂，不推擠版面 */
+  /* 只出現幾秒的一次性提示：畫面底部的短暫訊息，不蓋住頁首、不佔版面（5.44，#393） */
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  left: var(--sp-4);
+  right: var(--sp-4);
+  /* 留出底部固定操作列的高度 */
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  max-width: 28rem;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: 0 4px 12px var(--shadow);
+  pointer-events: none;
   z-index: var(--z-offline);
 }
 .offline-banner .ic {
@@ -175,43 +182,19 @@ select {
   top: 0;
   z-index: var(--z-topbar);
 }
-.folder-strip {
-  display: none;
+.unsaved-pill {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  color: var(--ink);
+  white-space: nowrap;
+  gap: var(--sp-1);
+}
+.unsaved-pill .dot-warn {
+  position: static;
 }
 @media (max-width: 599px) {
-  /* R3-1：手機工作頁頂列下方的資料夾狀態細條（高 36）；未選或需重新授權用警示底色，已選平淡 */
-  .folder-strip {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: 36px;
-    padding: 0 var(--sp-4);
-    border-top: 1px solid var(--line-soft);
-    color: var(--ink2);
-    font-size: var(--fs-sm);
-  }
-  .folder-strip.warn {
-    background: var(--warn-soft);
-    color: var(--ink);
-  }
-  .folder-strip .ic {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 auto;
-  }
-  .folder-strip .fs-text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .folder-strip .fs-text strong {
-    color: var(--ink);
-  }
-  .folder-strip .btn {
-    flex: 0 0 auto;
-    color: var(--accent-ink);
+  .appbar.has-pill .brand-name {
+    display: none;
   }
 }
 .appbar {
@@ -562,6 +545,99 @@ label.btn:has(> input[type='file']:disabled) {
   display: grid;
   gap: var(--sp-2);
   margin-top: var(--sp-3);
+}
+.open-why .btn {
+  padding-inline: var(--sp-2);
+}
+.home-start,
+.home-side {
+  min-width: 0;
+}
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.home-steps {
+  list-style: none;
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.home-steps > li {
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  align-items: flex-start;
+}
+.home-outputs ul {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  text-align: center;
+}
+.mini {
+  display: flex;
+  flex-direction: column;
+  gap: 8%;
+  aspect-ratio: 210 / 297;
+  max-width: 120px;
+  margin: 0 auto var(--sp-1);
+  padding: 10%;
+  background: var(--doc-paper, var(--card));
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: 0 2px 8px var(--shadow);
+}
+.mini > i {
+  display: block;
+  border-radius: 2px;
+}
+.mini-title {
+  height: 7%;
+  width: 70%;
+  background: var(--accent);
+}
+.mini-stats {
+  height: 16%;
+  background: var(--accent-soft);
+}
+.mini-rows {
+  flex: 1;
+  background: repeating-linear-gradient(var(--line) 0 3px, transparent 3px 11px);
+}
+.mini-1 .mini-stats {
+  display: none;
+}
+@media (min-width: 768px) {
+  .home-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.map-sure > summary {
+  cursor: pointer;
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 700;
+}
+.map-row.quick {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.map-row.quick > .rowbtn {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.map-row.quick > .map-role {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 6rem;
+  max-width: 16rem;
 }
 .howto {
   margin-top: var(--sp-3);
