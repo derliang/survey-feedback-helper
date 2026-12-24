@@ -170,8 +170,8 @@ describe('5.42 B 留言卡、老師的話、下一步框', () => {
   it('每則留言一張卡；老師的話與下一步各一框，下一步只點名最低項目', () => {
     const got = callouts(personalDocFromTemplate(personal, input({ praise: ['講得很清楚', '投影片好看'] }), { version: 'student' }));
     expect(got.map((c) => [c.tone, c.title ?? '', c.text])).toEqual([
-      ['quote', '', '「講得很清楚」　— 一位同學'],
-      ['quote', '', '「投影片好看」　— 一位同學'],
+      ['quote', '', '「講得很清楚」\u3000— 一位同學'],
+      ['quote', '', '「投影片好看」\u3000— 一位同學'],
       ['teacher', '老師的話', '繼續加油'],
       ['next', '下一步可以試試：表達', '這是你這次分數最低的項目。'],
     ]);

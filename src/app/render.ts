@@ -135,7 +135,7 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
       case SLOTS.praise:
         return inp.praise.length ? [{ type: 'bullets', items: inp.praise, size }] : [];
       case SLOTS.quotes:
-        return inp.praise.map((t): Block => ({ type: 'callout', tone: 'quote', text: `「${t}」　— 一位同學`, after: 6 }));
+        return inp.praise.map((t): Block => ({ type: 'callout', tone: 'quote', text: `「${t}」\u3000— 一位同學`, after: 6 }));
       case SLOTS.advice:
         return inp.advice.length ? [{ type: 'bullets', items: inp.advice, size }] : [];
       case 'compare':
