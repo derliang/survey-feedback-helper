@@ -31,7 +31,7 @@ test('輸出進行中：有「請不要關閉」與取消；取消後不下載�
   });
   let downloaded = false;
   page.on('download', () => (downloaded = true));
-  await page.getByRole('button', { name: 'PDF', exact: true }).last().click();
+  await page.getByRole('button', { name: '這一位 PDF' }).click();
   const status = page.getByTestId('out-status');
   await expect(status).toContainText('請不要關閉這個頁面');
   await page.getByTestId('out-cancel').click();
@@ -43,7 +43,7 @@ test('輸出失敗：說明原因與替代做法，可再試一次、可關閉',
   test.setTimeout(90_000);
   await toOutput(page);
   await page.route('**/fonts/*.woff2*', (route) => route.abort());
-  await page.getByRole('button', { name: 'PDF', exact: true }).last().click();
+  await page.getByRole('button', { name: '這一位 PDF' }).click();
   const status = page.getByTestId('out-status');
   await expect(status).toContainText('產生失敗');
   await expect(status).toContainText('原因');

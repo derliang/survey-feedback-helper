@@ -179,7 +179,7 @@ test('改寫留言：學生版預覽與 Word 用改寫後的內容，不出現�
   await expect(page.getByTestId('preview')).not.toContainText('另一位同學的留言');
   await page.getByRole('checkbox', { name: /我已逐則看過預覽/ }).check();
   await page.getByRole('button', { name: '預覽過了' }).click();
-  const [one] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: '下載 Word' }).click()]);
+  const [one] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: '這一位 Word' }).click()]);
   const text = await zipText(await one.path());
   expect(text).toContain('老師潤飾過的說法');
   expect(text).not.toContain('另一位同學的留言');

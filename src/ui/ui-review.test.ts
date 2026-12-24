@@ -357,7 +357,7 @@ describe('#324 英文介面不再出現寫死的中文', () => {
   });
 });
 
-describe('#325 輸出頁的下載提示不再壓在預覽視窗上；「⋯」選單點外面會關', () => {
+describe('#325 輸出頁的下載提示不再壓在預覽視窗上', () => {
   const z = (name: string): number => Number(new RegExp(`--z-${name}: (\\d+);`).exec(CSS)?.[1]);
   const zOf = (sel: string): string => {
     const i = CSS.indexOf(`${sel} {`);
@@ -370,12 +370,9 @@ describe('#325 輸出頁的下載提示不再壓在預覽視窗上；「⋯」�
     expect(zOf('.scrim')).toBe('var(--z-scrim)');
     expect(CSS).not.toMatch(/rgb\(0 0 0 \/ 18%\)/);
   });
-  it('開預覽時清掉舊訊息；選單是 menu／menuitem 並處理外部點擊', () => {
+  it('開預覽時清掉舊訊息（「⋯」選單已在 5.42 D 改成直接列出的按鈕）', () => {
     const out = src(join(UI, 'views/OutputView.tsx'));
     expect(out).toMatch(/job\.setMsg\(null\);\s*setPreviewOpen\(true\)/);
-    expect(out).toMatch(/aria-haspopup="menu"/);
-    expect(out).toMatch(/role="menuitem"/);
-    expect(out).toMatch(/addEventListener\(\s*'pointerdown'/);
   });
 });
 
@@ -553,6 +550,6 @@ describe('#335 #336 樣式：不寫死色碼、不重複、沒有死規則', () 
   });
   it('已移除的死規則與重複區塊沒有回來', () => {
     for (const dead of ['.issue-card', '.open-cell', '.rowbtn-end', '.ph-chart']) expect(css.join('')).not.toContain(dead);
-    for (const sel of [/^\.g-chooser \{/gm, /^\.g-row \{/gm, /^\.scrim \{[^}]*position/gm, /^\.tpl-grid \{/gm, /^\.out-thumb \{/gm]) expect(css[0]!.match(sel)).toHaveLength(1);
+    for (const sel of [/^\.g-chooser \{/gm, /^\.g-row \{/gm, /^\.scrim \{[^}]*position/gm, /^\.tpl-grid \{/gm]) expect(css[0]!.match(sel)).toHaveLength(1);
   });
 });

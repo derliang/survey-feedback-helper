@@ -10,6 +10,7 @@ import { resolveSettings } from '../../editor/settings';
 import { findPossibleNames } from '../../core/possible-names';
 import { strings as S } from '../strings';
 import { DupNotice } from './DupNotice';
+import { useDesktop } from '../parts/media';
 import { ActBar, Notice } from '../parts/parts';
 import { docTools, PreviewStale, FN, type PreviewPrep, type HiddenHere } from './output/common';
 import { useExportJob, ExportStatus } from './output/job';
@@ -21,6 +22,7 @@ import { PreviewSheet } from './output/PreviewSheet';
 export function OutputView() {
   const st = { prefs: useAppSelector((a) => a.prefs), review: useAppSelector((a) => a.review), session: useAppSelector((a) => a.session), stats: useAppSelector((a) => a.stats) };
   const s = st.session;
+  const desktop = useDesktop();
   const ok = s !== null && canGoStats(s);
   const [audience, setAudienceRaw] = useState<Audience>('teacher');
   /** 老師自己點過版本後，就不再用設定頁的「預設版本」蓋掉（#273）。 */
@@ -198,11 +200,14 @@ export function OutputView() {
         />
       )}
 
-      <ActBar fixed>
-        <button class="btn secondary grow" type="button" onClick={() => go('stats')}>
-          {S.output.back}
-        </button>
-      </ActBar>
+      {/* 報告回饋的手機與平板版，底部固定列是主要下載鈕（5.42 D），由 FeedbackOutput 自己放 */}
+      {!(summary && !desktop) && (
+        <ActBar fixed>
+          <button class="btn secondary grow" type="button" onClick={() => go('stats')}>
+            {S.output.back}
+          </button>
+        </ActBar>
+      )}
     </main>
   );
 }
