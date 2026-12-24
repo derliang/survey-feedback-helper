@@ -146,7 +146,7 @@ test('報告回饋：Word 班級總表與學生版個人回饋單（只含採用
   test.setTimeout(120_000);
   await openFeedback(page, { name: '報告回饋 (回覆).xlsx', mimeType: 'application/octet-stream', buffer: makeXlsx(FB_HEAD, FB_ROWS) });
   await step(page, '統計').click();
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
   // 採用「講得很清楚」、隱藏「圖片再大一點」，並寫老師評語
   const comments = page.getByTestId('comment');
   await comments.filter({ hasText: '講得很清楚' }).getByRole('button', { name: '採用' }).click();

@@ -14,6 +14,14 @@ import { Tile } from './Parts';
 import { ScoreHints } from './ScoreHints';
 import { ReviewCard } from './ReviewCard';
 
+/** 量表分布的顏色：低分橘、中間灰、高分藍（DESIGN 5.46 C）；固定色碼，另存圖片時相同。 */
+function diverging(i: number, n: number): string {
+  const at = n > 1 ? i / (n - 1) : 1;
+  if (at === 0.5) return '#c9bfae';
+  if (at < 0.5) return at < 0.25 ? '#cf5f12' : '#eaa06a';
+  return at > 0.75 ? '#2554d8' : '#7f9be3';
+}
+
 export function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: boolean; reviewTotal: { total: number; pending: number } }) {
   const st = { session: useAppSelector((a) => a.session), stats: useAppSelector((a) => a.stats) };
   const w = wide ? 560 : 340;
@@ -26,10 +34,10 @@ export function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: bool
     const top2 = !wideScale && scale.max - scale.min >= 2 && x.n > 0 ? (x.distribution.at(-1) ?? 0) + (x.distribution.at(-2) ?? 0) : null;
     const bars = wideScale
       ? binDistribution(x.distribution, scale.min).map((b) => ({ label: `${b.from}–${b.to}`, value: b.count, note: `${S.stats.people(b.count)}・${x.n > 0 ? pct(b.count / x.n) : '0%'}` }))
-      : x.distribution.map((c, i) => ({ label: scoreText(scale, scale.min + i, st.session!.scaleLabels ?? null), value: c, note: `${S.stats.people(c)}・${x.n > 0 ? pct(c / x.n) : '0%'}` }));
+      : x.distribution.map((c, i) => ({ color: diverging(i, x.distribution.length), label: scoreText(scale, scale.min + i, st.session!.scaleLabels ?? null), value: c, note: `${S.stats.people(c)}・${x.n > 0 ? pct(c / x.n) : '0%'}` }));
     return (
       <>
-        <div class="tiles">
+        <div class="tiles score-tiles">
           <Tile label={S.stats.mean} value={f1(x.mean)} />
           <Tile label={S.stats.median} value={f1(x.median)} />
           <Tile label={S.stats.sd} value={f1(x.sd)} />
@@ -43,7 +51,7 @@ export function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: bool
           svg={barsSvg(
             // 橫條：高分在上，帶量表文字（如「5 非常同意」）、人數與百分比（稿 12a／12c）
             [...bars].reverse(),
-            { title: q.col.label, max: Math.max(1, x.n), w },
+            { title: q.col.label, max: Math.max(1, x.n), w, labelChars: 8 },
           )}
         />
         <ScaleLabelsEditor />

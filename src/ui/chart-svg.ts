@@ -73,10 +73,12 @@ export interface BarRow {
   note?: string;
   /** 突顯（例如當選者）；未突顯的用較淡的色。 */
   strong?: boolean;
+  /** 指定這一條的顏色（量表分布的橘到藍）。 */
+  color?: string;
 }
 
 /** 橫條圖：一列一個選項。 */
-export function barsSvg(rows: readonly BarRow[], o: { title: string; max?: number; w?: number; palette?: Palette; emphasis?: boolean }): string {
+export function barsSvg(rows: readonly BarRow[], o: { title: string; max?: number; w?: number; palette?: Palette; emphasis?: boolean; labelChars?: number }): string {
   const p = o.palette ?? SCREEN;
   const w = o.w ?? 560;
   const rowH = 32;
@@ -90,10 +92,10 @@ export function barsSvg(rows: readonly BarRow[], o: { title: string; max?: numbe
     .map((r, i) => {
       const y = 4 + i * rowH;
       const len = Math.max(0, Math.min(1, r.value / max)) * barW;
-      const color = o.emphasis && r.strong === false ? 'var(--bar-muted)' : p.a;
+      const color = r.color ?? (o.emphasis && r.strong === false ? 'var(--bar-muted)' : p.a);
       const fill = p === PRINT && color.startsWith('var') ? '#7f889b' : color;
       return (
-        `<text x="${labelW - 8}" y="${y + 20}" text-anchor="end" font-size="14" style="fill:${p.ink}">${esc(clip(r.label, narrow ? 6 : 9))}</text>` +
+        `<text x="${labelW - 8}" y="${y + 20}" text-anchor="end" font-size="14" style="fill:${p.ink}">${esc(clip(r.label, o.labelChars ?? (narrow ? 6 : 9)))}</text>` +
         `<rect x="${labelW}" y="${y + 6}" width="${f1(barW)}" height="18" rx="3" style="fill:${p.grid}"/>` +
         `<g class="bar" tabindex="${barTab(i)}" role="img" aria-label="${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}"><title>${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}</title><rect x="${labelW}" y="${y + 6}" width="${f1(len)}" height="18" rx="3" style="fill:${fill}"/></g>` +
         `<text x="${labelW + barW + 8}" y="${y + 20}" font-size="14" style="fill:${p.ink}">${esc(r.note ?? f1(r.value))}</text>`

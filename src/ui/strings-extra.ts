@@ -179,7 +179,7 @@ export const extraZh = {
     advRules: '計票規則',
     blankCols: (names: string[]) => `${names.map((n) => `「${n}」`).join('、')}整欄沒有人填寫，所以沒有列入統計。`,
   },
-  stats: { targets: '被評對象', rank: '名次', seat: '座號', name: '姓名', rating: '評分', question: '題目', self: '自評', others: '他評', gap: '落差', valid: '有效', topShare: (lo: number, hi: number) => `${lo}–${hi} 分比例`, topShareNote: (n: number, of: number) => `${n} ／ ${of} 人`, answered: '作答', ballots: '計入票數', classOverview: '全班統計總覽' },
+  stats: { targets: '被評對象', rank: '名次', seat: '座號', name: '姓名', rating: '評分', question: '題目', self: '自評', others: '他評', gap: '落差', valid: '有效', topShare: (lo: number, hi: number) => `${lo}–${hi} 分比例`, topShareNote: (n: number, of: number) => `${n} ／ ${of} 人`, answered: '作答', ballots: '計入票數', classOverview: '全班一覽', backToClass: '‹ 全班一覽', nComments: (n: number) => `${n} 則留言`, highest: '最高', lowest: '最低', search: '搜尋姓名或座號', sortBy: '排序', byScore: '依分數', bySeat: '依座號', lowMark: (d: string) => `直線是班級平均，低於平均用灰條；▾＝比該項班級平均低 ${d} 分以上。點任一列看這位同學的詳情與留言。` },
   editorState: {
     skipped: (n: number) => `有 ${n} 份範本無法讀取，已略過。`,
     unreadable: '範本檔讀不出來，先用空白的。原檔沒有被改動。',
@@ -438,7 +438,7 @@ export const extraEn: Extra = {
     advRules: 'Counting rules',
     blankCols: (names) => `${names.map((n) => `"${n}"`).join(', ')}: nobody filled in this column, so it is not in the statistics.`,
   },
-  stats: { targets: 'People rated', rank: 'Rank', seat: 'Seat', name: 'Name', rating: 'Rating', question: 'Question', self: 'Self', others: 'Others', gap: 'Gap', valid: 'Valid', topShare: (lo: number, hi: number) => `Share scoring ${lo}–${hi}`, topShareNote: (n: number, of: number) => `${n} of ${of}`, answered: 'Answered', ballots: 'Ballots counted', classOverview: 'Whole-class overview' },
+  stats: { targets: 'People rated', rank: 'Rank', seat: 'Seat', name: 'Name', rating: 'Rating', question: 'Question', self: 'Self', others: 'Others', gap: 'Gap', valid: 'Valid', topShare: (lo: number, hi: number) => `Share scoring ${lo}–${hi}`, topShareNote: (n: number, of: number) => `${n} of ${of}`, answered: 'Answered', ballots: 'Ballots counted', classOverview: 'Whole-class overview', backToClass: '‹ Whole class', nComments: (n) => `${n} comment(s)`, highest: 'Highest', lowest: 'Lowest', search: 'Search name or seat number', sortBy: 'Sort', byScore: 'By score', bySeat: 'By seat', lowMark: (d) => `The line marks the class average; grey bars are below it. ▾ = at least ${d} below the class average for that item. Select a row for details and comments.` },
   editorState: {
     skipped: (n) => `${n} template(s) could not be read and were skipped.`,
     unreadable: 'The template file could not be read, so a blank one is used. The original file was not changed.',
