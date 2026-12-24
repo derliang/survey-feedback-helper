@@ -3,7 +3,7 @@
 // 多欄、標題區、摘要數字列、稱讚提示卡都用表格排版；Word 做不到的效果（圓角頁框、圓角底色）見 src/editor/word.ts 的標示。
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
-import { cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
+import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
 
 const tw = (pt: number) => Math.round(pt * 20);
 const col = (h: string) => h.slice(1).toUpperCase();
@@ -116,12 +116,16 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       );
     } else if (b.type === 'table') {
       const widths = scaledW(b.widths, w);
-      const cell = (txt: string, i: number, fill: string, c: string, bld: boolean) =>
+      const padX = b.padX ?? GEO.cellPadX;
+      const rule = (size: number, c: string) => ({ style: BorderStyle.SINGLE, size, color: col(c) });
+      const cell = (txt: string, i: number, fill: string, c: string, bld: boolean, isHeader: boolean) =>
         new TableCell({
+          ...(b.plain ? { borders: { top: noBorder, left: noBorder, right: noBorder, bottom: isHeader ? rule(12, PLAIN.ink) : rule(4, PLAIN.rule) } } : {}),
           width: { size: tw(widths[i] ?? 0), type: WidthType.DXA },
           shading: { type: ShadingType.CLEAR, fill: col(fill), color: 'auto' },
           verticalAlign: VerticalAlign.CENTER,
-          margins: { top: tw(GEO.cellPadY), bottom: tw(GEO.cellPadY), left: tw(GEO.cellPadX), right: tw(GEO.cellPadX) },
+          // Word 的列高另外加上下留白；素面表固定列高要和 PDF 一樣，上下留白歸零（文字靠垂直置中）
+          margins: { top: b.plain ? 0 : tw(GEO.cellPadY), bottom: b.plain ? 0 : tw(GEO.cellPadY), left: tw(padX), right: tw(padX) },
           children: [
             new Paragraph({
               ...base,
@@ -132,20 +136,28 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
             }),
           ],
         });
-      const row = (cells: string[], fill: string, c: string, bld: boolean, isHeader = false) =>
-        new TableRow({ height: { value: tw(b.rowH), rule: HeightRule.ATLEAST }, cantSplit: true, tableHeader: isHeader, children: cells.map((t, i) => cell(t, i, fill, c, bld)) });
+      const row = (cells: string[], fill: string, c: string, bld: boolean, isHeader = false, ri = -1) =>
+        new TableRow({
+          height: { value: tw(b.rowH), rule: HeightRule.ATLEAST },
+          cantSplit: true,
+          tableHeader: isHeader,
+          children: cells.map((t, i) => {
+            const mark = b.marks?.[ri]?.[i];
+            return cell(t, i, mark ? CELL_FILL[mark] : b.plain ? '#ffffff' : fill, b.plain ? (isHeader ? PLAIN.head : PLAIN.ink) : c, bld || mark === 'best', isHeader);
+          }),
+        });
       const bd = { style: BorderStyle.SINGLE, size: 4, color: 'C9D6E3' };
       out.push(
         new Table({
           width: { size: tw(widths.reduce((a, c) => a + c, 0)), type: WidthType.DXA },
           columnWidths: widths.map(tw),
           layout: TableLayoutType.FIXED,
-          borders: { top: bd, bottom: bd, left: bd, right: bd, insideHorizontal: bd, insideVertical: bd },
+          borders: b.plain ? noBorders : { top: bd, bottom: bd, left: bd, right: bd, insideHorizontal: bd, insideVertical: bd },
           rows: [
             row(b.header, '#1f4e79', '#ffffff', true, true), // 表頭跨頁重複
             ...b.rows.map((r, ri) => {
               const emph = b.emphasisRows?.includes(ri) ?? false;
-              return row(r, emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#ffffff', '#222222', emph);
+              return row(r, emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#ffffff', '#222222', emph, false, ri);
             }),
           ],
         }),
@@ -211,6 +223,44 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
               ),
             }),
           ],
+        }),
+      );
+      sp(b.after ?? 0);
+    } else if (b.type === 'bars') {
+      // 外層一列三欄（名稱｜橫條｜數值）；橫條是欄內的一列小表格，用兩格底色畫出比例
+      const barW = w - b.labelW - b.valueW - GEO.barGap * 2;
+      const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+      const para = (t: string, bld: boolean) => new Paragraph({ ...base, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: 21, bold: bld, color: col(PLAIN.ink) })] });
+      const plainCell = (width: number, children: Node[]) => new TableCell({ width: { size: tw(width), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, verticalAlign: VerticalAlign.CENTER, children: ensureEnd(children) });
+      const bar = (ratio: number) => {
+        const fw = barW * Math.max(0, Math.min(1, ratio));
+        const parts = [
+          { w: fw, fill: b.color },
+          { w: barW - fw, fill: '#efe8dc' },
+        ].filter((s) => s.w >= 0.5);
+        return new Table({
+          width: { size: tw(barW), type: WidthType.DXA },
+          columnWidths: parts.map((s) => tw(s.w)),
+          layout: TableLayoutType.FIXED,
+          borders: noBorders,
+          rows: [
+            new TableRow({
+              height: { value: tw(GEO.barH), rule: HeightRule.EXACT },
+              children: parts.map((s) => new TableCell({ width: { size: tw(s.w), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, shading: { type: ShadingType.CLEAR, fill: col(s.fill), color: 'auto' }, children: [emptyPara(1)] })),
+            }),
+          ],
+        });
+      };
+      const widths = [b.labelW + GEO.barGap, barW + GEO.barGap, b.valueW];
+      out.push(
+        new Table({
+          width: { size: tw(w), type: WidthType.DXA },
+          columnWidths: widths.map(tw),
+          layout: TableLayoutType.FIXED,
+          borders: noBorders,
+          rows: b.rows.map(
+            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false)]), plainCell(widths[1]!, [bar(r.ratio)]), plainCell(widths[2]!, [para(r.text, true)])] }),
+          ),
         }),
       );
       sp(b.after ?? 0);

@@ -1,6 +1,7 @@
 // 輸出器測試共用：從 public/ 與 node_modules 讀字型與 wasm、虛構測試資料。只給測試用，不會被應用程式引用。
 import { readFile } from 'node:fs/promises';
 import type { FontSource } from '../fonts/loader';
+import type { Block, TableBlock } from './model';
 import type { ClassSummaryInput, PersonalFeedbackInput } from './templates';
 
 export const nodeFontSource: FontSource = {
@@ -66,6 +67,9 @@ export function fakeFeedback(seat = 1, extraAdvice = 0): PersonalFeedbackInput {
     teacherComment: '整體表現穩定，期待你在下一次報告中展現更多個人風格。繼續保持認真的態度！',
   };
 }
+
+/** 文件裡的所有表格（含分欄裡的）。 */
+export const tablesOf = (blocks: Block[]): TableBlock[] => blocks.flatMap((b) => (b.type === 'table' ? [b] : b.type === 'columns' ? b.cols.flatMap(tablesOf) : []));
 
 /** 罕用字與超長留言（全部虛構）：BMP 罕用字、超出 BMP 的字、簡體、假名、符號，以及超長無空白留言與超長英數串。 */
 export const RARE_BMP = '堃喆峯鑫①㈱ありがとうカタカナ';

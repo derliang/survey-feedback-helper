@@ -5,6 +5,7 @@ import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './anal
 import { analyzeColumns, detectScale } from './columns';
 import { classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from './output';
 import { classDocFromTemplate, personalDocFromTemplate } from './render';
+import { tablesOf } from '../export/test-support';
 import { builtinTemplates } from '../editor/builtin';
 import { emptyReview } from './review';
 import type { Session } from './store';
@@ -124,8 +125,7 @@ describe('班級總表：評分人數欄、混班（#294）與表格只有一份
     expect(c.className).toBe('101、102');
     expect(c.students.map((x) => `${x.class}-${x.seat}`)).toEqual(['101-1', '101-2', '102-1', '102-2']);
     const d = classDocFromTemplate(builtinTemplates()[1]!, c, { version: 'teacher' });
-    const t = d.blocks.find((b) => b.type === 'table');
-    if (t?.type !== 'table') throw new Error('應有表格');
+    const t = tablesOf(d.blocks)[0]!;
     expect(t.header.slice(0, 3)).toEqual(['班級', '座號', '姓名']);
     expect(t.rows[0]!.slice(0, 3)).toEqual(['101', '1', '陳三']);
     const { xlsxSource } = await import('../core/xlsx');
@@ -138,12 +138,12 @@ describe('班級總表：評分人數欄、混班（#294）與表格只有一份
     const s = session(FB, FB_ROLES, 'feedback');
     const c = classSummaryInput(s, runFeedback(s, defaultStatsOpts()));
     const d = classDocFromTemplate(builtinTemplates()[1]!, c, { version: 'teacher' });
-    const t = d.blocks.find((b) => b.type === 'table');
-    if (t?.type !== 'table') throw new Error('應有表格');
+    const [t, right] = tablesOf(d.blocks);
+    if (!t) throw new Error('應有表格');
     expect(t.header).not.toContain('班級');
     expect(t.header.at(-1)).toBe('評分人數');
     expect(JSON.stringify(d.blocks)).toContain('評分人數很少');
-    expect(t.widths.reduce((a, x) => a + x, 0)).toBeCloseTo(d.page!.w - d.page!.mx * 2, 3);
+    expect([...t.widths, ...(right?.widths ?? [])].reduce((a, x) => a + x, 0)).toBeLessThanOrEqual(d.page!.w - d.page!.mx * 2 + 0.01);
     const { xlsxSource } = await import('../core/xlsx');
     const { classSummaryXlsx } = await import('../export/xlsx');
     expect((await xlsxSource(classSummaryXlsx(c)).sheets())[0]!.rows[2]).toEqual(t.header);

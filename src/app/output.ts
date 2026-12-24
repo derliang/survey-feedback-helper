@@ -204,6 +204,7 @@ export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSu
     students: sorted.map((t) => ({ class: classText(t.person), seat: seatText(t.person), name: nameText(t.person), values: t.averageRow, mean: t.total, raters: t.raters, lowSample: isLowSample(t.raters) })),
     classMeans: summary.classItemMeans,
     classOverall: summary.classMean.value,
+    scaleMax: s.scale.max,
   };
 }
 
