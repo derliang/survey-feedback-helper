@@ -1,3 +1,4 @@
+import { fixed1 } from '../../core/text';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Theme, UNSORTED, isLowSample, parseKeywordInput, themeCounts, themesOf, validateThemes } from '../../core';
 import { type Question, crossGroupCols, crossMeans } from '../../app/analysis';
@@ -128,7 +129,7 @@ export function CrossView({ s }: { s: Session }) {
                   const pctVal = m === null ? 0 : Math.round(Math.max(0, Math.min(1, (m - s.scale.min) / span)) * 60);
                   return (
                     <td key={c.index} data-testid="heat-cell" style={m === null ? undefined : { background: `color-mix(in srgb, var(--accent) ${pctVal}%, var(--card))` }}>
-                      {m === null ? '—' : m.toFixed(1)}
+                      {m === null ? '—' : fixed1(m)}
                     </td>
                   );
                 })}

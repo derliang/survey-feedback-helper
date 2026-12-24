@@ -1,8 +1,9 @@
 // 預設範本：把統計結果（一般資料結構）排成文件模型。範本不碰統計運算，只負責呈現。
+import { fixed1 } from '../core/text';
 import { A4_LANDSCAPE, A4_PORTRAIT, type DocModel, type Block, type TableBlock, contentWidth, diffText, fillVars } from './model';
 
 const NAVY = '#1f4e79';
-const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toFixed(1));
+const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : fixed1(n));
 
 export interface PersonalFeedbackInput {
   school?: string;

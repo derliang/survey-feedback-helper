@@ -19,7 +19,7 @@ import {
   decideInclusion,
   normalizeSeat,
   personKey,
-  pickNames,
+  normalizeName, pickNames,
   detectVoteIssues,
   elect,
   isBlankCell,
@@ -213,6 +213,10 @@ export interface PositionResult {
   election: Election;
   /** 限投一票：這個職位因為填了多人而視為無效的票數。 */
   multiPick: number;
+  /** 這個職位的作答多數不在學生名單上（班規、地點這類票選）。 */
+  rosterMismatch: boolean;
+  /** 這次計票有沒有把名單當候選人。 */
+  rosterApplied: boolean;
 }
 
 export interface VoteResult {
@@ -246,6 +250,14 @@ export function voteBallots(s: Session): Ballot[] {
   }));
 }
 
+/** 這一欄填的名字有不到一半在名單上；沒有名單或整欄沒人填是 false。 */
+function mostlyOffRoster(picks: readonly (string | null | undefined)[], names: readonly string[]): boolean {
+  const known = new Set(names.map((n) => normalizeName(n)));
+  const all = picks.flatMap((v) => pickNames(v));
+  const hit = all.filter((n) => known.has(n.key) || known.has(normalizeName(n.text))).length;
+  return known.size > 0 && all.length > 0 && hit * 2 < all.length;
+}
+
 export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string | number, boolean> | null = null): VoteResult {
   const raw = voteBallots(s);
   const choiceCols = colsOf(s, 'choice');
@@ -269,10 +281,12 @@ export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string 
   const inclusion = decideInclusion(ballots, issues, o.voteRules, ov);
   const names = rosterStudents(s).map((st) => st.name);
   const positions = choiceCols.map((col): PositionResult => {
-    const tally = tallyPosition(ballots, inclusion, String(col.index), names.length > 0 ? names : undefined);
+    const rosterMismatch = mostlyOffRoster(raw.map((b) => b.picks[String(col.index)]), names);
+    const rosterApplied = names.length > 0 && (o.rosterVote?.[col.index] ?? !rosterMismatch);
+    const tally = tallyPosition(ballots, inclusion, String(col.index), rosterApplied ? names : undefined);
     const seats = Math.max(1, o.seats[col.index] ?? 1);
     const election = elect(tally, seats, `${o.seed}|${col.index}`, { alternates: o.voteRules.alternates, tie: o.voteRules.tie, manual: o.tieManual[col.index] ?? [] });
-    return { col, tally, seats, election, multiPick: multiPicks.get(String(col.index)) ?? 0 };
+    return { col, tally, seats, election, multiPick: multiPicks.get(String(col.index)) ?? 0, rosterMismatch, rosterApplied };
   });
   return { ballots, issues, inclusion, positions };
 }

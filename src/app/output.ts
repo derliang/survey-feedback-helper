@@ -1,4 +1,5 @@
 // 輸出接線：把統計結果＋審稿結果轉成 src/export 範本的輸入（一般資料結構）。純函式，不載入任何輸出器。
+import { fixed1 } from '../core/text';
 import {
   type FeedbackSummary,
   type PersonRef,
@@ -237,7 +238,7 @@ export function opinionSheets(qs: Question[], review: Review, scaleMin: number, 
   for (const q of qs) {
     if (q.kind === 'score') {
       const st = q.stat;
-      summary.rows.push([q.col.label, q.reversed ? `評分（${REVERSED_NOTE}）` : '評分', st.n === 0 ? '沒有有效分數' : `平均 ${st.mean!.toFixed(1)}，中位數 ${st.median}，共 ${st.n} 人${q.reversed ? `（${REVERSED_HOW}）` : ''}`]);
+      summary.rows.push([q.col.label, q.reversed ? `評分（${REVERSED_NOTE}）` : '評分', st.n === 0 ? '沒有有效分數' : `平均 ${fixed1(st.mean!)}，中位數 ${st.median}，共 ${st.n} 人${q.reversed ? `（${REVERSED_HOW}）` : ''}`]);
       st.distribution.forEach((n, i) => detail.rows.push([q.col.label, scaleMin + i, n, share(st.n ? n / st.n : null), ...(withLabels ? [customLabel(labels, scaleMin + i)] : [])]));
     } else if (q.kind === 'choice') {
       summary.rows.push([q.col.label, q.multi ? '複選題' : '單選題', `${q.stat.answered} 人作答${q.multi ? `。${MULTI_NOTE}` : ''}`]);
@@ -306,7 +307,7 @@ export function opinionReport(s: Session, qs: Question[], review: Review): DocMo
         return {
           heading: q.reversed ? `${q.col.label}（${REVERSED_NOTE}）` : q.col.label,
           lines: [
-            st.n === 0 ? '沒有有效分數。' : `平均 ${st.mean!.toFixed(1)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`,
+            st.n === 0 ? '沒有有效分數。' : `平均 ${fixed1(st.mean!)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`,
             ...(q.reversed ? [`${REVERSED_HOW}。`] : []),
           ],
           ...(st.n > 0 && dist.length ? { table: { header: ['分數', '人數', '比例'], rows: dist } } : {}),

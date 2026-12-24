@@ -49,6 +49,31 @@ function hasPick(v: string | null | undefined): boolean {
 export interface PickName {
   key: string;
   text: string;
+  /** 前綴裡的座號；沒寫前綴是 null。 */
+  seat: number | null;
+}
+
+/** 開頭「班級 座號」前綴的最後一個數字；班級座號連寫（30101）取末兩碼。 */
+function prefixSeat(text: string): number | null {
+  const m = /^\s*(?:[(（[【]?\s*[0-9]+\s*[號号]?\s*[)）\]】]?\s*[.\-、:：_]*\s*)+/.exec(text.normalize('NFKC'));
+  const last = m?.[0].match(/[0-9]+/g)?.pop();
+  if (last === undefined) return null;
+  return last.length >= 4 ? Number(last) % 100 : Number(last);
+}
+
+/**
+ * 去前綴後相同、座號卻不同的寫法不是同一個人，而是「1號方案／2號方案」「5月1日／6月1日」
+ * 這類本身以數字開頭的選項（Issue #377）：回傳這些比對鍵，呼叫端改用完整原文比對。
+ */
+function clashingKeys(names: readonly PickName[]): Set<string> {
+  const seats = new Map<string, number>();
+  const out = new Set<string>();
+  for (const { key, seat } of names) {
+    if (seat === null) continue;
+    if ((seats.get(key) ?? seat) !== seat) out.add(key);
+    seats.set(key, seat);
+  }
+  return out;
 }
 
 /**
@@ -59,18 +84,24 @@ export interface PickName {
 export function pickNames(raw: string | null | undefined): PickName[] {
   const text = cellText(raw ?? null);
   if (text === '') return [];
-  const out = new Map<string, string>();
+  const names: PickName[] = [];
   for (const part of text.split(/[,，、;；\n]/)) {
     const t = part.trim();
     const key = stripSeatPrefix(normalizeName(t));
     if (key === '' || /^[0-9]+$/.test(key)) continue;
-    if (!out.has(key)) out.set(key, t);
+    names.push({ key, text: t, seat: prefixSeat(t) });
   }
-  if (out.size === 0) {
+  if (names.length === 0) {
     const key = stripSeatPrefix(normalizeName(text));
-    if (key !== '') out.set(key, text);
+    if (key !== '') names.push({ key, text, seat: null });
   }
-  return [...out].map(([key, t]) => ({ key, text: t }));
+  const clash = clashingKeys(names);
+  const out = new Map<string, PickName>();
+  for (const n of names) {
+    const key = clash.has(n.key) ? normalizeName(n.text) : n.key;
+    if (!out.has(key)) out.set(key, { ...n, key });
+  }
+  return [...out.values()];
 }
 
 /**
@@ -276,6 +307,7 @@ export function tallyPosition(
   let invalid = 0;
   let abstain = 0;
   let validBallots = 0;
+  const clash = clashingKeys(ballots.flatMap((b) => (byId.get(b.id)?.included ? pickNames(b.picks[position]) : [])));
   for (const b of ballots) {
     const d = byId.get(b.id);
     if (!d?.included) continue;
@@ -294,6 +326,7 @@ export function tallyPosition(
         if (display.has(whole)) k = whole;
         else if (!display.has(k)) continue;
       } else {
+        if (clash.has(k)) k = normalizeName(n.text);
         const sp = spellings.get(k) ?? new Map<string, number>();
         sp.set(n.text, (sp.get(n.text) ?? 0) + 1);
         spellings.set(k, sp);

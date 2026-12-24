@@ -1,4 +1,5 @@
 // 輸出接線：把「輸出用」範本（src/editor）套上真實統計資料，編譯成 src/export 讀的 DocModel。純函式。
+import { fixed1 } from '../core/text';
 import { builtinTemplates, SLOTS } from '../editor/builtin';
 import { compile, pageSetup, type SlotBlock } from '../editor/compile';
 import type { StudentOverride } from '../editor/overrides';
@@ -9,7 +10,7 @@ import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel } from 
 import { classSummaryTable, scoreTable } from '../export/templates';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 
-const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : n.toFixed(1));
+const fmt1 = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? '—' : fixed1(n));
 
 /** 範本是不是「班級總表」類（含班級總表資料槽）。 */
 export function isSummaryTemplate(t: EditorTemplate): boolean {
