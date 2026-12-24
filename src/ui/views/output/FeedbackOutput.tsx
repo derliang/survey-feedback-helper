@@ -65,7 +65,7 @@ export function FeedbackOutput(props: {
     </button>
   );
   return (
-    <div class="out-cols">
+    <div class="out-cols fb">
       <section class="card out-who">
         <h2>{S.output.stepWho}</h2>
         <OptionGroup label={S.output.audienceTitle} value={audience} options={(['teacher', 'student', 'parent'] as Audience[]).map((a) => ({ value: a, label: S.output.audiences[a] }))} onChange={setAudience} />

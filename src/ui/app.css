@@ -2796,6 +2796,12 @@ details[open] > :not(summary) {
 .out-side {
   min-width: 0;
 }
+.out-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
 .out-who-row {
   display: flex;
   gap: var(--sp-2);
@@ -2884,7 +2890,15 @@ details[open] > :not(summary) {
   flex-wrap: wrap;
 }
 .out-pers > .btn {
+  flex: 0 0 auto;
+}
+.fb .out-pers > .btn {
   flex: 1 1 auto;
+}
+.out-pers > .out-main-btn {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  min-width: 140px;
 }
 /* 輸出內容摘要表：數字與標籤欄不折行；窄於 400 時意見調查表隱藏「題型」欄 */
 .vote-sum th:nth-child(2),
@@ -2934,26 +2948,35 @@ details[open] > :not(summary) {
 @media (min-width: 1024px) {
   .out-cols {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: var(--sp-5);
+    align-items: start;
+  }
+  .out-side {
+    position: sticky;
+    top: 72px;
+  }
+  .out-cols.fb {
     grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 320px);
     grid-template-rows: auto 1fr;
     grid-template-areas: 'who prev dl' 'tpl prev dl';
     gap: var(--sp-4);
-    align-items: start;
   }
-  .out-who {
+  .fb .out-who {
     grid-area: who;
   }
-  .out-tplcard {
+  .fb .out-tplcard {
     grid-area: tpl;
   }
-  .out-prev {
+  .fb .out-prev {
     grid-area: prev;
   }
-  .out-side {
+  .fb .out-side {
     grid-area: dl;
+    position: static;
     align-self: stretch;
   }
-  .out-side > .card {
+  .fb .out-side > .card {
     position: sticky;
     top: 72px;
   }
