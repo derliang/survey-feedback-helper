@@ -1,0 +1,1 @@
+var e=0,t=()=>`r${++e}`,n=class{ids=[];sync(e){for(;this.ids.length<e;)this.ids.push(t());return this.ids.length>e&&(this.ids.length=e),this.ids}remove(e){this.ids.splice(e,1)}insert(e){this.ids.splice(e,0,t())}reset(){this.ids=[]}};export{n as t};
