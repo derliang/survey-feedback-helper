@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://accounts.google.com https://apis.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://www.gstatic.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <!-- Google API 金鑰限制含路徑；預設政策跨網站只送網域會被拒（#407） -->
+    <meta name="referrer" content="no-referrer-when-downgrade" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="把 Google 表單的問卷結果，變成統計、圖表和給學生的回饋單。純網頁、免安裝、資料不離開你的電腦。" />
     <meta name="theme-color" content="#2554d8" media="(prefers-color-scheme: light)" />
@@ -13,7 +15,7 @@
     <title>問卷回饋小幫手</title>
     <script src="/survey-feedback-helper/boot-check.js"></script>
     <style>.boot-static{text-align:center;color:#444b5a;background:#f6f7f9;align-content:center;justify-items:center;gap:12px;min-height:100vh;padding:24px 16px;font-family:system-ui,sans-serif;display:grid}.bs-brand{color:#14171f;font-size:1.25rem;font-weight:700}.bs-bar{background:#cfd3dc;border-radius:3px;width:min(280px,70vw);height:6px}.bs-note{color:#5b6373;margin:0;font-size:.8rem}.bs-fail{max-width:32em;margin:0;line-height:1.6}.bs-reload{font:inherit;color:#fff;cursor:pointer;background:#2554d8;border:1px solid #2554d8;border-radius:8px;padding:8px 20px}@media (prefers-color-scheme:dark){.boot-static{color:#b9bfcc;background:#0f1115}.bs-brand{color:#eceef3}.bs-bar{background:#2b303a}.bs-note{color:#8f97a8}}</style>
-    <script type="module" crossorigin src="/survey-feedback-helper/assets/index-B4NzkEMr.js"></script>
+    <script type="module" crossorigin src="/survey-feedback-helper/assets/index-CvzjHihH.js"></script>
     <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/preact-Y5tKK5BJ.js">
     <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/text-DMBmx_pN.js">
     <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/strings-tlcQfl64.js">
@@ -22,7 +24,7 @@
     <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/quick-templates-DbBgjDt2.js">
     <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/random-B6MI6fAb.js">
     <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/table-DsOgavS6.js">
-    <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/store-BmhW9Tak.js">
+    <link rel="modulepreload" crossorigin href="/survey-feedback-helper/assets/store-Bw7k1-H1.js">
     <link rel="stylesheet" crossorigin href="/survey-feedback-helper/assets/index-BKM9c1aZ.css">
   </head>
   <body>

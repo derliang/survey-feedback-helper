@@ -3,7 +3,7 @@
 // 不快取、也不攔截任何問卷資料：問卷資料不經過網路（只在記憶體），也不蒐集任何資料。
 // 版本：建置時把 BUILD 換成檔案清單的雜湊、ASSET_ID 換成字型與 wasm 的雜湊（vite.config.ts）；
 // sw.js 內容一變，瀏覽器就會更新。
-const BUILD = '7dd48651649a';
+const BUILD = '5abd77d2b513';
 const ASSET_ID = '40296e38';
 const APP_PREFIX = 'sfh-app-';
 const APP_CACHE = `${APP_PREFIX}${BUILD}`;
