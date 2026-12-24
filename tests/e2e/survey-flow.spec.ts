@@ -264,6 +264,18 @@ test('重複回覆：同班同名但座號不同要提醒，不預設刪除；�
   await gotoPrep(page, '資料檢查');
   await expect(page.getByText(/已排除 \d+ 筆回覆/)).toBeHidden();
   await expect(page.getByRole('button', { name: /^重複填答/ })).toBeEnabled();
+
+  // 沒處理就去看結果：統計頁與輸出頁提醒，一鍵回資料檢查（#397）
+  for (const target of ['統計', '輸出']) {
+    await step(page, target).click();
+    await expect(page.getByText('還有 1 筆重複未處理')).toBeVisible();
+  }
+  await page.getByRole('button', { name: '前往處理' }).click();
+  await page.getByRole('button', { name: /^重複填答/ }).click();
+  await page.getByRole('button', { name: '採用最後提交的回覆' }).click();
+  await step(page, '統計').click();
+  await expect(page.getByRole('heading', { name: '統計', level: 1 })).toBeVisible();
+  await expect(page.getByText(/重複未處理/)).toBeHidden();
 });
 
 test('意見調查：預設 0～10 但分數幾乎都在 1～5 時，統計頁提示量表可能是 1～5（Issue #210）', async ({ page }) => {

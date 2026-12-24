@@ -6,6 +6,7 @@ import { reviewCounts, setTeacher, staleReviews } from '../../app/review';
 import { go, loadReview, updateReview, useAppSelector, type Session } from '../../app/store';
 import { TrendCard } from './TrendCard';
 import { strings as S } from '../strings';
+import { DupNotice } from './DupNotice';
 import { ActBar, LiveStatus, Notice, useWide } from '../parts/parts';
 import { Keywords } from './ReviewParts';
 import { extra } from '../strings-extra';
@@ -109,6 +110,7 @@ export function StatsView() {
           </button>
         </p>
       </header>
+      <DupNotice s={s} />
       {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} />}
       {stale > 0 && (
         <Notice kind="warn">
