@@ -241,3 +241,16 @@ describe('底部統計列（Issue #367）', () => {
     expect(t.dropped).toBeUndefined();
   });
 });
+
+describe('parseXlsxParts（Issue #383）', () => {
+  const parse = (sheet: string, shared: string | null = null) =>
+    parseXlsxParts({ workbook: '<sheets><sheet name="A"/></sheets>', rels: null, sharedStrings: shared, styles: null, sheet: () => sheet })[0]!.rows;
+
+  it('列與儲存格省略 r 屬性時照順序排', () => {
+    expect(parse('<row><c><v>1</v></c><c><v>2</v></c></row><row/><row><c r="B3"><v>3</v></c><c><v>4</v></c></row>')).toEqual([[1, 2], [], [null, 3, 4]]);
+  });
+  it('_xHHHH_ 跳脫還原，字面寫法保留', () => {
+    const shared = '<si><t>甲_x000D_\n乙</t></si><si><t>_x005F_x000D_</t></si>';
+    expect(parse('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><t>丙_x000D_</t></is></c></row>', shared)).toEqual([['甲\n乙', '_x000D_', '丙\n']]);
+  });
+});
