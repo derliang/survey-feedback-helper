@@ -49,6 +49,23 @@ export interface TableBlock extends BlockBase {
   align?: Align[];
   rowH: number;
   size: number;
+  /** 素面表（班級總表）：沒有表頭底色與斑馬紋，只有橫線。 */
+  plain?: boolean;
+  /** 逐格標記，[列][欄]。best 另以粗體表示、low 只換底色（見 CELL_FILL）。 */
+  marks?: (CellMark | null)[][];
+  /** 儲存格左右留白，預設 GEO.cellPadX。 */
+  padX?: number;
+}
+export type CellMark = 'best' | 'low';
+export const CELL_FILL: Record<CellMark, string> = { best: '#e1f1e8', low: '#ffecd2' };
+export const PLAIN = { ink: '#33291f', head: '#66554a', rule: '#ead9c3' } as const;
+/** 橫條圖：每列「名稱｜橫條｜數值」。 */
+export interface BarsBlock extends BlockBase {
+  type: 'bars';
+  rows: { label: string; text: string; ratio: number }[];
+  labelW: number;
+  valueW: number;
+  color: string;
 }
 export interface ImageBlock extends BlockBase {
   type: 'image';
@@ -99,7 +116,7 @@ export interface CalloutBlock extends BlockBase {
   title?: string;
   text: string;
 }
-export type Block = HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock;
+export type Block = HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
 
 /** 頁面裝飾：背景色、頁框、頁首文字、Logo（每頁都畫）。 */
 export interface PageDeco {
@@ -149,7 +166,8 @@ export function cleanTopic(topic: string): string {
 
 /** 填完變數後的標題整理：頭尾空白去掉；事項名稱本身已含「回饋單」時，不再重複結尾的「回饋單」（#144）。 */
 export function tidyFilled(text: string): string {
-  const t = text.trim();
+  // 事項名稱以「回饋」結尾時，範本接上「回饋單」會變「回饋回饋單」
+  const t = text.trim().replace(/回饋回饋單/g, '回饋單');
   return /回饋單.*回饋單$/.test(t) ? t.slice(0, -3) : t;
 }
 
@@ -186,6 +204,8 @@ export function normalizeDoc(doc: DocModel): DocModel {
         return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), value: n(c.value) })) };
       case 'callout':
         return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
+      case 'bars':
+        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text) })) };
       case 'columns':
         return { ...b, cols: b.cols.map((c) => c.map(block)) };
       default:
@@ -221,7 +241,7 @@ function fromBase64(s: string): Uint8Array {
 }
 
 /** 進階區塊的固定尺寸（PDF 與 Word 共用，兩邊才排得一樣）。 */
-export const GEO = { heroPad: 16, heroSubLh: 18, heroSubSize: 11, calloutPad: 10, calloutBar: 4, calloutSize: 11, calloutTitleLh: 18, statsH: 64, statsGap: 8, statsValueSize: 20, statsLabelSize: 10, textPad: 6, colGap: 14, frameInset: 18, cellPadX: 8, cellPadY: 3 };
+export const GEO = { heroPad: 16, heroSubLh: 18, heroSubSize: 11, calloutPad: 10, calloutBar: 4, calloutSize: 11, calloutTitleLh: 18, statsH: 64, statsGap: 8, statsValueSize: 20, statsLabelSize: 10, textPad: 6, barRow: 20, barH: 9, barGap: 8, colGap: 14, frameInset: 18, cellPadX: 8, cellPadY: 3 };
 
 /** 表格儲存格換行時的行高（PDF 與 Word 共用，#290）：單行時列高仍是 rowH，多行時列高 = 行數 × 行高 ＋ 上下留白。 */
 export const cellLineH = (size: number): number => Math.round(size * 1.45);
@@ -255,11 +275,12 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
     else if (b.type === 'bullets') b.items.forEach((t) => add(reg, t));
     else if (b.type === 'table') {
       b.header.forEach((t) => add(bol, t));
-      b.rows.forEach((r, ri) => r.forEach((t) => add(b.emphasisRows?.includes(ri) ? bol : reg, t)));
+      b.rows.forEach((r, ri) => r.forEach((t, i) => add(b.emphasisRows?.includes(ri) || b.marks?.[ri]?.[i] === 'best' ? bol : reg, t)));
     } else if (b.type === 'hero') {
       add(bol, b.title);
       add(reg, b.subtitle);
     } else if (b.type === 'stats') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label)));
+    else if (b.type === 'bars') b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text)));
     else if (b.type === 'callout') {
       add(bol, b.title);
       add(reg, b.text);

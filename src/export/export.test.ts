@@ -10,7 +10,7 @@ import { wrap } from './layout';
 import { collectChars, diffText, fillVars, normalizeText, parseDoc, serializeDoc } from './model';
 import { dropBlankBullets, renderPdf } from './pdf';
 import { classSummaryDoc, personalFeedbackDoc } from './templates';
-import { fakeClassSummary, fakeFeedback, nodeFontSource, RARE_BMP, RARE_OUTSIDE_FONT, stressFeedback } from './test-support';
+import { fakeClassSummary, fakeFeedback, nodeFontSource, RARE_BMP, RARE_OUTSIDE_FONT, stressFeedback, tablesOf } from './test-support';
 import { seatCell } from './seatcell';
 import { buildXlsx, classSummaryXlsx, colName, safeSheetName } from './xlsx';
 
@@ -36,12 +36,12 @@ describe('文件模型', () => {
   });
   it('班級總表欄寬加總等於內容寬度，最後一列是班級平均', () => {
     const doc = classSummaryDoc(fakeClassSummary(10));
-    const t = doc.blocks[1]!;
-    if (t.type !== 'table') throw new Error('應為表格');
-    const total = t.widths.reduce((a, b) => a + b, 0);
-    expect(total).toBeCloseTo(doc.page!.w - doc.page!.mx * 2, 3);
-    expect(t.rows.at(-1)?.[1]).toBe('班級平均');
-    expect(t.header).toHaveLength(t.widths.length);
+    const [l, r] = tablesOf(doc.blocks);
+    if (!l || !r) throw new Error('應有左右兩個表格');
+    const total = [l, r].flatMap((t) => t.widths).reduce((a, b) => a + b, 0);
+    expect(total + 20).toBeCloseTo(doc.page!.w - doc.page!.mx * 2, 3); // 20 = 欄距
+    expect(r.rows.at(-1)?.[1]).toBe('班級平均');
+    expect(l.header).toHaveLength(l.widths.length);
   });
   it('收集字元：強調列與標題算粗體', () => {
     const doc = personalFeedbackDoc(fakeFeedback());
@@ -314,12 +314,12 @@ describe('班級總表評分人數欄（Issue #215）', () => {
   });
   it('Word／PDF 表格也有評分人數欄與註腳；沒給人數時維持原樣', () => {
     const doc = classSummaryDoc(withRaters());
-    const tbl = doc.blocks.find((b) => b.type === 'table') as { header: string[]; rows: string[][] };
+    const tbl = tablesOf(doc.blocks)[0]!;
     expect(tbl.header.at(-1)).toBe('評分人數');
     expect(tbl.rows[0]!.at(-1)).toBe('1＊');
     expect(JSON.stringify(doc.blocks)).toContain('評分人數很少');
     const plain = classSummaryDoc(fakeClassSummary(3));
-    expect((plain.blocks.find((b) => b.type === 'table') as { header: string[] }).header).not.toContain('評分人數');
+    expect(tablesOf(plain.blocks)[0]!.header).not.toContain('評分人數');
   });
 });
 
@@ -402,8 +402,10 @@ describe('Word 表格儲存格可長高（#290）', () => {
     inp.items = ['報告內容的完整度與組織架構（1 分最低、10 分最高）', ...inp.items.slice(1)];
     const xml = strFromU8(unzipSync(await renderDocx(classSummaryDoc(inp)))['word/document.xml']!);
     const rows = xml.match(/<w:trHeight [^>]*\/>/g) ?? [];
-    expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) expect(r).toContain('w:hRule="atLeast"');
+    // 成績表與橫條列（20pt = 400）都是最小值；數字卡、橫條本身是固定高
+    const cells = rows.filter((r) => r.includes('w:val="400"'));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const r of cells) expect(r).toContain('w:hRule="atLeast"');
     expect(xml).toContain('報告內容的完整度與組織架構（1 分最低、10 分最高）');
   });
   it('很長的提示卡允許跨頁拆開（不設「不可跨頁」），短的維持整塊', async () => {

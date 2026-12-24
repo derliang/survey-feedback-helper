@@ -3,6 +3,7 @@ import { builtinTemplates } from '../editor/builtin';
 import type { EditorTemplate } from '../editor/types';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 import { classDocFromTemplate, dataUrlToPng, isSummaryTemplate, personalChoices, personalDocFromTemplate, pickTemplates } from './render';
+import { tablesOf } from '../export/test-support';
 
 const input = (over: Partial<PersonalFeedbackInput> = {}): PersonalFeedbackInput => ({
   className: '三年二班',
@@ -39,7 +40,7 @@ describe('驗收 #144 標題與圖高', () => {
   it('班級總表標題在沒有班級時前面不留空白', () => {
     const inp: ClassSummaryInput = { className: '', topic: '小組報告', items: ['內容'], students: [], classMeans: [4], classOverall: 4 };
     const d = classDocFromTemplate(summary, inp, { version: 'teacher' });
-    expect(texts(d)[0]).toBe('小組報告 班級總表');
+    expect(texts(d).slice(0, 2)).toEqual(['班級總表・教師存查', '小組報告']);
   });
 });
 
@@ -83,9 +84,8 @@ describe('輸出接線：範本 → DocModel', () => {
   it('班級總表', () => {
     const inp: ClassSummaryInput = { className: '三年二班', topic: '小組報告', items: ['內容'], students: [{ seat: '6', name: '林小宇', values: [4.5], mean: 4.5 }], classMeans: [4], classOverall: 4 };
     const d = classDocFromTemplate(summary, inp, { version: 'teacher' });
-    const t = d.blocks.find((b) => b.type === 'table');
-    expect(t && 'rows' in t && t.rows).toHaveLength(2);
-    expect(texts(d).join('|')).toContain('三年二班 小組報告 班級總表');
+    expect(tablesOf(d.blocks)[0]!.rows).toHaveLength(2);
+    expect(texts(d).join('|')).toContain('三年二班 小組報告');
   });
 
   it('選範本：選到個人回饋單類或班級總表類，另一類用內建；找不到用內建', () => {

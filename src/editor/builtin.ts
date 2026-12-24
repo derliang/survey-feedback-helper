@@ -57,8 +57,10 @@ export function builtinTemplates(): EditorTemplate[] {
     builtin: true,
     forKind: 'feedback',
     lineH: 16,
-    page: { size: 'A4', orientation: 'landscape', mx: A4_LANDSCAPE.mx, mt: A4_LANDSCAPE.mt, mb: A4_LANDSCAPE.mb, footerText: '{學校} {班級} 班級總表' },
-    blocks: [h('s-title', '{班級} {事項} 班級總表', 18, { after: 8, label: '標題' }), { id: 's-table', kind: 'data', slot: SLOTS.classTable, dataKind: 'table', after: 0, label: '班級總表' }],
+    page: { size: 'A4', orientation: 'landscape', mx: A4_LANDSCAPE.mx, mt: A4_LANDSCAPE.mt, mb: A4_LANDSCAPE.mb, footerText: '{學校} {班級} 班級總表・含學生資料，請依學校規範保管' },
+    blocks: [
+      { id: 's-kicker', kind: 'text', text: '班級總表・教師存查', size: 10, color: '#a84f00', after: 0, label: '眉標' },
+      h('s-title', '{班級} {事項}', 20, { after: 10, label: '標題', color: '#33291f' }), { id: 's-table', kind: 'data', slot: SLOTS.classTable, dataKind: 'table', after: 0, label: '班級總表' }],
   };
   const advanced: EditorTemplate = {
     id: 'builtin-personal-adv',

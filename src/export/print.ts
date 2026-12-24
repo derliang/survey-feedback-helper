@@ -1,7 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
-import { contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, TONES, type Block, type DocModel } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -26,12 +26,17 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
     case 'table': {
       const sum = b.widths.reduce((a, c) => a + c, 0) || 1;
       const al = (i: number) => b.align?.[i] ?? (i === 0 ? 'left' : 'center');
-      const cell = (t: string, i: number, tag: 'th' | 'td', style: string) => `<${tag} style="width:${((b.widths[i] ?? 0) / sum) * 100}%;text-align:${al(i)};${style}">${esc(t)}</${tag}>`;
-      const head = `<tr>${b.header.map((t, i) => cell(t, i, 'th', 'background:#1f4e79;color:#fff')).join('')}</tr>`;
+      const pad = b.padX !== undefined ? `padding:0 ${pt(b.padX)};` : '';
+      const cell = (t: string, i: number, tag: 'th' | 'td', style: string) => `<${tag} style="width:${((b.widths[i] ?? 0) / sum) * 100}%;text-align:${al(i)};${pad}${b.plain ? `border:0;border-bottom:${tag === 'th' ? `1.5pt solid ${PLAIN.ink}` : `0.5pt solid ${PLAIN.rule}`};height:${pt(b.rowH)};` : ''}${style}">${esc(t)}</${tag}>`;
+      const head = `<tr>${b.header.map((t, i) => cell(t, i, 'th', b.plain ? `color:${PLAIN.head}` : 'background:#1f4e79;color:#fff')).join('')}</tr>`;
       const rows = b.rows
         .map((r, ri) => {
           const emph = b.emphasisRows?.includes(ri);
-          return `<tr>${r.map((t, i) => cell(t, i, 'td', `background:${emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#fff'};${emph ? 'font-weight:700' : ''}`)).join('')}</tr>`;
+          const bg = (i: number) => {
+            const m = b.marks?.[ri]?.[i];
+            return m ? CELL_FILL[m] : b.plain ? 'transparent' : emph ? '#dce8f4' : ri % 2 ? '#f2f6fa' : '#fff';
+          };
+          return `<tr>${r.map((t, i) => cell(t, i, 'td', `background:${bg(i)};${emph || b.marks?.[ri]?.[i] === 'best' ? 'font-weight:700' : ''}`)).join('')}</tr>`;
         })
         .join('');
       return `<table class="t" style="${sp}font-size:${pt(b.size)};height:auto"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
@@ -52,6 +57,13 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       const t = TONES[b.tone];
       return `<div style="${sp}background:${t.fill};border-left:${pt(GEO.calloutBar)} solid ${t.bar};padding:${pt(GEO.calloutPad)};break-inside:avoid">${b.title ? `<div style="font-size:${pt(GEO.calloutSize)};font-weight:700;color:${t.ink};line-height:${pt(GEO.calloutTitleLh)}">${nl(b.title)}</div>` : ''}<div style="font-size:${pt(GEO.calloutSize)};line-height:${pt(doc.lineH)}">${nl(b.text)}</div></div>`;
     }
+    case 'bars':
+      return `<div style="${sp}">${b.rows
+        .map(
+          (r) =>
+            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)}">${esc(r.label)}</span><span style="flex:1;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span></span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b></div>`,
+        )
+        .join('')}</div>`;
     case 'columns': {
       const n = b.cols.length;
       const gap = b.gap ?? GEO.colGap;
@@ -63,8 +75,15 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
   }
 }
 
-/** DocModel → 完整的列印用 HTML（含 @page 尺寸與邊界、頁面背景、頁框、頁首文字、Logo、頁尾文字）。 */
-export function docToHtml(rawDoc: DocModel): string {
+/** 文字放進 CSS 字串（頁邊方塊的 content）：引號、反斜線、角括號與換行改用字碼跳脫。 */
+const cssStr = (s: string): string => `"${s.replace(/["\\<>\n\r]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+
+/**
+ * DocModel → 完整的列印用 HTML（含 @page 尺寸與邊界、頁面背景、頁框、頁首文字、Logo、頁尾文字）。
+ * 頁尾不可用固定定位壓進下邊界，Chrome 會因此多印一張只有頁尾的白紙。
+ * marginBoxes（Chrome／Edge）：頁尾文字放頁邊方塊，每頁都有；其他瀏覽器接在內容最後。
+ */
+export function docToHtml(rawDoc: DocModel, marginBoxes = true): string {
   const doc = normalizeDoc(rawDoc);
   const P = pageOf(doc);
   const d = doc.deco;
@@ -73,7 +92,7 @@ export function docToHtml(rawDoc: DocModel): string {
   const head = d?.headerText || logo ? `<div class="hd"><span>${esc(d?.headerText ?? '')}</span>${logo}</div>` : '';
   const frame = d?.frame ? `<div class="fr" style="border:${pt(d.frame.width)} solid ${d.frame.color};border-radius:${d.frame.rounded ? '14pt' : '0'}"></div>` : '';
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(doc.title ?? '列印')}</title><style>
-@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
+@page{size:${pt(P.w)} ${pt(P.h)};margin:${pt(P.mt)} ${pt(P.mx)} ${pt(P.mb)} ${pt(P.mx)};${marginBoxes ? `@bottom-left{content:${cssStr(doc.footerText)};font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:9pt;color:#8a97a5}` : ''}@bottom-right{content:"第 " counter(page) " 頁";font-size:9pt;color:#8a97a5}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:11pt;color:#222;${d?.background ? `background:${d.background};` : ''}}
@@ -84,8 +103,8 @@ thead{display:table-header-group}tr{break-inside:avoid}
 ul{margin-top:0}
 .fr{position:fixed;left:${pt(GEO.frameInset - P.mx)};right:${pt(GEO.frameInset - P.mx)};top:${pt(GEO.frameInset - P.mt)};bottom:${pt(GEO.frameInset - P.mb)};pointer-events:none}
 .hd{position:fixed;top:${pt(-P.mt * 0.6)};left:0;right:0;display:flex;justify-content:space-between;align-items:center;font-size:9pt;color:#8a97a5}
-.ft{position:fixed;bottom:${pt(P.footerFromBottom - P.mb)};left:0;font-size:9pt;color:#8a97a5}
-</style></head><body>${frame}${head}${inner}<div class="ft">${esc(doc.footerText)}</div></body></html>`;
+.ft{margin-top:8pt;break-before:avoid;font-size:9pt;color:#8a97a5}
+</style></head><body>${frame}${head}${inner}${marginBoxes ? '' : `<div class="ft">${esc(doc.footerText)}</div>`}</body></html>`;
 }
 
 /** 列印對話框可能不觸發 afterprint、主視窗也沒重新取得焦點時的保險清理時間。 */
@@ -123,7 +142,7 @@ export function printDoc(doc: DocModel): Promise<void> {
       window.addEventListener('focus', onFocus, { once: true });
       safety = setTimeout(done, SAFETY_MS);
     };
-    f.srcdoc = docToHtml(doc);
+    f.srcdoc = docToHtml(doc, 'CSSMarginRule' in globalThis);
     document.body.appendChild(f);
   });
 }
