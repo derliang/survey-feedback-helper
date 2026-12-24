@@ -537,8 +537,8 @@ describe('#338 大名單分頁、名單驗證不每次重算', async () => {
 
 describe('#322 統計頁、輸出頁只在用到的狀態改變時重繪', () => {
   it('兩個畫面與子元件不訂閱整個 store，App 重繪也不帶著重繪', () => {
-    for (const f of ['views/StatsView.tsx', 'views/OutputView.tsx']) expect(code(join(UI, f))).not.toMatch(/useApp\(\)/);
-    expect(code(join(UI, 'App.tsx')).match(/isolated: true/g)).toHaveLength(2);
+    for (const f of ['views/StatsView.tsx', 'views/OutputView.tsx', 'views/ReviewView.tsx']) expect(code(join(UI, f))).not.toMatch(/useApp\(\)/);
+    expect(code(join(UI, 'App.tsx')).match(/isolated: true/g)).toHaveLength(3);
   });
 });
 

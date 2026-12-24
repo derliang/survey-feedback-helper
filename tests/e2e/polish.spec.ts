@@ -19,7 +19,7 @@ async function statsPerson(page: Page) {
   await page.getByRole('button', { name: '套用' }).click();
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await page.locator('.stepper').getByRole('button', { name: /統計/ }).click();
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
 }
 
 test('深色模式：設定頁切換後整個畫面換深色，不橫向捲動', async ({ page }) => {

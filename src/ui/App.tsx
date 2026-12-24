@@ -19,6 +19,7 @@ import { getState, openSurveyFile } from '../app/store';
 import { dropAction } from './drop';
 
 const MethodView = lazyView(() => import('./views/MethodView').then((m) => m.MethodView));
+const ReviewView = lazyView(() => import('./views/ReviewView').then((m) => m.ReviewView), { isolated: true });
 const OutputView = lazyView(() => import('./views/OutputView').then((m) => m.OutputView), { isolated: true });
 const StatsView = lazyView(() => import('./views/StatsView').then((m) => m.StatsView), { isolated: true });
 const Prepare = lazyView(() => import('./views/Prepare').then((m) => m.Prepare));
@@ -161,6 +162,7 @@ export function App() {
         {!st.sheetPick && st.route === 'prepare' && (st.session ? <Prepare /> : <Home />)}
         {!st.sheetPick && st.route === 'stats' && (st.session?.kind === 'course' ? <CourseRoute part="stats" /> : <StatsView />)}
         {!st.sheetPick && st.route === 'output' && (st.session?.kind === 'course' ? <CourseRoute part="output" /> : <OutputView />)}
+        {!st.sheetPick && st.route === 'review' && (st.session ? <ReviewView /> : <Home />)}
         {st.route === 'method' && <MethodView />}
         {st.route === 'editor' && <EditorRoute />}
         {(st.route === 'guide' || st.route === 'templates') && <GuideRoute />}

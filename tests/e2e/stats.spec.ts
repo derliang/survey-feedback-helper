@@ -25,11 +25,11 @@ test('統計：全班總覽、個人結果、自評與同學評分比較與審�
   await prepared(page);
   await step(page, '統計').click();
   await expect(page.getByRole('heading', { name: '統計', level: 1 })).toBeVisible();
-  await expect(page.getByText('全班統計總覽').first()).toBeVisible();
-  await expect(page.locator('.chart svg').first()).toBeVisible();
+  await expect(page.getByText('全班一覽').first()).toBeVisible();
+  await expect(page.locator('.class-list .stats-table')).toBeVisible();
   await noOverflow(page);
 
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
   await expect(page.getByRole('heading', { name: '自評與同學評分比較' })).toBeVisible();
   await expect(page.getByTestId('comment').first()).toBeVisible();
   await noOverflow(page);
@@ -94,13 +94,12 @@ test('輸出：學生版要先預覽，班級總表與批次 PDF 可下載', asy
 });
 
 test('圖表長條（5.26）：可聚焦，聚焦時加 2px 外框，標籤含人數', async ({ page }) => {
+  const csv = ['時間戳記,滿意度,建議', '2026-10-10 10:00:00,5,好', '2026-10-10 10:01:00,4,好', '2026-10-10 10:02:00,2,普通', '2026-10-10 10:03:00,3,普通'].join('\n');
   await page.goto('./');
-  await page.getByTestId('file-input').setInputFiles(surveyFile());
+  await page.getByTestId('file-input').setInputFiles({ name: '量表.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await page.locator('.rail').getByRole('button', { name: /^\d?\s*問卷類型/ }).click();
+  await page.getByRole('radio', { name: /意見調查/ }).click();
   await page.getByRole('button', { name: '確認，下一步：欄位對應' }).click();
-  await page.getByRole('button', { name: /^台風：/ }).click();
-  await page.getByRole('radio', { name: '評分' }).click();
-  await page.getByRole('button', { name: '套用' }).click();
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await page.locator('.stepper').getByRole('button', { name: /統計/ }).click();
   const bar = page.locator('.chart .bar').first();
@@ -137,7 +136,7 @@ test('歷次趨勢：加入之前的問卷後並排成表與折線，可移除',
 test('去識別化預覽：每則留言可留著、隱藏（可還原）、改寫，勾選開關照舊', async ({ page }) => {
   await prepared(page);
   await step(page, '統計').click();
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
   await page.getByTestId('comment').first().getByRole('button', { name: '採用' }).click();
   await step(page, '輸出').click();
   await page.getByRole('radio', { name: '學生版' }).click();
@@ -165,14 +164,12 @@ test('去識別化預覽：每則留言可留著、隱藏（可還原）、改�
 test('統計頁版面：選擇器在結果上方、審稿獨立成卡、進階設定收合、固定操作列', async ({ page }) => {
   await prepared(page);
   await step(page, '統計').click();
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
-  // 結果在選擇器之後第一屏可見（手機、平板選擇器在上方；桌機在左欄）
-  const list = await page.locator('.wb-list').boundingBox();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
+  // 點任一列進個人詳情，數字磚第一屏可見；可回全班一覽
+  await expect(page.getByRole('button', { name: '‹ 全班一覽' })).toBeVisible();
   const tiles = await page.locator('.wb-main .tiles').boundingBox();
   const vh = page.viewportSize()!.height;
   expect(tiles!.y).toBeLessThan(vh);
-  if (page.viewportSize()!.width < 1024) expect(tiles!.y).toBeGreaterThanOrEqual(list!.y + list!.height - 1);
-  else expect(tiles!.x).toBeGreaterThan(list!.x + list!.width - 1);
   // 審稿卡有進度；進階設定預設收合並顯示目前設定摘要
   const review = page.getByTestId('review-card');
   await expect(review).toContainText(/已審 \d+／\d+/);
@@ -202,7 +199,7 @@ test('統計頁版面：320 寬沒有橫向溢出，手機表格座號與姓名�
   await noOverflow(page);
   await expect(page.locator('.roster-table thead th', { hasText: '座號' })).toHaveCount(0);
   await expect(page.locator('.roster-table thead th', { hasText: '學生' })).toHaveCount(1);
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
   await noOverflow(page);
 });
 
@@ -233,4 +230,25 @@ test('意見調查量表題：數字磚含「4–5 分比例」（稿件差異 #
   await expect(tile).toContainText('50%');
   await expect(tile).toContainText('2 ／ 4 人');
   await noOverflow(page);
+});
+
+test('獨立審稿畫面：從統計頁開始審稿、逐位切換、回統計（U7）', async ({ page }) => {
+  await prepared(page);
+  await step(page, '統計').click();
+  await page.getByTestId('start-review').click();
+  await expect(page.getByRole('heading', { name: '審稿', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('rv-progress')).toContainText('已完成');
+  await noOverflow(page);
+  const heading = page.locator('.rv-main h2');
+  const first = await heading.textContent();
+  const comment = page.getByTestId('comment').first();
+  await comment.getByRole('button', { name: '採用' }).click();
+  await expect(comment).toContainText('已採用');
+  await page.getByRole('button', { name: '下一位 ›' }).click();
+  await expect(heading).not.toHaveText(first!);
+  await page.keyboard.press('Control+Enter');
+  await noOverflow(page);
+  if (page.viewportSize()!.width >= 1024) await expect(page.locator('.rv-prev iframe')).toBeVisible();
+  await page.getByRole('button', { name: '‹ 回統計' }).click();
+  await expect(page.getByRole('heading', { name: '統計', level: 1 })).toBeVisible();
 });
