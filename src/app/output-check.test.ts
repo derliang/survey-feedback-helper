@@ -153,7 +153,7 @@ describe('SUR-09：預覽與實際 Word／PDF 一致', () => {
           // 2. 模型裡的自由文字（範本固定字以外）正好是預覽列出的留言與老師的話
           const empty = personalDocFromTemplate(tpl, { ...p.input, praise: [], teacherComment: undefined }, { version: audience, school: '示範國中' });
           const free = textsAdded(docTexts(doc), docTexts(empty)).filter((t) => !CONDITIONAL_LABELS.includes(t));
-          const praise = tpl.id === ADVANCED.id ? (p.comments.length ? [p.comments.join('\n')] : []) : p.comments;
+          const praise = tpl.id === ADVANCED.id ? (p.comments.length ? [p.comments.join('\n')] : []) : p.comments.map((c) => `「${c}」\u3000— 一位同學`);
           expect(free.sort()).toEqual([...praise, p.input.teacherComment!].sort());
           // 3. 隱藏、未審的留言不在檔案裡；名單內姓名在留言裡已遮蔽
           for (const body of [docx.body, pdf.body]) {

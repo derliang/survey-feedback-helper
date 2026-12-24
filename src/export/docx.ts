@@ -3,7 +3,7 @@
 // 多欄、標題區、摘要數字列、稱讚提示卡都用表格排版；Word 做不到的效果（圓角頁框、圓角底色）見 src/editor/word.ts 的標示。
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
-import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel } from './model';
+import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK } from './model';
 
 const tw = (pt: number) => Math.round(pt * 20);
 const col = (h: string) => h.slice(1).toUpperCase();
@@ -228,16 +228,21 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       sp(b.after ?? 0);
     } else if (b.type === 'bars') {
       // 外層一列三欄（名稱｜橫條｜數值）；橫條是欄內的一列小表格，用兩格底色畫出比例
-      const barW = w - b.labelW - b.valueW - GEO.barGap * 2;
+      const noteW = b.noteW ?? 0;
+      const barW = w - b.labelW - b.valueW - noteW - GEO.barGap * 2;
       const zero = { top: 0, bottom: 0, left: 0, right: 0 };
-      const para = (t: string, bld: boolean) => new Paragraph({ ...base, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: 21, bold: bld, color: col(PLAIN.ink) })] });
+      const para = (t: string, bld: boolean, ink: string = PLAIN.ink) => new Paragraph({ ...base, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: 21, bold: bld, color: col(ink) })] });
       const plainCell = (width: number, children: Node[]) => new TableCell({ width: { size: tw(width), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, verticalAlign: VerticalAlign.CENTER, children: ensureEnd(children) });
-      const bar = (ratio: number) => {
-        const fw = barW * Math.max(0, Math.min(1, ratio));
-        const parts = [
-          { w: fw, fill: b.color },
-          { w: barW - fw, fill: '#efe8dc' },
-        ].filter((s) => s.w >= 0.5);
+      const bar = (ratio: number, mark?: number) => {
+        const clamp = (v: number) => barW * Math.max(0, Math.min(1, v));
+        const fw = clamp(ratio);
+        // 刻線是一格 2pt 寬的底色，插在條的對應位置，前後兩段照原本的底色切開
+        const at = mark === undefined ? null : Math.max(0, Math.min(barW - 2, clamp(mark) - 1));
+        const seg = (from: number, to: number) => [
+          { w: Math.max(0, Math.min(to, fw) - from), fill: b.color },
+          { w: Math.max(0, to - Math.max(from, fw)), fill: '#efe8dc' },
+        ];
+        const parts = (at === null ? seg(0, barW) : [...seg(0, at), { w: 2, fill: BAR_MARK }, ...seg(at + 2, barW)]).filter((s) => s.w >= 0.5);
         return new Table({
           width: { size: tw(barW), type: WidthType.DXA },
           columnWidths: parts.map((s) => tw(s.w)),
@@ -251,7 +256,8 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           ],
         });
       };
-      const widths = [b.labelW + GEO.barGap, barW + GEO.barGap, b.valueW];
+      const widths = [b.labelW + GEO.barGap, barW + GEO.barGap, b.valueW, ...(noteW ? [noteW] : [])];
+      if (b.legend) out.push(new Paragraph({ ...base, spacing: { line: tw(BAR_LEGEND_H), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: b.legend, font, size: 18, color: col(PLAIN.head) })] }));
       out.push(
         new Table({
           width: { size: tw(w), type: WidthType.DXA },
@@ -259,7 +265,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           layout: TableLayoutType.FIXED,
           borders: noBorders,
           rows: b.rows.map(
-            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false)]), plainCell(widths[1]!, [bar(r.ratio)]), plainCell(widths[2]!, [para(r.text, true)])] }),
+            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false)]), plainCell(widths[1]!, [bar(r.ratio, r.mark)]), plainCell(widths[2]!, [para(r.text, true)]), ...(noteW ? [plainCell(widths[3]!, [para(r.note ?? '', true, r.noteColor ?? PLAIN.head)])] : [])] }),
           ),
         }),
       );

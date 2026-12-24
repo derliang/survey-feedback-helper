@@ -20,7 +20,7 @@ async function toOutput(page: Page) {
 
 async function openChartPanel(page: Page, wide: boolean) {
   await page.getByRole('button', { name: '編輯範本' }).click();
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   if (!wide) await page.getByRole('button', { name: '區塊清單' }).click();
   await page.getByRole('button', { name: '對照圖', exact: true }).first().click();
   if (!wide) await page.getByRole('button', { name: '編輯屬性' }).click();
@@ -92,8 +92,9 @@ test('輸出：範本改成堆疊圖，下載的 Word 裡的圖就不再是原�
       .filter(([n]) => /^word\/media\/.+\.png$/.test(n))
       .map(([name, bytes]) => ({ name, bytes }));
   };
+  // 對照條是原生表格（5.42 B），檔案裡沒有圖片；改成堆疊圖才會出現
   const before = await media();
-  expect(before.length).toBeGreaterThan(0);
+  expect(before).toHaveLength(0);
 
   await openChartPanel(page, true);
   await page.getByRole('button', { name: '堆疊', exact: true }).click();
@@ -104,6 +105,4 @@ test('輸出：範本改成堆疊圖，下載的 Word 裡的圖就不再是原�
 
   const after = await media();
   expect(after.length).toBeGreaterThan(0);
-  const sig = (m: { bytes: Uint8Array }[]) => m.map((x) => x.bytes.length + ':' + x.bytes.slice(0, 64).join(',')).join('|');
-  expect(sig(after)).not.toEqual(sig(before));
 });

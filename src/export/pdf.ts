@@ -3,7 +3,7 @@
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { wrap } from './layout';
-import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock } from './model';
+import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, BAR_LEGEND_H, BAR_MARK } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -166,7 +166,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         return GEO.calloutPad * 2 + t + calloutLines(b, w).length * lineH + sp;
       }
       case 'bars':
-        return barRows(b).reduce((a, r) => a + r.h, 0) + sp;
+        return (b.legend ? BAR_LEGEND_H : 0) + barRows(b).reduce((a, r) => a + r.h, 0) + sp;
       case 'columns': {
         const ws = colWidths(b, w);
         return Math.max(0, ...b.cols.map((c, i) => c.reduce((a, x) => a + heightOf(x, ws[i]!), 0))) + sp;
@@ -381,7 +381,13 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
       }
       case 'bars': {
         const trackX = x + b.labelW + GEO.barGap;
-        const trackW = w - b.labelW - b.valueW - GEO.barGap * 2;
+        const noteW = b.noteW ?? 0;
+        const trackW = w - b.labelW - b.valueW - noteW - GEO.barGap * 2;
+        if (b.legend) {
+          ens(BAR_LEGEND_H + GEO.barRow);
+          text(b.legend, x, y, BAR_LEGEND_H, 9, regular, PLAIN.head);
+          y += BAR_LEGEND_H;
+        }
         for (const r of barRows(b)) {
           ens(r.h);
           r.lines.forEach((ln, i) => text(ln, x, y + (r.h - r.lines.length * 14) / 2 + i * 14, 14, 10.5, regular, PLAIN.ink));
@@ -389,7 +395,9 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
           fillRect(trackX, top, trackW, GEO.barH, '#efe8dc');
           const fw = trackW * Math.max(0, Math.min(1, r.ratio));
           if (fw > 0) fillRect(trackX, top, fw, GEO.barH, b.color);
-          text(r.text, x + w - b.valueW, y, r.h, 10.5, bold, PLAIN.ink);
+          if (r.mark !== undefined) fillRect(trackX + trackW * Math.max(0, Math.min(1, r.mark)) - 1, top - 2, 2, GEO.barH + 4, BAR_MARK);
+          text(r.text, x + w - b.valueW - noteW, y, r.h, 10.5, bold, PLAIN.ink);
+          if (r.note) text(r.note, x + w - noteW, y, r.h, 10.5, bold, r.noteColor ?? PLAIN.head);
           y += r.h;
         }
         y += b.after ?? 0;

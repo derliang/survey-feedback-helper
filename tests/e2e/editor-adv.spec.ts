@@ -27,7 +27,7 @@ test('桌機：直接在頁面上拖曳區塊換位置', async ({ page }, info) 
   test.skip(info.project.name !== 'desktop', '滑鼠拖曳在桌機驗');
   await page.goto('./');
   await page.getByRole('button', { name: '範本與版面' }).click();
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   const first = page.locator('.pv-page > .eb').first();
   const firstText = await first.innerText();
   await first.click();
@@ -61,7 +61,7 @@ test('手機：雙指縮放預覽', async ({ page }, info) => {
   test.skip(info.project.name === 'desktop', '雙指縮放驗手機與平板');
   await page.goto('./');
   await page.getByRole('button', { name: '範本與版面' }).click();
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   const chip = page.getByRole('button', { name: '符合寬度' });
   await expect(chip).toHaveText('100%');
   const fire = (type: string, id: number, x: number) =>

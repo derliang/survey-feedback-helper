@@ -62,11 +62,18 @@ export const PLAIN = { ink: '#33291f', head: '#66554a', rule: '#ead9c3' } as con
 /** 橫條圖：每列「名稱｜橫條｜數值」。 */
 export interface BarsBlock extends BlockBase {
   type: 'bars';
-  rows: { label: string; text: string; ratio: number }[];
+  /** mark：在條上畫一條刻線（0～1，例如班級平均）；note：數值右邊的小欄（例如和班級平均的差）。 */
+  rows: { label: string; text: string; ratio: number; mark?: number; note?: string; noteColor?: string }[];
   labelW: number;
   valueW: number;
   color: string;
+  noteW?: number;
+  /** 圖上方的一行圖例。 */
+  legend?: string;
 }
+/** 對照條的班級平均刻線色與圖例行高。 */
+export const BAR_MARK = '#a84f00';
+export const BAR_LEGEND_H = 16;
 export interface ImageBlock extends BlockBase {
   type: 'image';
   png: Uint8Array;
@@ -112,7 +119,7 @@ export interface StatsBlock extends BlockBase {
 /** 進階區塊：稱讚（praise）或提示（hint）卡片，左側色條。 */
 export interface CalloutBlock extends BlockBase {
   type: 'callout';
-  tone: 'praise' | 'hint';
+  tone: keyof typeof TONES;
   title?: string;
   text: string;
 }
@@ -205,7 +212,7 @@ export function normalizeDoc(doc: DocModel): DocModel {
       case 'callout':
         return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
       case 'bars':
-        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text) })) };
+        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text), ...(r.note !== undefined ? { note: n(r.note) } : {}) })), ...(b.legend !== undefined ? { legend: n(b.legend) } : {}) };
       case 'columns':
         return { ...b, cols: b.cols.map((c) => c.map(block)) };
       default:
@@ -249,6 +256,10 @@ export const cellLineH = (size: number): number => Math.round(size * 1.45);
 export const TONES = {
   praise: { fill: '#e3f3e6', bar: '#2f8f4e', ink: '#1d5c33' },
   hint: { fill: '#fff1d6', bar: '#c98512', ink: '#7a4f00' },
+  // 5.42 B：沒有明顯左色條（條色同底色）的三種框
+  quote: { fill: '#fbf5ea', bar: '#fbf5ea', ink: '#33291f' },
+  teacher: { fill: '#e1f1e8', bar: '#e1f1e8', ink: '#2f6f55' },
+  next: { fill: '#ffecd2', bar: '#ffecd2', ink: '#a84f00' },
 } as const;
 export const HERO_FILL = '#a84f00';
 
@@ -280,7 +291,10 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
       add(bol, b.title);
       add(reg, b.subtitle);
     } else if (b.type === 'stats') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label)));
-    else if (b.type === 'bars') b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text)));
+    else if (b.type === 'bars') {
+      add(reg, b.legend ?? '');
+      b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text), add(bol, r.note ?? '')));
+    }
     else if (b.type === 'callout') {
       add(bol, b.title);
       add(reg, b.text);

@@ -10,6 +10,8 @@ export const SLOTS = {
   scoreTable: 'scoreTable',
   chart: 'chart',
   praise: 'praise',
+  /** 一則留言一張卡（內建個人回饋單，5.42 B）。 */
+  quotes: 'quotes',
   advice: 'advice',
   teacherComment: 'teacherComment',
   classTable: 'classTable',
@@ -26,29 +28,28 @@ const h = (id: string, text: string, size: number, extra: Partial<EBlock> = {}):
 export function builtinTemplates(): EditorTemplate[] {
   const personal: EditorTemplate = {
     id: 'builtin-personal',
-    name: '個人回饋單',
+    name: '個人回饋單（精緻版）',
     builtin: true,
     forKind: 'feedback',
     lineH: 18,
     page: { size: 'A4', orientation: 'portrait', mx: A4_PORTRAIT.mx, mt: A4_PORTRAIT.mt, mb: A4_PORTRAIT.mb, footerText: '{學校} {班級} {姓名}' },
     blocks: [
-      h('p-title', '{姓名} 的{事項}回饋單', 22, { after: 4, label: '標題' }),
+      h('p-title', '{姓名} 的{事項}回饋單', 22, { after: 4, label: '標題', color: '#33291f' }),
       { id: 'p-sub', kind: 'text', text: '{班級} {座號} 號｜{事項}', size: 11, color: '#5b6b7b', after: 12, label: '副標' },
       { id: 'p-intro', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。以下是各向度的表現與同學們的留言。', size: 11, color: '#222222', after: 10, label: '開場白', when: HAS_ITEMS },
       // 家長版不含各題（#293）：開場白不提各向度、不出「各向度評分」標題
       { id: 'p-intro-brief', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。', size: 11, color: '#222222', after: 10, label: '精簡開場（不含各題）', when: NO_ITEMS },
-      h('p-h1', '各向度評分', 14, { before: 6, after: 6, when: HAS_ITEMS }),
-      { id: 'p-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' },
+      h('p-h1', '每個項目的表現', 14, { color: '#33291f', before: 6, after: 6, when: HAS_ITEMS }),
       { id: 'p-chart', kind: 'data', slot: SLOTS.chart, dataKind: 'chart', chartType: 'compare', compareLine: true, after: 12, label: '對照圖' },
-      h('p-h2', '同學的留言', 14, { before: 6, after: 6, when: { kind: 'var', name: '有優點', op: 'nonEmpty' } }),
-      { id: 'p-praise', kind: 'bullets', slot: SLOTS.praise, items: [], size: 11, after: 10, label: '優點留言', when: { kind: 'var', name: '有優點', op: 'nonEmpty' } },
-      h('p-h3', '同學的建議', 14, { before: 6, after: 6, when: { kind: 'var', name: '有建議', op: 'nonEmpty' } }),
+      h('p-h2', '同學的留言', 14, { color: '#33291f', before: 6, after: 6, when: { kind: 'var', name: '有優點', op: 'nonEmpty' } }),
+      { id: 'p-praise', kind: 'bullets', slot: SLOTS.quotes, items: [], size: 11, after: 10, label: '優點留言', when: { kind: 'var', name: '有優點', op: 'nonEmpty' } },
+      h('p-h3', '同學的建議', 14, { color: '#33291f', before: 6, after: 6, when: { kind: 'var', name: '有建議', op: 'nonEmpty' } }),
       { id: 'p-advice', kind: 'bullets', slot: SLOTS.advice, items: [], size: 11, after: 10, label: '建議留言', when: { kind: 'var', name: '有建議', op: 'nonEmpty' } },
       // 自評留言（只給老師看）：{自評留言} 只在教師版有值（Issue #261）
-      h('p-h5', SELF_COMMENT_TITLE, 14, { before: 6, after: 6, when: SELF_NOTE }),
+      h('p-h5', SELF_COMMENT_TITLE, 14, { color: '#33291f', before: 6, after: 6, when: SELF_NOTE }),
       { id: 'p-self', kind: 'text', text: '{自評留言}', size: 11, color: '#222222', after: 10, label: '自評留言', when: SELF_NOTE },
-      h('p-h4', '老師的話', 14, { before: 6, after: 6, when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } }),
-      { id: 'p-teacher', kind: 'text', text: '{老師評語}', size: 11, color: '#222222', after: 0, label: '老師評語', when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } },
+      { id: 'p-teacher', kind: 'callout', tone: 'teacher', title: '老師的話', text: '{老師評語}', after: 8, label: '老師評語', when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } },
+      { id: 'p-next', kind: 'callout', tone: 'next', title: '下一步可以試試：{最低項目}', text: '這是你這次分數最低的項目。', after: 0, label: '下一步', when: { kind: 'var', name: '最低項目', op: 'nonEmpty' } },
     ],
   };
   const summary: EditorTemplate = {
@@ -81,5 +82,18 @@ export function builtinTemplates(): EditorTemplate[] {
       { id: 'a-teacher', kind: 'callout', tone: 'hint', title: '老師的話', text: '{老師評語}', after: 0, label: '老師的話', when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } },
     ],
   };
-  return [personal, summary, advanced];
+  // 簡潔版（5.42 D）：評分表＋留言條列，不畫對照條、不放下一步框
+  const simple: EditorTemplate = {
+    ...personal,
+    id: 'builtin-personal-simple',
+    name: '個人回饋單（簡潔版）',
+    blocks: personal.blocks
+      .filter((b) => b.id !== 'p-next')
+      .map((b): EBlock => {
+        if (b.id === 'p-chart') return { id: 'p-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' };
+        return b.id === 'p-praise' ? ({ ...b, slot: SLOTS.praise } as EBlock) : b;
+      }),
+  };
+  // 簡潔版放最後：呼叫端與測試用前三個的順序
+  return [personal, summary, advanced, simple];
 }

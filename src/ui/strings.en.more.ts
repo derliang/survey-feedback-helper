@@ -573,7 +573,7 @@ export const enMore: DeepPartial<Strings> = {
     oneName: (n) => `This student’s file: ${n}`,
     zipName: (n) => `Whole class zip: ${n}`,
     toSettings: 'Change the file name rule and default version in Settings',
-    templateNotes: { 'builtin-personal': 'One opening line, a score table, a comparison chart and classmates’ comments.', 'builtin-personal-adv': 'Adds summary numbers, a self-assessment table and comment boxes.' },
+    templateNotes: { 'builtin-personal': 'Recommended: comparison bars, comment cards, teacher’s note and a next step.', 'builtin-personal-simple': 'A score table plus a list of comments.', 'builtin-personal-adv': 'Adds summary numbers, a self-assessment table and comment boxes.' },
     templateMine: 'My template.',
     stepWho: '1 Who reads it',
     topicName: 'Survey name (printed in the feedback sheet title)',

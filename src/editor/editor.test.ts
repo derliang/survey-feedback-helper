@@ -202,16 +202,16 @@ describe('編譯成輸出文件', () => {
   it('變數、條件、槽', () => {
     const t = personal();
     const table = { type: 'table' as const, widths: [100], header: ['x'], rows: [['1']], rowH: 20, size: 10 };
-    const doc = compile(t, ctx({ slot: (s) => (s === SLOTS.scoreTable ? [table] : []) }));
+    const doc = compile(t, ctx({ slot: (s) => (s === SLOTS.chart ? [table] : []) }));
     expect(doc.blocks[0]).toMatchObject({ type: 'heading', text: '王小明 的分組報告回饋單' });
     expect(doc.blocks.some((b) => b.type === 'table')).toBe(true);
     const heads = (d: typeof doc) => d.blocks.filter((b) => b.type === 'heading').map((b) => (b as { text: string }).text);
-    expect(heads(doc)).toEqual(['王小明 的分組報告回饋單', '各向度評分']);
+    expect(heads(doc)).toEqual(['王小明 的分組報告回饋單', '每個項目的表現']);
     const withAll = compile(
       t,
-      ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'praise' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),
+      ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'quotes' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),
     );
-    expect(heads(withAll)).toContain('老師的話');
+    expect(withAll.blocks.find((b) => b.type === 'callout' && b.tone === 'teacher')).toMatchObject({ title: '老師的話', text: '加油' });
     // 槽帶入的是學生留言：原樣輸出，不當成範本變數（#283）
     expect(withAll.blocks.find((b) => b.type === 'bullets')).toMatchObject({ items: ['很棒 {姓名}'] });
     expect(withAll.footerText).toBe('301 王小明');
@@ -253,8 +253,8 @@ describe('Word 不支援效果標示', () => {
     expect(texts).toContain('背景色');
     expect(notes.some((x) => x.target === 'p-intro')).toBe(true);
     expect(notes.some((x) => x.target === 'c')).toBe(true);
-    expect(notes.find((x) => x.target === 'p-chart')?.note).toBe('Word：轉為圖片');
-    expect(wordNotes(personal()).map((x) => x.target)).toEqual(['p-chart']);
+    expect(notes.find((x) => x.target === 'p-chart')?.note).toBe('Word：以表格呈現');
+    expect(wordNotes(personal()).map((x) => x.target)).toEqual(['p-chart', 'p-teacher', 'p-next']);
   });
 });
 
@@ -262,9 +262,9 @@ describe('範本庫與匯出入', () => {
   it('內建範本第一次修改複製成我的範本，名稱不重複；恢復預設', () => {
     const b = personal();
     const mine1 = ensureEditable(b, []);
-    expect(mine1).toMatchObject({ builtin: false, name: '個人回饋單（我的）' });
+    expect(mine1).toMatchObject({ builtin: false, name: '個人回饋單（精緻版）（我的）' });
     expect(mine1.id).not.toBe(b.id);
-    expect(ensureEditable(b, [mine1]).name).toBe('個人回饋單（我的） 2');
+    expect(ensureEditable(b, [mine1]).name).toBe('個人回饋單（精緻版）（我的） 2');
     expect(ensureEditable(mine1, [])).toBe(mine1);
     expect(resetToBuiltin('builtin-personal')?.blocks.length).toBe(b.blocks.length);
     expect(resetToBuiltin('nope')).toBeNull();

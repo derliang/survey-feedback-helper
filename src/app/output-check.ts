@@ -36,7 +36,8 @@ export function docTexts(doc: DocModel): string[] {
           add(b.text);
           break;
         case 'bars':
-          b.rows.forEach((r) => (add(r.label), add(r.text)));
+          add(b.legend);
+          b.rows.forEach((r) => (add(r.label), add(r.text), add(r.note)));
           break;
         case 'columns':
           b.cols.forEach(walk);

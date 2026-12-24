@@ -37,7 +37,8 @@ export async function addCharts(list: PersonalOutput[], audience: Audience): Pro
   const tools = await docTools();
   const { buildChart } = await import('../../chart-types');
   const { chartText, chartPalette } = await import('../../chart-text');
-  const text = chartText();
+  // 回饋單是對學生本人說話：圖例的「自己」一律用「你」（5.42 A）
+  const text = { ...chartText(), mine: '你' };
   for (const p of list) {
     const out: NonNullable<PersonalFeedbackInput['charts']> = {};
     for (const spec of tools.chartSpecs(p)) {
