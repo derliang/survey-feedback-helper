@@ -11,7 +11,7 @@ export interface WordNote {
 }
 
 /** 這些圖表在 Word 轉成圖片（其餘圖表本來就是圖片）。 */
-const IMAGE_ONLY_CHARTS = ['stacked', 'heatmap', 'compare'];
+const IMAGE_ONLY_CHARTS = ['stacked', 'heatmap'];
 
 export function wordNotes(t: EditorTemplate): WordNote[] {
   const out: WordNote[] = [];
@@ -24,7 +24,9 @@ export function wordNotes(t: EditorTemplate): WordNote[] {
     if (b.kind === 'text' && b.bg) out.push({ target: b.id, label, note: 'Word：底色改為段落網底，圓角改直角' });
     if (b.kind === 'data' && b.dataKind === 'chart') {
       const t2 = b.chartType ?? '';
-      out.push({ target: b.id, label, note: IMAGE_ONLY_CHARTS.includes(t2) ? 'Word：轉為圖片' : 'Word：以圖片插入，無法在 Word 內編輯' });
+      // 對照條是原生表格（5.42 B），不是圖片
+      const note = t2 === 'compare' ? 'Word：以表格呈現' : IMAGE_ONLY_CHARTS.includes(t2) ? 'Word：轉為圖片' : 'Word：以圖片插入，無法在 Word 內編輯';
+      out.push({ target: b.id, label, note });
     }
     if (b.kind === 'hero' || b.kind === 'stats' || b.kind === 'callout') out.push({ target: b.id, label, note: 'Word：色塊以表格呈現，圓角改直角' });
     if (b.kind === 'image' && b.isLogo) out.push({ target: b.id, label, note: 'Word：Logo 放在頁首' });

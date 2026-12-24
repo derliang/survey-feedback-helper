@@ -253,7 +253,7 @@ describe('Word 不支援效果標示', () => {
     expect(texts).toContain('背景色');
     expect(notes.some((x) => x.target === 'p-intro')).toBe(true);
     expect(notes.some((x) => x.target === 'c')).toBe(true);
-    expect(notes.find((x) => x.target === 'p-chart')?.note).toBe('Word：轉為圖片');
+    expect(notes.find((x) => x.target === 'p-chart')?.note).toBe('Word：以表格呈現');
     expect(wordNotes(personal()).map((x) => x.target)).toEqual(['p-chart', 'p-teacher', 'p-next']);
   });
 });
@@ -262,9 +262,9 @@ describe('範本庫與匯出入', () => {
   it('內建範本第一次修改複製成我的範本，名稱不重複；恢復預設', () => {
     const b = personal();
     const mine1 = ensureEditable(b, []);
-    expect(mine1).toMatchObject({ builtin: false, name: '個人回饋單（我的）' });
+    expect(mine1).toMatchObject({ builtin: false, name: '個人回饋單（精緻版）（我的）' });
     expect(mine1.id).not.toBe(b.id);
-    expect(ensureEditable(b, [mine1]).name).toBe('個人回饋單（我的） 2');
+    expect(ensureEditable(b, [mine1]).name).toBe('個人回饋單（精緻版）（我的） 2');
     expect(ensureEditable(mine1, [])).toBe(mine1);
     expect(resetToBuiltin('builtin-personal')?.blocks.length).toBe(b.blocks.length);
     expect(resetToBuiltin('nope')).toBeNull();

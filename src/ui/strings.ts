@@ -628,7 +628,7 @@ export const strings = {
     oneName: (n: string) => `這一位的檔名：${n}`,
     zipName: (n: string) => `全班壓縮檔：${n}`,
     toSettings: '到設定頁改檔名規則與預設版本',
-    templateNotes: { 'builtin-personal': '開場一句、各題評分表、對照圖、同學留言。', 'builtin-personal-adv': '加上摘要數字、自評對照表與提示框留言。' } as Record<string, string>,
+    templateNotes: { 'builtin-personal': '建議：對照條、留言卡、老師的話與下一步。', 'builtin-personal-simple': '評分表加留言條列，省版面。', 'builtin-personal-adv': '加上摘要數字、自評對照表與提示框留言。' } as Record<string, string>,
     templateMine: '我的範本。',
     stepWho: '① 給誰看',
     topicName: '問卷名稱（印在回饋單標題上）',

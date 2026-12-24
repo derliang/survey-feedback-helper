@@ -106,7 +106,7 @@ describe('輸出接線：範本 → DocModel', () => {
     expect(pickTemplates(all, 'gone').personal.id).toBe('builtin-personal');
     expect(pickTemplates([], null).personal.id).toBe('builtin-personal');
     expect(isSummaryTemplate(summary)).toBe(true);
-    expect(personalChoices(all).map((t) => t.id)).toEqual(['mine', 'builtin-personal', 'builtin-personal-adv']);
+    expect(personalChoices(all).map((t) => t.id)).toEqual(['mine', 'builtin-personal', 'builtin-personal-adv', 'builtin-personal-simple']);
   });
 
   it('資料 URL 只接受 PNG', () => {

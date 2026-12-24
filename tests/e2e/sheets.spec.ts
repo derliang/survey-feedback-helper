@@ -49,7 +49,7 @@ test('學生版預覽：按鈕停用時旁邊寫原因，勾選後原因消失',
 test('加入區塊：方塊有圖示，並有「取消」', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: '範本與版面' }).click();
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   await page.getByRole('button', { name: /^加入/ }).first().click();
   const dlg = page.getByRole('dialog');
   await expect(dlg.locator('.add-tile .add-ic').first()).toBeVisible();

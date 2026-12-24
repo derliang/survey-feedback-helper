@@ -22,13 +22,13 @@ async function openLibrary(page: Page) {
 
 test('範本庫：內建範本、不橫向捲動、按鈕夠大', async ({ page }) => {
   await openLibrary(page);
-  await expect(page.getByTestId('template-card')).toHaveCount(3);
-  await expect(page.getByText('個人回饋單', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('template-card')).toHaveCount(4);
+  await expect(page.getByText('個人回饋單（精緻版）', { exact: true })).toBeVisible();
   await noOverflow(page);
   expect(await smallButtons(page)).toEqual([]);
   // 放大看與版面說明（5.47 U11）
   await expect(page.getByTestId('template-card').filter({ hasText: '班級總表' })).toContainText('橫式・A4・老師留存');
-  await page.getByRole('button', { name: '放大看「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '放大看「個人回饋單（精緻版）」' }).click();
   await expect(page.getByRole('dialog').locator('.pv-page')).toBeVisible();
   expect((await page.getByRole('dialog').locator('.pv-thumb').boundingBox())!.width).toBeGreaterThan(250);
   await page.keyboard.press('Escape');
@@ -40,8 +40,8 @@ test('範本庫：內建範本、不橫向捲動、按鈕夠大', async ({ page 
 test('編輯：改標題文字（內建先複製成我的範本）、復原重做、加入與刪除區塊', async ({ page }, info) => {
   const wide = info.project.name === 'desktop';
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
-  await expect(page.getByLabel('範本名稱')).toHaveValue('個人回饋單');
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
+  await expect(page.getByLabel('範本名稱')).toHaveValue('個人回饋單（精緻版）');
   await noOverflow(page);
 
   if (!wide) {
@@ -53,7 +53,7 @@ test('編輯：改標題文字（內建先複製成我的範本）、復原重�
   const box = page.getByLabel('內容', { exact: true });
   await box.fill('{姓名} 的期末回饋');
   await expect(page.getByTestId('toast')).toContainText('已複製成');
-  await expect(page.getByLabel('範本名稱')).toHaveValue('個人回饋單（我的）');
+  await expect(page.getByLabel('範本名稱')).toHaveValue('個人回饋單（精緻版）（我的）');
   if (!wide) await page.getByRole('button', { name: '完成' }).click();
   if (!wide) await page.getByRole('button', { name: '預覽', exact: true }).click();
   await expect(page.getByText('林小宇 的期末回饋')).toBeVisible();
@@ -76,7 +76,7 @@ test('編輯：改標題文字（內建先複製成我的範本）、復原重�
 test('編輯：區塊清單用按鈕上移；多欄與頁面設定', async ({ page }, info) => {
   const wide = info.project.name === 'desktop';
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   if (!wide) await page.getByRole('button', { name: '區塊清單' }).click();
   const names = () => page.locator('.blk-name').allTextContents();
   const before = await names();
@@ -95,7 +95,7 @@ test('編輯：區塊清單用按鈕上移；多欄與頁面設定', async ({ pa
 test('手機：預設捲動模式不能選取，打開編輯後可以', async ({ page }, info) => {
   test.skip(info.project.name === 'desktop', '桌機沒有模式切換');
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   await expect(page.getByText('沒有選取區塊')).toHaveCount(0); // 編輯關：底部不顯示選取列（Issue #163）
   await page.locator('.eb').first().click({ force: true });
   await expect(page.getByText(/已選取：/)).toHaveCount(0);
@@ -111,7 +111,7 @@ test('手機：預設捲動模式不能選取，打開編輯後可以', async ({
 test('個別學生版本：改一位學生的文字，範本不變，可逐項還原', async ({ page }, info) => {
   const wide = info.project.name === 'desktop';
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   if (!wide) await page.getByRole('button', { name: '頁面', exact: true }).click(); // 手機：單一學生在「頁面」面板內
   await page.getByRole('button', { name: /^單一學生的專屬版面/ }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: /林小宇/ }).click();
@@ -127,7 +127,7 @@ test('個別學生版本：改一位學生的文字，範本不變，可逐項�
   await page.getByRole('dialog').getByRole('button', { name: '還原' }).click();
   await expect(page.getByRole('dialog')).toContainText('還沒有');
   await page.getByRole('dialog').getByRole('button', { name: '全班範本' }).click();
-  await expect(page.getByLabel('範本名稱')).toHaveValue('個人回饋單');
+  await expect(page.getByLabel('範本名稱')).toHaveValue('個人回饋單（精緻版）');
 });
 
 test('範本匯出、匯入與選單', async ({ page }) => {
@@ -218,7 +218,7 @@ test('範本卡（S5）：各寬度都是「用這份輸出」（主）加「⋯
 test('設計落地：紙張用 --doc-* token、縮放旁顯示頁數、把手 ≥44', async ({ page }, info) => {
   const wide = info.project.name === 'desktop';
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   await expect(page.getByTestId('page-count')).toHaveText(/共 \d+ 頁/);
   const paper = await page.locator('.pv-page').first().evaluate((el) => ({ cls: el.className, bg: getComputedStyle(el).backgroundColor }));
   expect(paper.cls).toContain('doc-warm');
@@ -243,7 +243,7 @@ test('設計落地：面板進場有動畫，減少動態時為 0', async ({ pag
 test('桌機拖曳（5.26）：滑鼠按住移動不到 4px 不開始，超過才開始', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', '滑鼠拖曳門檻只在桌機');
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   const box = (await page.locator('.grip').first().boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -259,7 +259,7 @@ test('桌機拖曳（5.26）：滑鼠按住移動不到 4px 不開始，超過�
 test('桌機（5.26）：圖示鈕工具提示懸停 500ms、鍵盤焦點立即；鍵盤拖曳 Space 拿起、↑↓ 移動、Esc 取消', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', '工具提示與鍵盤拖曳驗桌機');
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   await page.locator('.blk-list .blk-name').first().click(); // 上下移動鈕只在選取的區塊顯示
   const mv = page.locator('.blk-mv .icbtn').nth(1);
   const tip = () => mv.evaluate((el) => ({ o: getComputedStyle(el, '::after').opacity, c: getComputedStyle(el, '::after').content }));
@@ -287,7 +287,7 @@ test('桌機（5.26）：圖示鈕工具提示懸停 500ms、鍵盤焦點立即�
 test('設計落地 G9：手機底部操作列按鈕夠大、字不被截（編輯關只有兩顆，Issue #163）', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', '只有手機版有底部操作列');
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   const btns = await page.$$eval('.ed-act button', (els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
@@ -306,7 +306,7 @@ test('設計落地 G9：手機底部操作列按鈕夠大、字不被截（編�
 test('手機編輯器頂列只有一列：返回、名稱、復原、重做（Issue #163）', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', '只有手機版頂列壓成一列');
   await openLibrary(page);
-  await page.getByRole('button', { name: '編輯「個人回饋單」' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   const tops = await page.$$eval('.ed-bar > *:not(.sr)', (els) => els.map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
   await expect(page.getByRole('button', { name: '復原' })).toBeVisible();

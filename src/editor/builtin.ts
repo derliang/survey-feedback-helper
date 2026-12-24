@@ -28,7 +28,7 @@ const h = (id: string, text: string, size: number, extra: Partial<EBlock> = {}):
 export function builtinTemplates(): EditorTemplate[] {
   const personal: EditorTemplate = {
     id: 'builtin-personal',
-    name: '個人回饋單',
+    name: '個人回饋單（精緻版）',
     builtin: true,
     forKind: 'feedback',
     lineH: 18,
@@ -82,5 +82,18 @@ export function builtinTemplates(): EditorTemplate[] {
       { id: 'a-teacher', kind: 'callout', tone: 'hint', title: '老師的話', text: '{老師評語}', after: 0, label: '老師的話', when: { kind: 'var', name: '老師評語', op: 'nonEmpty' } },
     ],
   };
-  return [personal, summary, advanced];
+  // 簡潔版（5.42 D）：評分表＋留言條列，不畫對照條、不放下一步框
+  const simple: EditorTemplate = {
+    ...personal,
+    id: 'builtin-personal-simple',
+    name: '個人回饋單（簡潔版）',
+    blocks: personal.blocks
+      .filter((b) => b.id !== 'p-next')
+      .map((b): EBlock => {
+        if (b.id === 'p-chart') return { id: 'p-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' };
+        return b.id === 'p-praise' ? ({ ...b, slot: SLOTS.praise } as EBlock) : b;
+      }),
+  };
+  // 簡潔版放最後：呼叫端與測試用前三個的順序
+  return [personal, summary, advanced, simple];
 }
