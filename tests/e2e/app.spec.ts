@@ -141,7 +141,7 @@ test('重新開始會先確認，設定頁有隱私三句與忘記資料夾', as
   await expect(page.getByText('放在雲端的檔案由該服務處理。')).toBeVisible();
   await page.getByRole('button', { name: '重新開始' }).click();
   await page.getByRole('button', { name: '清除並重新開始' }).click();
-  await expect(page.getByRole('heading', { name: '選擇要整理的問卷' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '把 Google 表單的回覆，變成可以發下去的回饋單' })).toBeVisible();
 });
 
 test('不支援資料夾的瀏覽器：退回下載與上傳，認得讀過', async ({ page }) => {

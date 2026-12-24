@@ -4,6 +4,7 @@ import { strings as S } from '../strings';
 import { Icon, TopBanner } from './parts';
 import { useOffline } from '../../app/offline';
 import { extra } from '../strings-extra';
+import { useWide } from './media';
 
 /**
  * 全站共用的「還沒存好」頁頂橫幅（G1）。放在頂端列正下方，不佔頁面內容的位置。
@@ -14,6 +15,7 @@ import { extra } from '../strings-extra';
 export function SaveBanners() {
   const st = useApp();
   const touch = isTouchDevice();
+  const phone = !useWide();
   const noFolder = st.folder.state !== 'ready';
   const onReviewPage = st.route === 'stats' || st.route === 'output';
   const f = st.folder;
@@ -52,7 +54,8 @@ export function SaveBanners() {
           {S.folder.reauthBanner(f.name)}
         </TopBanner>
       )}
-      {noFolder && st.dirty && !showReview && !reviewLocked && !courseLocked && (
+      {/* 手機改由頂列「尚未保存」鈕處理（5.44），不佔版面 */}
+      {!phone && noFolder && st.dirty && !showReview && !reviewLocked && !courseLocked && (
         <TopBanner
           id="settings"
           action={

@@ -31,5 +31,5 @@ test('第一次載入：主程式延遲時看得到品牌、準備中與「不�
   await page.goto('./', { waitUntil: 'commit' });
   await expect(page.locator('body')).toContainText('正在準備', { timeout: 1200 });
   await expect(page.locator('body')).toContainText('不含任何學生資料');
-  await expect(page.getByRole('heading', { name: '選擇要整理的問卷' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: '把 Google 表單的回覆，變成可以發下去的回饋單' })).toBeVisible({ timeout: 10_000 });
 });

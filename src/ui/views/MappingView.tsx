@@ -81,18 +81,34 @@ export function MappingView() {
       </button>
     );
 
-  const row = (c: ColumnInfo) => (
-    <li key={c.index} class="map-row">
+  // 5.44 U2：要確認的欄攤在最上面的卡片，其餘收成一行；用途下拉直接改
+  const needs = ordered.filter((c) => c.confirm);
+  const sure = ordered.filter((c) => !c.confirm);
+  const roles = rolesFor(s.kind);
+  const quickRow = (c: ColumnInfo) => (
+    <li key={c.index} class="map-row quick">
       <button type="button" class={`rowbtn${c.confirm ? ' needs' : ''}`} onClick={() => setEditing(c)} aria-label={`${c.label}${S.colon}${S.mapping.roles[c.role ?? 'ignore']}`}>
         <span class="rb-main">
           <strong>{c.label}</strong>
           <span class="rb-note">{c.samples.slice(0, c.role === 'preference' ? 1 : 3).join(extra().mapping.sep) || extra().mapping.noData}</span>
         </span>
-        <span class="rb-tags">
-          {c.confirm && <span class="tag warn">{S.mapping.confirmTag}</span>}
-          <span class="tag">{c.role === 'preference' ? S.mapping.rankTag(c.rank ?? 1) : S.mapping.roles[c.role ?? 'ignore']}</span>
-        </span>
+        {c.role === 'preference' && <span class="tag">{S.mapping.rankTag(c.rank ?? 1)}</span>}
       </button>
+      <select
+        class="input map-role"
+        aria-label={S.mapping.roleOf(c.label)}
+        value={c.role ?? 'ignore'}
+        onChange={(e) => {
+          const role = e.currentTarget.value as Role;
+          setCols((cols) => withRole(cols, c.index, role));
+        }}
+      >
+        {roles.map((r) => (
+          <option key={r} value={r}>
+            {S.mapping.roles[r]}
+          </option>
+        ))}
+      </select>
       {renameCtl(c)}
     </li>
   );
@@ -118,8 +134,27 @@ export function MappingView() {
       <p class="hint">{S.mapping.lead}</p>
       <PendingCard s={s} setCols={setCols} rename={renameCtl} onMore={setEditing} />
       {doubt && <ScaleCard s={s} doubt={doubt} />}
-      {toConfirm > 0 ? <Notice kind="warn">{S.mapping.toConfirm(toConfirm)}</Notice> : pending.length === 0 && problems.length === 0 && <Notice kind="ok">{S.mapping.allGood}</Notice>}
-      <ul class="map-list">{ordered.map(row)}</ul>
+      {toConfirm === 0 && pending.length === 0 && problems.length === 0 && <Notice kind="ok">{S.mapping.allGood}</Notice>}
+      {needs.length > 0 && (
+        <section class="card map-check" aria-label={S.mapping.checkTitle(needs.length)} data-testid="map-check">
+          <h3>{S.mapping.checkTitle(needs.length)}</h3>
+          <p class="hint">{S.mapping.toConfirm(toConfirm)}</p>
+          {hasScore && !doubt && <ScaleField scale={s.scale} />}
+          <ul class="map-list">{needs.map(quickRow)}</ul>
+          <button type="button" class="btn secondary" onClick={() => setSession((cur) => ({ cols: cur.cols.map((c) => (c.confirm && !isPending(c) ? { ...c, confirm: false } : c)) }))}>
+            {S.mapping.checkOk(needs.length)}
+          </button>
+        </section>
+      )}
+      {sure.length > 0 && (
+        <details class="card map-sure" data-testid="map-sure">
+          <summary>
+            <Icon name="check" />
+            {S.mapping.sureTitle(sure.length)}
+          </summary>
+          <ul class="map-list">{sure.map(quickRow)}</ul>
+        </details>
+      )}
       {isCourse && (
         <button type="button" class="btn secondary" onClick={() => setAdding(true)} data-testid="add-pref">
           {S.mapping.addPref}
@@ -187,11 +222,11 @@ export function MappingView() {
           </span>
         </Notice>
       )}
-      {hasScore && !doubt && <ScaleField scale={s.scale} />}
+      {hasScore && !doubt && needs.length === 0 && <ScaleField scale={s.scale} />}
       {unused.length > 0 && (
         <details class="unused">
           <summary>{S.mapping.unused(unused.length)}</summary>
-          <ul class="map-list">{unused.map(row)}</ul>
+          <ul class="map-list">{unused.map(quickRow)}</ul>
         </details>
       )}
       {problems.length > 0 && (

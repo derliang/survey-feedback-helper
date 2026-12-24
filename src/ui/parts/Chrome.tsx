@@ -1,7 +1,10 @@
 import { canGoStats } from '../../app/progress';
-import { type Route, getState, go, reauthorize, requestRestart, set, useApp } from '../../app/store';
+import { type Route, getState, downloadSettings, go, reauthorize, requestRestart, set, useApp } from '../../app/store';
 import { strings as S } from '../strings';
-import { Icon } from './parts';
+import { Icon, Sheet } from './parts';
+import { useWide } from './media';
+import { useState } from 'preact/hooks';
+import { isTouchDevice } from '../../storage';
 import { extra } from '../strings-extra';
 
 interface StepDef {
@@ -23,10 +26,11 @@ function stepState(i: number, st: ReturnType<typeof getState>): { enabled: boole
 export function TopBar() {
   const st = useApp();
   const unsaved = st.dirty && st.folder.state !== 'ready';
+  const pill = !useWide() && unsaved;
   const steps: StepDef[] = STEP_ROUTES.map((route, i) => ({ route, label: (i === 2 && st.session?.kind === 'course' ? extra().chrome.courseStep : extra().chrome.stepNames[i]) as string }));
   return (
     <header class="topbar">
-      <div class="appbar">
+      <div class={pill ? 'appbar has-pill' : 'appbar'}>
         <button class="brand" type="button" onClick={() => go('home')} aria-label={S.appName}>
           <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="var(--accent)" />
@@ -45,6 +49,7 @@ export function TopBar() {
           <StepList steps={steps} />
         </nav>
         <div class="bar-actions">
+          {pill && <UnsavedPill />}
           <button class="btn ghost small" type="button" onClick={requestRestart} aria-label={extra().chrome.restart}>
             <Icon name="restart" />
             <span class="lbl">{extra().chrome.restart}</span>
@@ -56,44 +61,44 @@ export function TopBar() {
           <button class="btn secondary small" type="button" onClick={() => go('settings')} aria-label={unsaved ? S.settingsUnsaved : S.settings} title={unsaved ? S.settingsUnsaved : undefined}>
             <Icon name="gear" />
             <span class="lbl">{S.settings}</span>
-            {unsaved && <span class="dot-warn" data-testid="unsaved-dot" aria-hidden="true" />}
+            {unsaved && !pill && <span class="dot-warn" data-testid="unsaved-dot" aria-hidden="true" />}
           </button>
         </div>
       </div>
-      <FolderStrip />
     </header>
   );
 }
 
-/** 手機工作頁（準備資料、統計、輸出）頂列下方的資料夾狀態細條（R3-1 方案 A）；寬螢幕由 CSS 隱藏。不支援資料夾的瀏覽器沒有資料夾可談，不顯示。 */
-function FolderStrip() {
+/** 手機的「尚未保存」鈕（DESIGN 5.44）：點開才出現選資料夾、重新授權、儲存到檔案。 */
+function UnsavedPill() {
   const st = useApp();
+  const [open, setOpen] = useState(false);
   const f = st.folder;
-  const work = st.session !== null && (st.route === 'prepare' || st.route === 'stats' || st.route === 'output');
-  if (!work || f.state === 'unsupported') return null;
-  const name = f.state === 'ready' ? f.store.name : f.state === 'needsPermission' ? f.name : S.folder.none;
-  const warn = f.state !== 'ready';
+  const close = () => setOpen(false);
   return (
-    <div class={`folder-strip${warn ? ' warn' : ''}`} data-testid="folder-strip">
-      <Icon name="folder" />
-      <span class="fs-text">
-        {f.state === 'none' ? (
-          name
-        ) : (
-          <>
-            {S.folder.label}
-            <strong>{name}</strong>
-          </>
-        )}
-      </span>
-      <button
-        class="btn ghost small"
-        type="button"
-        onClick={() => (f.state === 'needsPermission' ? void reauthorize() : set({ folderDialog: true }))}
-      >
-        {f.state === 'none' ? S.folder.choose : S.folder.repick}
+    <>
+      <button class="btn small unsaved-pill" type="button" data-testid="unsaved-pill" onClick={() => setOpen(true)}>
+        <span class="dot-warn" aria-hidden="true" />
+        {S.folder.unsavedShort}
       </button>
-    </div>
+      {open && (
+        <Sheet title={S.folder.dirtyTitle} onClose={close}>
+          {f.state === 'none' && (
+            <button class="btn primary" type="button" data-testid="pill-pick-folder" onClick={() => { close(); set({ folderDialog: true }); }}>
+              {S.folder.choose}
+            </button>
+          )}
+          {f.state === 'needsPermission' && (
+            <button class="btn primary" type="button" onClick={() => { close(); void reauthorize(); }}>
+              {S.folder.reauthShort}
+            </button>
+          )}
+          <button class="btn secondary" type="button" onClick={() => { close(); void downloadSettings(); }}>
+            {isTouchDevice() ? S.folder.saveToFiles : S.folder.download}
+          </button>
+        </Sheet>
+      )}
+    </>
   );
 }
 
