@@ -11,13 +11,19 @@ export interface RosterRow {
  * 貼上的名單：一列一位，「座號 姓名」；混班為「班級 座號 姓名」；
  * 同班格式沒有座號只有姓名時，依序補 1、2、3…；混班格式不補，缺的欄位留空待確認。分隔可為空白、Tab、逗號。
  */
-export function parsePastedRoster(text: string, mixed: boolean, defaultClass = ''): RosterRow[] {
+export function parsePastedRoster(text: string, mixed: boolean, defaultClass = '', taken: readonly number[] = []): RosterRow[] {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l !== '');
   const rows: RosterRow[] = [];
-  let auto = 0;
+  // 自動編號接在前一個座號後面，並跳過任何一列已經用掉的座號（#387）
+  const used = new Set(taken);
+  if (!mixed) for (const l of lines) {
+    const m = /^(\d+)[\s,，、]+\S/.exec(l);
+    if (m) used.add(Number(m[1]));
+  }
+  let auto = Math.max(0, ...taken);
   for (const line of lines) {
     const parts = line.split(/[\s,，、\t]+/).filter((p) => p !== '');
     if (mixed) {
@@ -28,11 +34,22 @@ export function parsePastedRoster(text: string, mixed: boolean, defaultClass = '
       else rows.push({ class: defaultClass, seat: '', name: parts[0] as string });
     } else if (parts.length >= 2 && /^\d+$/.test(parts[0] as string)) {
       rows.push({ class: defaultClass, seat: parts[0] as string, name: parts.slice(1).join('') });
+      auto = Number(parts[0]);
     } else {
-      rows.push({ class: defaultClass, seat: String(++auto), name: parts.join('') });
+      do auto++;
+      while (used.has(auto));
+      used.add(auto);
+      rows.push({ class: defaultClass, seat: String(auto), name: parts.join('') });
     }
   }
   return rows;
+}
+
+/** 貼上的列接在現有名單後面（#385）；班級、座號、姓名都相同的列不重複加。 */
+export function appendRosterRows(rows: readonly RosterRow[], added: readonly RosterRow[]): RosterRow[] {
+  const key = (r: RosterRow) => `${r.class}\u0000${r.seat}\u0000${r.name}`;
+  const have = new Set(rows.map(key));
+  return [...rows, ...added.filter((r) => !have.has(key(r)))];
 }
 
 /**

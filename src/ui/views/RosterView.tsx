@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { tableFromCsv, tableFromRows } from '../../core';
 import { xlsxSource } from '../../core/xlsx';
-import { type RosterRow, addRosterRow, isMixedClasses, parsePastedRoster, removeRosterRow, rosterClassValue, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
+import { type RosterRow, addRosterRow, appendRosterRows, isMixedClasses, parsePastedRoster, removeRosterRow, rosterClassValue, rosterFromRows, rosterRowsFromTable } from '../../app/roster-input';
 import { decodeCsv, guessDelimiter } from '../../app/load';
 import { go, saveSurvey, setSession, useApp } from '../../app/store';
 import { strings as S } from '../strings';
@@ -32,6 +32,8 @@ export function RosterView() {
   const [classDraft, setClassDraft] = useState('');
   /** 剛清除的名單：可以「復原」（#332）。 */
   const [cleared, setCleared] = useState<RosterRow[] | null>(null);
+  /** 開檔或選已存名單換掉前的那份：可以「復原」（#385）。 */
+  const [replaced, setReplaced] = useState<RosterRow[] | null>(null);
   const rowIds = useRef(new RowIds()).current;
   const fileRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(0);
@@ -49,13 +51,16 @@ export function RosterView() {
   const saved = st.data.rosters;
   const setRows = (next: RosterRow[] | null) => {
     setCleared(null);
+    setReplaced(null);
     setSession({ rosterRows: next, rosterSkipped: false });
   };
-  /** 整份名單換掉（貼上、讀檔、選已存名單）：列的 key 重新配。 */
+  /** 整份名單換掉（讀檔、選已存名單、復原）：列的 key 重新配。 */
   const replaceRows = (next: RosterRow[]) => {
+    const before = rows;
     rowIds.reset();
     setPage(0);
     setRows(next);
+    setReplaced(before.length > 0 ? before : null);
   };
   const ids = rowIds.sync(rows.length);
   const className = rosterClassValue(rows, classDraft);
@@ -113,7 +118,7 @@ export function RosterView() {
           type="button"
           disabled={paste.trim() === ''}
           onClick={() => {
-            replaceRows(parsePastedRoster(paste, s.rosterMixed, defaultClass));
+            setRows(appendRosterRows(rows, parsePastedRoster(paste, s.rosterMixed, defaultClass, rows.map((r) => Number(r.seat)).filter((n) => Number.isInteger(n) && n > 0))));
             setSession({ rosterName: '' });
             setPaste('');
             setError('');
@@ -150,6 +155,28 @@ export function RosterView() {
       {rows.length > 0 && paste.trim() === '' && s.rosterName && (
         <Notice kind="ok">
           {S.roster.fileAdded(s.rosterName, students.length)}
+        </Notice>
+      )}
+
+      {replaced && rows.length > 0 && (
+        <Notice
+          kind="info"
+          actions={
+            <button
+              class="btn secondary small"
+              type="button"
+              data-testid="roster-undo-replace"
+              onClick={() => {
+                replaceRows(replaced);
+                setReplaced(null);
+                setSession({ rosterMixed: isMixedClasses(rosterFromRows(replaced).students), rosterName: '' });
+              }}
+            >
+              {extra().roster.undoClear}
+            </button>
+          }
+        >
+          {extra().roster.replaced(replaced.length)}
         </Notice>
       )}
 

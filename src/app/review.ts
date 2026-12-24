@@ -89,6 +89,8 @@ export function setComment(r: Review, key: string, state: 'adopt' | 'hide' | 'pe
 }
 
 export function setRewrite(r: Review, key: string, text: string): Review {
+  // 空白改寫會讓這則從輸出裡無聲消失（#388）；要拿掉請用「隱藏」
+  if (text.trim() === '') return r;
   const status = { ...r.status };
   delete status[key];
   return { ...r, status, rewrites: { ...r.rewrites, [key]: text }, ...dropFp(r, key) };
