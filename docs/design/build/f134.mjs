@@ -1,11 +1,11 @@
-// F1、F3、F4 建議稿產生器（設計用，不屬於正式程式）。資料全部虛構。
-// 用法：node build.mjs [成品頁輸出路徑]  → 寫出 ../html/*.html；有給路徑時另寫一份成品頁（不含 html/head/body）。
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+// F1、F3、F4 定案模擬頁產生器（DESIGN.md 5.49～5.52）（設計用，不屬於正式程式）。資料全部虛構。
+// 用法：node f134.mjs [成品頁輸出路徑]  → 寫出 ../mockups/改版-*.html；有給路徑時另寫一份私人成品頁。
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const tokens = readFileSync(join(here, '../../tokens.css'), 'utf8');
+const tokens = readFileSync(join(here, '../tokens.css'), 'utf8');
 
 const css = `
 *{box-sizing:border-box}
@@ -62,7 +62,7 @@ figure{margin:0;max-width:100%} figcaption{font-size:13px;color:var(--ink3);font
 .paper{width:220px;height:310px;background:#fffdf9;color:#33291f;border-radius:4px;box-shadow:0 2px 14px var(--shadow);align-self:center;padding:16px;font-size:11px;display:flex;flex-direction:column;gap:8px}
 .paper i{display:block;height:8px;border-radius:4px;background:#ead9c3} .paper i.a{background:#cf5f12;width:70%}
 .prog{height:10px;border-radius:5px;background:var(--sunk);overflow:hidden} .prog i{display:block;height:100%;width:54%;background:var(--accent)}
-ol.merge{margin:0;padding-left:20px}
+.chk{display:flex;align-items:flex-start;gap:10px;min-height:48px;cursor:pointer}.chk i{width:22px;height:22px;border-radius:6px;border:2px solid var(--ctl);flex:none;margin-top:2px;display:grid;place-items:center;font:700 14px/1 var(--font)}.chk.on i{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.chk small{display:block;color:var(--ink3);font-size:13px}
 `;
 
 /* ───── 共用外框 ───── */
@@ -93,7 +93,7 @@ const used = `<h2>沿用了什麼</h2><p class="meta">12 月 20 日存的，只�
 <div class="row">${btn('改回預設值')}<span class="sp"></span>${btn('好', 'p')}</div>`;
 const statsPh = (mid) => `${top('<span class="tag">已保存</span>')}${steps(2)}<div class="body"><h1>統計</h1>${mid}${voteCard}</div><div class="foot">${btn('上一步')}${btn('下一步：輸出', 'p')}</div>`;
 
-const f1 = opt('1a', 'F1：統計設定跟問卷一起存（建議）', '改了名額、抽籤、反向題等選項就自動存，不必多按。重開同一份問卷時，統計頁最上面告訴老師「沿用了什麼」；沿用不了的部分用警示框講清楚。沒有資料夾的裝置沿用現有「尚未保存／儲存到檔案」，不另做一套。', [
+const f1 = opt('1a', 'F1：統計設定跟問卷一起存', '改了名額、抽籤、反向題等選項就自動存，不必多按。重開同一份問卷時，統計頁最上面告訴老師「沿用了什麼」；沿用不了的部分用警示框講清楚。沒有資料夾的裝置沿用現有「尚未保存／儲存到檔案」，不另做一套。', [
   ph('重開後：沿用提示＋同票新說明', statsPh(restored)),
   ph('按「看沿用了什麼」', modal(`${top()}${steps(2)}<div class="body"><h1>統計</h1>${restored}</div>`, used)),
   ph('資料變了：部分沒沿用', statsPh(changed)),
@@ -126,7 +126,7 @@ const settings = `${top()}<div class="body"><h1>設定</h1><div class="cols"><di
 <div class="col"><div class="card"><h2>從 Google 雲端硬碟讀回</h2><p>換電腦時用。讀回自動備份的「問卷小幫手設定.sfh」：問卷設定、名單、常用評語。</p><div class="row">${btn('從 Google 雲端硬碟讀回', 'sm')}</div></div><div class="card"><h2>備份與還原</h2><p>備份檔包含以下資料：問卷設定、名單對照、審稿進度、各層設定、我的範本、個別學生版本、圖片。</p><div class="row">${btn('下載全部設定與範本備份', 'sm')}${btn('匯入備份檔並選擇還原方式', 'sm')}</div></div></div>
 <div class="card"><h3>兩種備份不一樣</h3><p class="meta">雲端自動備份只含設定與名單；要連範本、審稿進度一起搬，用下面的整包備份檔。</p></div></div></div>`;
 
-const f3 = opt('2a', 'F3：從 Google 雲端硬碟讀回設定（建議）', '入口放兩處：首頁「之前做過？」旁、設定的「備份與還原」。流程是登入前說明 → 找檔 → 先看內容再確認 → 合併。只在老師按按鈕時讀，永遠不自動讀。新增一個保護：新電腦要開始備份、而雲端已有檔時，先問要不要讀回來。', [
+const f3 = opt('2a', 'F3：從 Google 雲端硬碟讀回設定', '入口放兩處：首頁「之前做過？」旁、設定的「備份與還原」。流程是登入前說明 → 找檔 → 先看內容再確認 → 合併。只在老師按按鈕時讀，永遠不自動讀。開始備份前的覆蓋保護另見 G 節。', [
   ph('首頁入口', homeBody(false)),
   ph('登入前說明', modal(homeBody(false), login)),
   ph('找檔中', modal(homeBody(false), searching)),
@@ -134,10 +134,20 @@ const f3 = opt('2a', 'F3：從 Google 雲端硬碟讀回設定（建議）', '�
   ph('確認（這台已有資料）', modal(homeBody(false), confirm(true))),
   ph('讀回完成', done),
   ph('四種失敗', fails),
-  ph('保護：開始備份前發現雲端已有檔', modal(settings.replace('class="cols"', 'class="col"'), guard)),
   tb('首頁入口', homeBody(true)),
   tb('確認', modal(homeBody(true), confirm(true))),
   dk('設定 › 備份與還原', settings),
+].join(''));
+
+const behind = settings.replace('class="cols"', 'class="col"');
+const paused = `${top()}<div class="body"><h1>設定</h1>${note('warn', 'Google 雲端備份已暫停', '雲端那份有這台沒有的資料，還沒有蓋掉它。', btn('處理', 'sm'))}</div>`;
+const unread = `<h2>雲端的備份檔讀不出來</h2><p>讀不出裡面有什麼，所以先不蓋掉它。</p><div class="col">${btn('先不要備份', 'p')}${btn('用這台的資料蓋掉')}</div>`;
+const guardPage = opt('G', '開始備份前的覆蓋保護', '雲端那份有這台沒有的資料時，先問再蓋。可獨立先實作（DESIGN.md 5.49）。', [
+  ph('詢問', modal(behind, guard)),
+  ph('雲端檔讀不出', modal(behind, unread)),
+  ph('選了先不要備份', paused),
+  tb('詢問', modal(settings, guard)),
+  dk('詢問', modal(settings, guard)),
 ].join(''));
 
 /* ───── F4 ───── */
@@ -146,46 +156,38 @@ const preview = `<div class="card" style="background:var(--sunk)"><div class="ro
 const others = `<div class="card"><h3>也可以下載</h3><div class="row">${btn('這一位 PDF', 'sm')}${btn('這一位 Word', 'sm')}${btn('列印這一位', 'sm')}</div></div>`;
 const seg = (merged) => `<div class="seg" role="radiogroup" aria-label="全班檔案怎麼分"><span class="${merged ? '' : 'on'}">每人一檔（zip）</span><span class="${merged ? 'on' : ''}">合併成一個 PDF</span></div>`;
 const hint = (merged) => `<p class="meta">${merged ? '35 人依座號排，每人從新的一頁開始，一次列印全班。' : '打包成 1 個 zip，裡面每人一個 PDF，方便逐一傳給學生。'}</p>`;
+const duplex = (on = true) => `<div class="chk ${on ? 'on' : ''}" role="checkbox" aria-checked="${on}"><i aria-hidden="true">${on ? '✓' : ''}</i><span>雙面列印（每人從正面開始）<small>${on ? '頁數是奇數的人後面補一張空白頁。要單面列印請取消勾選，不然會印出空白紙。' : '不補空白頁。雙面列印時，下一位可能印在上一位的背面。'}</small></span></div>`;
 const main = (merged) => btn(merged ? '下載全班合併 PDF（35 人）' : '下載全班 35 份（PDF）', 'p');
 const outPh = (cardA, foot) => `${top('<span class="tag">已保存</span>')}${steps(3)}<div class="body"><h1>輸出</h1><div class="seg"><span>教師版</span><span class="on">學生版</span><span>家長版</span></div><p class="meta">✓ 已逐則看過學生版留言　<span style="color:var(--accent-ink);font-weight:600">再看一次</span></p>${preview}${others}${cardA}</div><div class="foot" style="flex-direction:column">${foot}</div>`;
-const phone1a = (m) => outPh('', `${seg(m)}${hint(m)}${main(m)}`);
-const phone1b = outPh('', `${btn('下載全班 35 份（PDF）', 'p')}${btn('全班合併成一個 PDF（列印用）')}`);
+const phone1a = (m, d = true) => outPh('', `${seg(m)}${hint(m)}${m ? duplex(d) : ''}${main(m)}`);
 const progress = outPh('', `<b>產生中 19 / 35</b><div class="prog" role="progressbar" aria-valuenow="54"><i></i></div>${btn('取消')}`);
-const finished = outPh(note('ok', '已下載「期末報告_個人回饋單_學生版_全班.pdf」', '35 人，共 37 頁。甲小明、乙小華各 2 頁。雙面列印時，這兩位的下一位會從紙張背面開始。'), `${seg(true)}${hint(true)}${main(true)}`);
-const gated = outPh(note('warn', '輸出學生版前，請先確認留言裡沒有同學的名字。', ''), `${btn('先預覽學生版', 'p')}${seg(true)}${btn('下載全班合併 PDF（35 人）', 'off')}<p class="meta">要先逐則看過預覽才能產生。</p>`);
+const finished = outPh(note('ok', '已下載「期末報告_個人回饋單_學生版_全班.pdf」', '35 人，共 69 頁（含 32 頁空白，讓每人從正面開始）。甲小明、乙小華的回饋單各 2 頁。'), `${seg(true)}${hint(true)}${duplex()}${main(true)}`);
+const gated = outPh(note('warn', '輸出學生版前，請先確認留言裡沒有同學的名字。', ''), `${btn('先預覽學生版', 'p')}${seg(true)}${duplex()}${btn('下載全班合併 PDF（35 人）', 'off')}<p class="meta">要先逐則看過預覽才能產生。</p>`);
 const rail = (dl) => `${top('<span class="tag">已保存</span>')}${steps(3)}<div class="body"><h1>輸出</h1><div class="cols"><div class="card"><h3>① 給誰看</h3><div class="seg"><span>教師</span><span class="on">學生</span><span>家長</span></div><h3>② 版型</h3>${btn('個人回饋單（精緻版）', 'sm')}${btn('個人回饋單（簡潔版）', 'sm')}</div>${preview}<div class="card"><h3>③ 下載</h3>${dl}<div class="row">${btn('這一位 PDF', 'sm')}${btn('這一位 Word', 'sm')}</div></div></div></div>`;
-const dl1a = `${seg(true)}${hint(true)}${main(true)}`;
-const dl1b = `${btn('下載全班 35 份（PDF）', 'p')}<p class="meta">打包成 1 個 zip。</p>${btn('全班合併成一個 PDF（列印用）')}<p class="meta">每人從新的一頁開始。</p>`;
-
-const f4a = opt('3a', 'F4：先選「分開／合併」，再按一顆主按鈕（建議）', '主按鈕仍只有一顆，文字跟著選擇改；預設每人一檔（不改現在的習慣），記住上次選的。代價：手機底部列變高。', [
+const dl1a = `${seg(true)}${hint(true)}${duplex()}${main(true)}`;
+const f4a = opt('3a', 'F4：先選「分開／合併」，再按一顆主按鈕', '主按鈕仍只有一顆，文字跟著選擇改；預設每人一檔（不改現在的習慣），記住上次選的。代價：手機底部列變高。', [
   ph('預設：每人一檔', phone1a(false)),
-  ph('選合併', phone1a(true)),
+  ph('選合併（雙面預設勾選）', phone1a(true)),
+  ph('取消雙面', phone1a(true, false)),
   ph('產生中', progress),
   ph('完成', finished),
   ph('還沒看過預覽：停用並寫原因', gated),
   tb('合併', `${top('<span class="tag">已保存</span>')}${steps(3)}<div class="body"><h1>輸出</h1><div class="cols">${preview}<div class="card"><h3>全班</h3>${dl1a}<div class="row">${btn('這一位 PDF', 'sm')}${btn('這一位 Word', 'sm')}</div></div></div></div>`),
   dk('合併', rail(dl1a)),
 ].join(''));
-const f4b = opt('3b', 'F4 另一案：兩顆按鈕並列', '原主按鈕不動，下面加一顆次要按鈕。少一次選擇、改動最小；代價：兩顆很像的大按鈕，手機底部更擠。', [
-  ph('兩顆按鈕', phone1b),
-  dk('兩顆按鈕', rail(dl1b)),
-].join(''));
-
 /* ───── 輸出 ───── */
 const fit = `<script>function fit(){for(const f of document.querySelectorAll('.fit')){const d=f.firstElementChild;d.style.zoom=1;const room=f.closest('.shots').clientWidth-2;const w=d.offsetWidth;d.style.zoom=Math.min(1,room/w);f.style.width=Math.min(w,room)+2+'px'}}addEventListener('resize',fit);fit()</script>`;
-const themeBtn = `<p style="margin-top:12px"><button class="btn sm" type="button" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':(r.dataset.theme==='light'?'dark':(matchMedia('(prefers-color-scheme: dark)').matches?'light':'dark'))">切換深色／淺色</button></p>`;
-const pageBody = (title, intro, sections) => `<div class="page"><h1>${title}</h1><p class="intro">${intro}</p>${themeBtn}${sections}</div>${fit}`;
-const full = (title, body) => `<!doctype html>\n<html lang="zh-Hant">\n<head>\n<!-- 建議稿（2026-12-25），使用者同意前不是定案。資料全部虛構。由 scripts/build.mjs 產生。 -->\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n<style>\n${tokens}\n${css}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+const pageBody = (title, intro, sections) => `<div class="page"><h1>${title}</h1><p class="intro">${intro}</p>${sections}</div>${fit}`;
+const full = (title, body, head = '') => `<!doctype html>\n<html lang="zh-Hant">\n<head>\n<!-- 定案模擬頁（2026-12-25 使用者裁示）。資料全部虛構。由 ../build/f134.mjs 產生。 -->\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n${head}<style>\n${tokens}\n${css}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 
-const INTRO = '建議稿，尚未定案。資料全部虛構。手機、平板、桌機畫面會縮到目前視窗寬度。';
-const out = join(here, '../html');
-mkdirSync(out, { recursive: true });
+const INTRO = '定案稿（2026-12-25）。資料全部虛構。手機、平板、桌機畫面會縮到目前視窗寬度。';
 for (const [name, title, sections] of [
-  ['F1-統計設定保存', 'F1 統計設定跟問卷一起存', f1],
-  ['F3-雲端讀回設定', 'F3 從雲端硬碟讀回設定', f3],
-  ['F4-全班合併PDF', 'F4 全班合併成一個 PDF', f4a + f4b],
-]) writeFileSync(join(out, `${name}.html`), full(title, pageBody(title, INTRO, sections)));
+  ['改版-沿用統計設定', '沿用上次的統計設定', f1],
+  ['改版-雲端讀回', '從雲端硬碟讀回設定', f3],
+  ['改版-雲端覆蓋保護', '開始備份前的覆蓋保護', guardPage],
+  ['改版-全班合併PDF', '全班合併成一個 PDF', f4a],
+]) writeFileSync(join(here, '../mockups', `${name}.html`), full(title, pageBody(title, INTRO, sections)));
 
 if (process.argv[2]) {
-  writeFileSync(process.argv[2], `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>三項新功能稿</title><meta name="claude:search" content="Design proposal mockups in Traditional Chinese for a teacher survey tool: restored statistics settings, restoring settings from cloud storage, and a merged class PDF download. Phone, tablet and desktop screens with fictional data."><style>\n${tokens}\n${css}</style></head><body>\n${pageBody('三項新功能稿（F1、F3、F4）', `${INTRO} 頁內編號：1a 是 F1、2a 是 F3、3a／3b 是 F4。要改哪裡直接選取留言。`, f1 + f3 + f4a + f4b)}\n</body></html>\n`);
+  writeFileSync(process.argv[2], full('三項新功能稿', pageBody('三項新功能定案稿（F1、F3、F4）', INTRO, f1 + f3 + guardPage + f4a), '<meta name="claude:search" content="Design mockups in Traditional Chinese for a teacher survey tool: restored statistics settings, restoring settings from cloud storage, protection before overwriting a backup, and a merged class PDF download. Fictional data.">\n'));
 }
