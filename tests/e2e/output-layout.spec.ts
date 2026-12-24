@@ -72,7 +72,9 @@ test('產生中：按鈕立刻改字（狀態提示在面板內），完成後�
   test.setTimeout(90_000);
   await toOutput(page);
   const pdf = page.getByRole('button', { name: '這一位 PDF' });
-  const y0 = (await pdf.boundingBox())!.y + (await page.evaluate(() => scrollY));
+  // 單欄版面的預覽在下載區上方，載入完才會把按鈕推到定位；量位置前先等它
+  await expect.poll(async () => (await page.locator('.out-paper').boundingBox())?.height ?? 0).toBeGreaterThan(100);
+  const y0 =(await pdf.boundingBox())!.y + (await page.evaluate(() => scrollY));
   const done = page.waitForEvent('download', { timeout: 60_000 });
   await pdf.click();
   await expect(page.locator('.out-dl').getByRole('button', { name: '產生中⋯' })).toBeVisible();
