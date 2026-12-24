@@ -155,7 +155,7 @@ for (const [choice, kept, dropped] of [
     await page.getByRole('button', { name: choice }).click();
     await expect(page.getByText('已排除 1 筆回覆')).toBeVisible();
     await step(page, '統計').click();
-    await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+    await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
     await expect(page.getByTestId('comment').filter({ hasText: kept })).toHaveCount(1);
     await expect(page.getByTestId('comment').filter({ hasText: dropped })).toHaveCount(0);
   });
@@ -165,7 +165,7 @@ test('改寫留言：學生版預覽與 Word 用改寫後的內容，不出現�
   test.setTimeout(120_000);
   await openFeedback(page, DUP_ROWS.slice(2));
   await step(page, '統計').click();
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
   const comment = page.getByTestId('comment');
   await comment.getByRole('button', { name: '改寫', exact: true }).click();
   await comment.getByRole('textbox', { name: '改寫' }).fill('老師潤飾過的說法');

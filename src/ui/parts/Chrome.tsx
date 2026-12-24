@@ -108,7 +108,7 @@ function StepList({ steps }: { steps: StepDef[] }) {
     <ol>
       {steps.map((step, i) => {
         const { enabled, done } = stepState(i, st);
-        const current = st.route === step.route;
+        const current = st.route === step.route || (st.route === 'review' && step.route === 'stats');
         return (
           <li key={step.route}>
             <button

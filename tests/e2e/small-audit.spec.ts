@@ -29,11 +29,11 @@ test('首頁（5.44 U1）：「選擇 Excel 檔」是主按鈕、旁邊是示範
 test('儲存警示（G1、#90）：沒有審稿變更不顯示；改了才在頁頂出現，可關閉本次', async ({ page }) => {
   await prepared(page);
   await page.locator('.stepper').getByRole('button', { name: /統計/ }).click();
-  await expect(page.getByText('全班統計總覽').first()).toBeVisible();
+  await expect(page.getByText('全班一覽').first()).toBeVisible();
   await expect(page.getByText(/審稿進度尚未成功儲存/)).toHaveCount(0);
   await expect(page.getByTestId('banner-review')).toHaveCount(0);
 
-  await page.locator('.wb-list').getByRole('button', { name: /林雅婷/ }).click();
+  await page.locator('.class-list').getByRole('button', { name: /林雅婷/ }).click();
   await page.getByTestId('comment').first().getByRole('button', { name: '採用' }).click();
   const banner = page.getByTestId('banner-review');
   await expect(banner).toBeVisible();
