@@ -118,7 +118,7 @@ export function RosterView() {
           type="button"
           disabled={paste.trim() === ''}
           onClick={() => {
-            setRows(appendRosterRows(rows, parsePastedRoster(paste, s.rosterMixed, defaultClass)));
+            setRows(appendRosterRows(rows, parsePastedRoster(paste, s.rosterMixed, defaultClass, rows.map((r) => Number(r.seat)).filter((n) => Number.isInteger(n) && n > 0))));
             setSession({ rosterName: '' });
             setPaste('');
             setError('');

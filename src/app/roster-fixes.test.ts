@@ -24,3 +24,16 @@ describe('名額欄不偷改輸入（#386）', () => {
     }
   });
 });
+
+describe('自動編號不和已有座號撞號（#387）', () => {
+  const seats = (text: string, taken?: number[]) => parsePastedRoster(text, false, '', taken).map((r) => r.seat);
+  it('接在前面的座號後面', () => {
+    expect(seats('1 QA甲\n2 QA乙\nQA丙')).toEqual(['1', '2', '3']);
+  });
+  it('跳過後面才出現的座號', () => {
+    expect(seats('QA甲\n1 QA乙')).toEqual(['2', '1']);
+  });
+  it('接在現有名單後面貼上時，從最大座號接著編', () => {
+    expect(seats('QA丙\nQA丁', [1, 5])).toEqual(['6', '7']);
+  });
+});
