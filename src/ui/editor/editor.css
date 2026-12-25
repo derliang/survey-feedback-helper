@@ -147,6 +147,10 @@
 .eb.cond {
   background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(185, 127, 0, 0.08) 6px 12px);
 }
+/* 條件標籤會疊到上一段內文（Issue #395）：只在滑鼠停留或選取的區塊顯示，其他區塊靠斜線底辨認 */
+.eb.cond:not(.sel):not(:hover) > .eb-tag {
+  display: none;
+}
 .eb-tag {
   position: absolute;
   top: -9px;
@@ -431,8 +435,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 桌機左欄只有 220px：上下移動箭頭只在滑鼠停留或鍵盤焦點的區塊顯示，名稱才放得下（Issue #163；鍵盤 ↑↓ 仍可移動） */
-.ed-left .blk:not(:hover):not(:focus-within) .blk-mv {
+/* 桌機左欄只有 220px：上下移動箭頭只在選取或鍵盤焦點的區塊顯示（Issue #163），
+   而且另起一行，名稱才不會被擠成一個字（Issue #395）；滑鼠停留不顯示，清單才不會跳動 */
+.ed-left .blk {
+  flex-wrap: wrap;
+}
+.ed-left .blk-main {
+  flex-basis: 0;
+}
+.ed-left .blk .blk-mv {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+.ed-left .blk:not(.sel):not(:focus-within) .blk-mv {
   display: none;
 }
 .props {

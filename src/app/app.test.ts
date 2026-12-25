@@ -180,3 +180,9 @@ describe('混班判斷的班級寫法（Issue #366）', () => {
     expect(isMixedClasses(two.students)).toBe(true);
   });
 });
+
+describe('.ods 的錯誤訊息（Issue #392）', () => {
+  it('不說成舊版 Excel', async () => {
+    await expect(tableFromFile(file('qa.ods', 'x'))).rejects.toMatchObject({ reason: 'ods' });
+  });
+});
