@@ -335,6 +335,14 @@ export function quoteRows<T extends { text: string; count: number }>(items: T[],
   return rows;
 }
 
+/** 留言框一列的估計高度（Word 與列印版用來判斷能不能整框放在同一頁）。 */
+export function quoteRowEstimate(row: { text: string; count: number }[], width: number): number {
+  const cw = row.length === 2 ? (width - QUOTE.gap) / 2 : width;
+  const inner = cw - QUOTE.padX * 2 - QUOTE.countW;
+  const lines = (t: string) => quoteText(t).split('\n').reduce((a, p) => a + Math.max(1, Math.ceil(([...p].reduce((x, c) => x + (c.charCodeAt(0) < 0x2e80 ? 0.55 : 1), 0) * QUOTE.size) / inner)), 0);
+  return QUOTE.padY * 2 + Math.max(...row.map((it) => lines(it.text))) * QUOTE.lh;
+}
+
 export const TONES = {
   praise: { fill: '#e3f3e6', bar: '#2f8f4e', ink: '#1d5c33' },
   hint: { fill: '#fff1d6', bar: '#c98512', ink: '#7a4f00' },

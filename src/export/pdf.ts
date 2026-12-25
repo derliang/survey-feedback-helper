@@ -263,7 +263,11 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
       const t = tableLayout(next, w);
       return (next.before ?? 0) + t.header.h + (t.rows[0]?.h ?? 0);
     }
-    if (next.type === 'quotes') return (next.before ?? 0) + (quoteLayout(next, w)[0]?.h ?? 0);
+    if (next.type === 'quotes') {
+      // 第一框比一頁還高時會分段畫，只要放得下一行就接在標題後面
+      const h = quoteLayout(next, w)[0]?.h ?? 0;
+      return (next.before ?? 0) + (h <= pageAvail ? h : QUOTE.padY * 2 + QUOTE.lh);
+    }
     if (next.type === 'image') return (next.before ?? 0) + Math.min(next.h, (next.h * w) / Math.max(next.w, w));
     if (next.type === 'callout' && splitCallout(next, w)) return (next.before ?? 0) + GEO.calloutPad + (next.title ? GEO.calloutTitleLh : 0) + lineH;
     if (isAtomic(next)) {
@@ -474,16 +478,32 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         break;
       }
       case 'quotes': {
+        const limit = P.h - P.mb + 0.01;
         for (const row of quoteLayout(b, w)) {
-          ens(row.h);
-          let cx = x;
-          for (const c of row.cells) {
-            page.drawSvgPath(roundedRect(cx, y, row.cw, row.h, QUOTE.radius), { x: 0, y: P.h, color: color('#ffffff'), borderColor: color(QUOTE.edge), borderWidth: 0.75 });
-            c.lines.forEach((ln, i) => text(ln, cx + QUOTE.padX, y + QUOTE.padY + i * QUOTE.lh, QUOTE.lh, QUOTE.size, regular, PLAIN.ink));
-            if (c.count) text(c.count, cx + row.cw - QUOTE.padX - bold.widthOfTextAtSize(c.count, QUOTE.size), y + QUOTE.padY, QUOTE.lh, QUOTE.size, bold, HERO_FILL);
-            cx += row.cw + QUOTE.gap;
-          }
-          y += row.h + QUOTE.gap;
+          // 一般情況整框一段畫完；比一頁還高時比照提示卡分段（#291），每段各自成框，次數只標在第一段
+          const split = paginate && row.h > pageAvail;
+          if (!split) ens(row.h);
+          const total = Math.max(1, ...row.cells.map((c) => c.lines.length));
+          let i = 0;
+          do {
+            let n = total - i;
+            if (split) {
+              if (y + QUOTE.padY * 2 + QUOTE.lh > limit) newPage();
+              n = Math.max(1, Math.min(n, Math.floor((limit - y - QUOTE.padY * 2) / QUOTE.lh)));
+            }
+            const h = split ? QUOTE.padY * 2 + n * QUOTE.lh : row.h;
+            let cx = x;
+            for (const c of row.cells) {
+              page.drawSvgPath(roundedRect(cx, y, row.cw, h, QUOTE.radius), { x: 0, y: P.h, color: color('#ffffff'), borderColor: color(QUOTE.edge), borderWidth: 0.75 });
+              c.lines.slice(i, i + n).forEach((ln, k) => text(ln, cx + QUOTE.padX, y + QUOTE.padY + k * QUOTE.lh, QUOTE.lh, QUOTE.size, regular, PLAIN.ink));
+              if (c.count && i === 0) text(c.count, cx + row.cw - QUOTE.padX - bold.widthOfTextAtSize(c.count, QUOTE.size), y + QUOTE.padY, QUOTE.lh, QUOTE.size, bold, HERO_FILL);
+              cx += row.cw + QUOTE.gap;
+            }
+            y += h;
+            i += n;
+            if (split && i < total) newPage();
+          } while (i < total);
+          y += QUOTE.gap;
         }
         y += b.after ?? 0;
         break;

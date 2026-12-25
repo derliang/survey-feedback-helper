@@ -2,7 +2,7 @@
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
 import { imageMime } from './image';
-import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteRowEstimate, quoteText, inkOn } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -68,11 +68,13 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
         .join('')}</div></div>`;
     }
     case 'quotes': {
+      const P = pageOf(doc);
+      const pageBody = P.h - P.mt - P.mb;
       const isHalf = (it: { text: string; count: number }) => quoteRows([it, { text: '', count: 1 }], w).length === 1;
       const box = (it: { text: string; count: number }, width: string) =>
         `<div style="width:${width};display:flex;gap:6pt;justify-content:space-between;padding:${pt(QUOTE.padY)} ${pt(QUOTE.padX)};border:0.75pt solid ${QUOTE.edge};border-radius:${pt(QUOTE.radius)};background:#fff;font-size:${pt(QUOTE.size)};line-height:${pt(QUOTE.lh)};color:${PLAIN.ink}"><span style="min-width:0;overflow-wrap:anywhere">${nl(quoteText(it.text))}</span>${it.count > 1 ? `<b style="flex:none;color:${HERO_FILL}">${quoteCount(it.count)}</b>` : ''}</div>`;
       return `<div style="${sp}">${quoteRows(b.quotes, w)
-        .map((row) => `<div style="display:flex;gap:${pt(QUOTE.gap)};margin-bottom:${pt(QUOTE.gap)};break-inside:avoid">${row.map((it) => box(it, row.length === 2 || isHalf(it) ? `calc(50% - ${pt(QUOTE.gap / 2)})` : '100%')).join('')}</div>`)
+        .map((row) => `<div style="display:flex;gap:${pt(QUOTE.gap)};margin-bottom:${pt(QUOTE.gap)};break-inside:${quoteRowEstimate(row, w) <= pageBody ? 'avoid' : 'auto'}">${row.map((it) => box(it, row.length === 2 || isHalf(it) ? `calc(50% - ${pt(QUOTE.gap / 2)})` : '100%')).join('')}</div>`)
         .join('')}</div>`;
     }
     case 'callout': {

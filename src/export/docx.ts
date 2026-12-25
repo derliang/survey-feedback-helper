@@ -4,7 +4,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
 import { imageMime } from './image';
-import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn } from './model';
+import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteRowEstimate, quoteText, inkOn } from './model';
 
 const docxType = (b: Uint8Array): 'jpg' | 'png' => (imageMime(b) === 'image/jpeg' ? 'jpg' : 'png');
 
@@ -327,7 +327,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
         const two = row.length === 2 || isHalf(row[0]!);
         const cells = two ? [cellOf(row[0]!, half), gapCell(), row[1] ? cellOf(row[1], half) : new TableCell({ width: { size: tw(half), type: WidthType.DXA }, borders: cellNoBorders, children: [emptyPara()] })] : [cellOf(row[0]!, w)];
         const grid = two ? [half, QUOTE.gap, half] : [w];
-        out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid.map(tw), layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: true, children: cells })] }));
+        out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid.map(tw), layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: quoteRowEstimate(row, w) <= P.h - P.mt - P.mb, children: cells })] }));
         sp(QUOTE.gap);
       }
       sp(b.after ?? 0);
