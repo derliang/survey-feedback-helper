@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tableFromCsv } from '../core';
 import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
 import { analyzeColumns, detectScale } from './columns';
-import { classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from './output';
+import { classSummaryInput, displayTopic, opinionReport, opinionSheets, openKey, personalInputs, voteReport, voteSheets } from './output';
 import { classDocFromTemplate, personalDocFromTemplate } from './render';
 import { tablesOf } from '../export/test-support';
 import { builtinTemplates } from '../editor/builtin';
@@ -69,24 +69,27 @@ describe('意見調查 Word／PDF 報告有評分題分布（#308）與自訂量
     const i = doc.blocks.findIndex((b) => b.type === 'heading' && b.text === heading);
     return doc.blocks.slice(i + 1).find((b) => b.type === 'table' || b.type === 'heading');
   };
-  it('評分題後面有分數分布表，列數等於量表點數', () => {
+  it('評分題後面有分數與人數表（分數橫排）與比例條', () => {
     const s = session(OPINION, OPINION_ROLES, 'opinion');
     const qs = opinionQuestions(s, defaultStatsOpts());
     const t = tableAfter(opinionReport(s, qs, emptyReview('s1')), '滿意度');
     expect(t?.type).toBe('table');
     if (t?.type !== 'table') return;
-    expect(t.header).toEqual(['分數', '人數', '比例']);
-    expect(t.rows).toHaveLength(s.scale.max - s.scale.min + 1);
-    expect(t.rows.at(-1)).toEqual([String(s.scale.max), '2', '40%']);
+    const points = s.scale.max - s.scale.min + 1;
+    expect(t.header).toEqual(['分數', ...Array.from({ length: points }, (_, i) => String(s.scale.min + i))]);
+    expect(t.rows).toHaveLength(1);
+    expect(t.rows[0]!.at(-1)).toBe('2');
+    const bar = opinionReport(s, qs, emptyReview('s1')).blocks.find((b) => b.type === 'stack');
+    expect(bar?.type === 'stack' && bar.segments.map((x) => x.count).reduce((a, c) => a + c, 0)).toBe(5);
   });
   it('有自訂量表標籤時，報告與 Excel 都帶標籤；沒自訂時維持只有分數', () => {
     const base = session(OPINION, OPINION_ROLES, 'opinion');
     const labels = Array.from({ length: base.scale.max - base.scale.min + 1 }, (_, i) => ({ value: base.scale.min + i, label: `第${i + 1}級` }));
     const s = { ...base, scaleLabels: labels };
     const qs = opinionQuestions(s, defaultStatsOpts());
-    const t = tableAfter(opinionReport(s, qs, emptyReview('s1')), '滿意度');
-    if (t?.type !== 'table') throw new Error('應有分布表');
-    expect(t.rows.at(-1)![0]).toBe(`${s.scale.max} 第${labels.length}級`);
+    const bar = opinionReport(s, qs, emptyReview('s1')).blocks.find((b) => b.type === 'stack');
+    if (bar?.type !== 'stack') throw new Error('應有比例條');
+    expect(bar.segments.at(-1)!.label).toBe(`${s.scale.max} 第${labels.length}級`);
     const detail = opinionSheets(qs, emptyReview('s1'), s.scale.min, labels).find((x) => x.name === '選項與分布')!;
     expect(detail.rows[0]!.map((c) => (typeof c === 'object' && c ? c.v : c))).toEqual(['題目', '選項或分數', '人數', '比例', '量表標籤']);
     const row = detail.rows.find((r) => r[0] === '滿意度' && r[1] === s.scale.max)!;
@@ -103,7 +106,7 @@ describe('標題與檔名不帶「(回覆)」（#298）', () => {
     expect(displayTopic(s)).toBe('分組專題報告');
     const qs = opinionQuestions(s, defaultStatsOpts());
     const rep = opinionReport(s, qs, emptyReview('s1'));
-    expect(rep.title).toBe('分組專題報告 統計報告');
+    expect(rep.title).toBe('分組專題報告 班級報告');
     expect(JSON.stringify(rep)).not.toContain('(回覆)');
     const vs = session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote', { name: '班級幹部選舉 (回覆)' });
     expect(JSON.stringify(voteReport(vs, runVote(vs, defaultStatsOpts())))).not.toContain('(回覆)');
@@ -202,5 +205,64 @@ describe('意見調查的反向題（Issue #365）', () => {
     expect(JSON.stringify(opinionReport(s, qs, emptyReview('s1')).blocks)).toContain('已反向計分');
     const plain = opinionQuestions(s, defaultStatsOpts());
     expect(JSON.stringify(opinionReport(s, plain, emptyReview('s1')).blocks)).not.toContain('已反向計分');
+  });
+});
+
+describe('意見調查報告版面（5.45 A）', () => {
+  const CSV = ['喜歡的方式,活動,滿意度,想說的', '實作,"手作, 閱讀",5,多做實驗', '實作,手作,4,多做實驗 ', '講述,閱讀,2,作業少一點', '討論,"手作, 籃球",4,', '實作,手作,1,進度太快'].join('\n');
+  const ROLES = { 喜歡的方式: 'choice', 活動: 'choice', 滿意度: 'score', 想說的: 'comment' };
+  const make = () => {
+    const s = session(CSV, ROLES, 'opinion', { name: '期末意見調查' });
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    return { s, qs, doc: opinionReport(s, qs, emptyReview('s1'), { school: '○○中學', date: new Date(2026, 11, 24) }) };
+  };
+
+  it('頁首、副標、頁尾與摘要數字卡', () => {
+    const { doc } = make();
+    expect(doc.deco).toMatchObject({ headerText: '期末意見調查', headerRight: '班級報告 · 教師版' });
+    expect(doc.footerText).toBe('○○中學 · 問卷回饋小幫手');
+    expect(JSON.stringify(doc.blocks)).toContain('5 份回覆 · 4 題 · 產生日期 2026/12/24');
+    const kpis = doc.blocks.find((b) => b.type === 'kpis');
+    expect(kpis?.type === 'kpis' && kpis.cards.map((c) => [c.value, c.note])).toEqual([
+      ['3.2', '中位數 4 · 5 人作答'],
+      ['60%', '3 人'],
+      ['實作', '3 人 · 60%'],
+      ['4 則', '1 人沒填'],
+    ]);
+  });
+
+  it('重點發現是固定句型，最多 3 條', () => {
+    const f = make().doc.blocks.find((b) => b.type === 'bullets');
+    expect(f?.type === 'bullets' && f.items).toEqual(['喜歡的方式最多人選「實作」（60%）。', '活動以「手作」最多（80%）。', '滿意度平均 3.2，60% 給最高兩級，40% 給最低兩級。']);
+  });
+
+  it('量表不到 4 級：只有平均；並列最多時選項全列', () => {
+    const s = session(['方式,分數', '甲,1', '乙,2', '甲,3', '乙,3'].join('\n'), { 方式: 'choice', 分數: 'score' }, 'opinion', { scale: { min: 1, max: 3 } });
+    const doc = opinionReport(s, opinionQuestions(s, defaultStatsOpts()), emptyReview('s1'));
+    const f = doc.blocks.find((b) => b.type === 'bullets');
+    expect(f?.type === 'bullets' && f.items).toEqual(['方式最多人選「甲」、「乙」（50%）。', '分數平均 2.3。']);
+    const kpis = doc.blocks.find((b) => b.type === 'kpis');
+    expect(kpis?.type === 'kpis' && kpis.cards.map((c) => c.value)).toEqual(['2.3', '甲、乙']);
+  });
+
+  it('相同留言合併計次並依次數排序，隱藏的不列', () => {
+    const { s, qs } = make();
+    const review = emptyReview('s1');
+    const comment = qs.find((q) => q.kind === 'comment')!;
+    review.status[openKey(comment.col.index, 4)] = 'hide';
+    const q = opinionReport(s, qs, review).blocks.find((b) => b.type === 'quotes');
+    expect(q?.type === 'quotes' && q.quotes).toEqual([{ text: '多做實驗', count: 2 }, { text: '作業少一點', count: 1 }]);
+  });
+});
+
+describe('反向題在摘要與重點發現要看得出是反向計分後的數字（PR #433 審查）', () => {
+  it('重點發現與兩張摘要卡都標「已反向計分」', () => {
+    const s = session(['上課很無聊', '1', '1', '2', '1'].join('\n'), { 上課很無聊: 'score' }, 'opinion', { scale: { min: 1, max: 5 } });
+    const o = { ...defaultStatsOpts(), reversed: [0] };
+    const doc = opinionReport(s, opinionQuestions(s, o), emptyReview('s1'));
+    const f = doc.blocks.find((b) => b.type === 'bullets');
+    expect(f?.type === 'bullets' && f.items[0]).toContain('上課很無聊（已反向計分）平均');
+    const kpis = doc.blocks.find((b) => b.type === 'kpis');
+    expect(kpis?.type === 'kpis' && kpis.cards.map((c) => c.label)).toEqual(['上課很無聊（1～5，已反向計分）', '給 4–5 分（已反向計分）']);
   });
 });

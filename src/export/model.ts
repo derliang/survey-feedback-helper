@@ -19,6 +19,8 @@ export type Align = 'left' | 'center' | 'right';
 interface BlockBase {
   before?: number;
   after?: number;
+  /** 和下一個區塊放在同一頁（小節說明行、比例條）。 */
+  keepNext?: boolean;
   /** 區塊底色（標題、文字區塊用；PDF 畫成色塊，Word 改為段落網底）。 */
   bg?: string;
 }
@@ -63,7 +65,8 @@ export const PLAIN = { ink: '#33291f', head: '#66554a', rule: '#ead9c3' } as con
 export interface BarsBlock extends BlockBase {
   type: 'bars';
   /** mark：在條上畫一條刻線（0～1，例如班級平均）；note：數值右邊的小欄（例如和班級平均的差）。 */
-  rows: { label: string; text: string; ratio: number; mark?: number; note?: string; noteColor?: string }[];
+  /** color：這一列自己的條色（沒給用整塊的 color）。 */
+  rows: { label: string; text: string; ratio: number; mark?: number; note?: string; noteColor?: string; color?: string }[];
   labelW: number;
   valueW: number;
   color: string;
@@ -128,7 +131,17 @@ export interface KpisBlock extends BlockBase {
   type: 'kpis';
   cards: { label: string; value: string; note?: string; main?: boolean }[];
 }
-export type Block = KpisBlock | HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
+/** 量表比例條（5.45 A）：各分數一段，段內寫百分比，上方圖例。 */
+export interface StackBlock extends BlockBase {
+  type: 'stack';
+  segments: { label: string; count: number; color: string }[];
+}
+/** 開放題留言（5.45 A）：框成兩欄，太長的獨占一列；count > 1 標「× 次數」。 */
+export interface QuotesBlock extends BlockBase {
+  type: 'quotes';
+  quotes: { text: string; count: number }[];
+}
+export type Block = StackBlock | QuotesBlock | KpisBlock | HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
 
 /** 頁面裝飾：背景色、頁框、頁首文字、Logo（每頁都畫）。 */
 export interface PageDeco {
@@ -218,6 +231,10 @@ export function normalizeDoc(doc: DocModel): DocModel {
         return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), value: n(c.value) })) };
       case 'callout':
         return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
+      case 'stack':
+        return { ...b, segments: b.segments.map((x) => ({ ...x, label: n(x.label) })) };
+      case 'quotes':
+        return { ...b, quotes: b.quotes.map((x) => ({ ...x, text: n(x.text) })) };
       case 'kpis':
         return { ...b, cards: b.cards.map((c) => ({ ...c, label: n(c.label), value: n(c.value), ...(c.note !== undefined ? { note: n(c.note) } : {}) })) };
       case 'bars':
@@ -275,6 +292,57 @@ export const RUN = { size: 9, lh: 14, ruleGap: 14, color: '#66554a', rule: '#ead
 /** 表格儲存格換行時的行高（PDF 與 Word 共用，#290）：單行時列高仍是 rowH，多行時列高 = 行數 × 行高 ＋ 上下留白。 */
 export const cellLineH = (size: number): number => Math.round(size * 1.45);
 
+/** 比例條與留言框的尺寸（PDF、Word、列印共用）。 */
+export const STACK = { h: 22, gap: 1.5, size: 10, legendSize: 9, legendLh: 14, swatch: 8, legendGap: 12 };
+export const QUOTE = { padX: 11, padY: 7, gap: 7, radius: 7, size: 10.5, lh: 16, countW: 30, edge: '#ead9c3' };
+/** 一則留言框裡的文字（含引號）。 */
+export const quoteText = (t: string): string => `「${t}」`;
+export const quoteCount = (n: number): string => (n > 1 ? `× ${n}` : '');
+
+/** 橘→灰→藍的五個色標，量表級數不是 5 時線性內插。 */
+const SCALE_STOPS = ['#cf5f12', '#eaa06a', '#ddd5c8', '#7f9be3', '#2554d8'];
+export function scaleColor(i: number, n: number): string {
+  const t = n <= 1 ? 1 : (i / (n - 1)) * (SCALE_STOPS.length - 1);
+  const lo = Math.floor(t);
+  const hi = Math.min(SCALE_STOPS.length - 1, lo + 1);
+  const rgb = (h: string) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+  const a = rgb(SCALE_STOPS[lo]!),
+    b = rgb(SCALE_STOPS[hi]!);
+  return `#${a.map((v, k) => Math.round(v + (b[k]! - v) * (t - lo)).toString(16).padStart(2, '0')).join('')}`;
+}
+/** 色塊上的字色：深色底用白字。 */
+export const inkOn = (hex: string): string => {
+  const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)) as [number, number, number];
+  return r * 0.299 + g * 0.587 + b * 0.114 < 140 ? '#ffffff' : '#33291f';
+};
+
+/**
+ * 留言分列：兩則一列，太長的獨占一列。用字寬估算（中日韓算一個字寬、其他 0.55），
+ * 三個輸出器才會分出一樣的列。
+ */
+export function quoteRows<T extends { text: string; count: number }>(items: T[], width: number): T[][] {
+  const half = (width - QUOTE.gap) / 2 - QUOTE.padX * 2 - QUOTE.countW;
+  const long = (t: string) => [...quoteText(t)].reduce((a, c) => a + (c.charCodeAt(0) < 0x2e80 ? 0.55 : 1), 0) * QUOTE.size > half || t.includes('\n');
+  const rows: T[][] = [];
+  let open: T[] | null = null;
+  for (const it of items) {
+    if (long(it.text)) rows.push([it]);
+    else if (open) {
+      open.push(it);
+      open = null;
+    } else rows.push((open = [it]));
+  }
+  return rows;
+}
+
+/** 留言框一列的估計高度（Word 與列印版用來判斷能不能整框放在同一頁）。 */
+export function quoteRowEstimate(row: { text: string; count: number }[], width: number): number {
+  const cw = row.length === 2 ? (width - QUOTE.gap) / 2 : width;
+  const inner = cw - QUOTE.padX * 2 - QUOTE.countW;
+  const lines = (t: string) => quoteText(t).split('\n').reduce((a, p) => a + Math.max(1, Math.ceil(([...p].reduce((x, c) => x + (c.charCodeAt(0) < 0x2e80 ? 0.55 : 1), 0) * QUOTE.size) / inner)), 0);
+  return QUOTE.padY * 2 + Math.max(...row.map((it) => lines(it.text))) * QUOTE.lh;
+}
+
 export const TONES = {
   praise: { fill: '#e3f3e6', bar: '#2f8f4e', ink: '#1d5c33' },
   hint: { fill: '#fff1d6', bar: '#c98512', ink: '#7a4f00' },
@@ -315,6 +383,8 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
       add(reg, b.subtitle);
     } else if (b.type === 'stats') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label)));
     else if (b.type === 'kpis') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label), add(reg, it.note)));
+    else if (b.type === 'stack') b.segments.forEach((x) => (add(reg, x.label), add(bol, '%')));
+    else if (b.type === 'quotes') b.quotes.forEach((x) => (add(reg, quoteText(x.text)), add(bol, quoteCount(x.count))));
     else if (b.type === 'bars') {
       add(reg, b.legend ?? '');
       b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text), add(bol, r.note ?? '')));

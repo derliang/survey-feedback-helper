@@ -2,7 +2,7 @@
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
 import { imageMime } from './image';
-import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteRowEstimate, quoteText, inkOn } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -16,7 +16,7 @@ function b64(b: Uint8Array): string {
 const png = (b: Uint8Array): string => `data:${imageMime(b) ?? 'image/png'};base64,${b64(b)}`;
 
 function blockHtml(b: Block, doc: DocModel, w: number): string {
-  const sp = `${b.before ? `margin-top:${pt(b.before)};` : ''}margin-bottom:${pt(b.after ?? 0)};`;
+  const sp = `${b.before ? `margin-top:${pt(b.before)};` : ''}margin-bottom:${pt(b.after ?? 0)};${b.keepNext ? 'break-after:avoid;' : ''}`;
   switch (b.type) {
     case 'heading':
       return `<div style="${sp}font-size:${pt(b.size)};line-height:${pt(Math.round(b.size * 1.5))};font-weight:700;color:${b.color ?? '#222'};${b.bg ? `background:${b.bg};padding:0 ${pt(GEO.textPad)};` : ''}break-after:avoid">${nl(b.text)}</div>`;
@@ -58,6 +58,25 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       return `<div style="${sp}display:flex;gap:${pt(KPI.gap)};align-items:stretch;break-inside:avoid">${b.cards
         .map((c) => `<div style="flex:${c.main ? KPI.mainWeight : 1} 1 0;min-width:0;overflow-wrap:anywhere;padding:${pt(KPI.padY)} ${pt(KPI.padX)};border-radius:${pt(KPI.radius)};background:${c.main ? '#ffecd2' : '#fff'};border:0.75pt solid ${c.main ? '#ffecd2' : '#ead9c3'}"><div style="font-size:${pt(KPI.labelSize)};line-height:${pt(KPI.labelLh)};color:${RUN.color}">${esc(c.label)}</div><div style="font-size:${pt(c.main ? KPI.mainSize : KPI.valueSize)};line-height:${pt(KPI.valueLh)};font-weight:700;color:${c.main ? HERO_FILL : PLAIN.ink}">${esc(c.value)}</div>${c.note ? `<div style="font-size:${pt(KPI.noteSize)};line-height:${pt(KPI.noteLh)};color:${RUN.color}">${esc(c.note)}</div>` : ''}</div>`)
         .join('')}</div>`;
+    case 'stack': {
+      const total = b.segments.reduce((a, s) => a + s.count, 0) || 1;
+      return `<div style="${sp}break-inside:avoid"><div style="display:flex;flex-wrap:wrap;gap:0 ${pt(STACK.legendGap)};margin-bottom:4pt;font-size:${pt(STACK.legendSize)};line-height:${pt(STACK.legendLh)};color:${RUN.color}">${b.segments
+        .map((s) => `<span style="overflow-wrap:anywhere"><i style="display:inline-block;width:${pt(STACK.swatch)};height:${pt(STACK.swatch)};background:${s.color};margin-right:4pt"></i>${esc(s.label)}</span>`)
+        .join('')}</div><div style="display:flex;gap:${pt(STACK.gap)};height:${pt(STACK.h)}">${b.segments
+        .filter((s) => s.count > 0)
+        .map((s) => `<span style="flex:${s.count} 1 0;min-width:0;overflow:hidden;background:${s.color};color:${inkOn(s.color)};font-size:${pt(STACK.size)};font-weight:700;line-height:${pt(STACK.h)};text-align:center">${(s.count / total) * w >= 30 ? `${Math.round((s.count / total) * 100)}%` : ''}</span>`)
+        .join('')}</div></div>`;
+    }
+    case 'quotes': {
+      const P = pageOf(doc);
+      const pageBody = P.h - P.mt - P.mb;
+      const isHalf = (it: { text: string; count: number }) => quoteRows([it, { text: '', count: 1 }], w).length === 1;
+      const box = (it: { text: string; count: number }, width: string) =>
+        `<div style="width:${width};display:flex;gap:6pt;justify-content:space-between;padding:${pt(QUOTE.padY)} ${pt(QUOTE.padX)};border:0.75pt solid ${QUOTE.edge};border-radius:${pt(QUOTE.radius)};background:#fff;font-size:${pt(QUOTE.size)};line-height:${pt(QUOTE.lh)};color:${PLAIN.ink}"><span style="min-width:0;overflow-wrap:anywhere">${nl(quoteText(it.text))}</span>${it.count > 1 ? `<b style="flex:none;color:${HERO_FILL}">${quoteCount(it.count)}</b>` : ''}</div>`;
+      return `<div style="${sp}">${quoteRows(b.quotes, w)
+        .map((row) => `<div style="display:flex;gap:${pt(QUOTE.gap)};margin-bottom:${pt(QUOTE.gap)};break-inside:${quoteRowEstimate(row, w) <= pageBody ? 'avoid' : 'auto'}">${row.map((it) => box(it, row.length === 2 || isHalf(it) ? `calc(50% - ${pt(QUOTE.gap / 2)})` : '100%')).join('')}</div>`)
+        .join('')}</div>`;
+    }
     case 'callout': {
       const t = TONES[b.tone];
       return `<div style="${sp}background:${t.fill};border-left:${pt(GEO.calloutBar)} solid ${t.bar};padding:${pt(GEO.calloutPad)};break-inside:avoid">${b.title ? `<div style="font-size:${pt(GEO.calloutSize)};font-weight:700;color:${t.ink};line-height:${pt(GEO.calloutTitleLh)}">${nl(b.title)}</div>` : ''}<div style="font-size:${pt(GEO.calloutSize)};line-height:${pt(doc.lineH)}">${nl(b.text)}</div></div>`;
@@ -66,7 +85,7 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       return `<div style="${sp}">${b.legend ? `<div style="font-size:9pt;line-height:${pt(BAR_LEGEND_H)};color:${PLAIN.head}">${esc(b.legend)}</div>` : ''}${b.rows
         .map(
           (r) =>
-            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)};flex:none;overflow-wrap:anywhere">${esc(r.label)}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
+            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)};flex:none;overflow-wrap:anywhere">${esc(r.label)}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${r.color ?? b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
         )
         .join('')}</div>`;
     case 'columns': {

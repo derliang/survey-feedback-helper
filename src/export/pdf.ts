@@ -4,7 +4,7 @@
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { imageMime } from './image';
 import { wrap } from './layout';
-import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, type KpisBlock, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN } from './model';
+import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, type KpisBlock, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn, type StackBlock, type QuotesBlock } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -158,12 +158,43 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         ...c,
         w: widths[i]!,
         labels: wrap(c.label, mw(regular, KPI.labelSize), iw),
+        // 長選項名稱在卡片內換行，不超出版心
+        values: wrap(c.value, mw(bold, c.main ? KPI.mainSize : KPI.valueSize), iw),
         notes: c.note ? wrap(c.note, mw(regular, KPI.noteSize), iw) : [],
       };
     });
-    const h = KPI.padY * 2 + KPI.valueLh + Math.max(0, ...cards.map((c) => c.labels.length * KPI.labelLh + c.notes.length * KPI.noteLh));
+    const h = KPI.padY * 2 + Math.max(0, ...cards.map((c) => c.labels.length * KPI.labelLh + c.values.length * KPI.valueLh + c.notes.length * KPI.noteLh));
     return { cards, h };
   };
+
+  /** 比例條的圖例：放不下就換行；每項不拆開。 */
+  const legendRows = (b: StackBlock, w: number) => {
+    const rows: { s: StackBlock['segments'][number]; x: number; lines: string[] }[][] = [[]];
+    let cx = 0;
+    for (const s of b.segments) {
+      const lead = STACK.swatch + 4;
+      const lines = wrap(s.label, mw(regular, STACK.legendSize), w - lead);
+      const iw = lead + Math.max(0, ...lines.map((l) => regular.widthOfTextAtSize(l, STACK.legendSize)));
+      if (cx > 0 && cx + iw > w) {
+        rows.push([]);
+        cx = 0;
+      }
+      rows[rows.length - 1]!.push({ s, x: cx, lines });
+      cx += iw + STACK.legendGap;
+    }
+    return rows.map((items) => ({ items, h: Math.max(1, ...items.map((i) => i.lines.length)) * STACK.legendLh }));
+  };
+  const stackHeight = (b: StackBlock, w: number) => legendRows(b, w).reduce((a, r) => a + r.h, 0) + 4 + STACK.h;
+
+  /** 留言框每列的換行結果與列高。 */
+  const quoteLayout = (b: QuotesBlock, w: number) =>
+    quoteRows(b.quotes, w).map((row) => {
+      const cw = row.length === 2 || (row.length === 1 && isHalf(row[0]!, w)) ? (w - QUOTE.gap) / 2 : w;
+      const cells = row.map((it) => ({ count: quoteCount(it.count), lines: wrap(quoteText(it.text), mw(regular, QUOTE.size), cw - QUOTE.padX * 2 - (it.count > 1 ? QUOTE.countW : 0)) }));
+      return { cw, cells, h: QUOTE.padY * 2 + Math.max(1, ...cells.map((c) => c.lines.length)) * QUOTE.lh };
+    });
+  /** 單獨一則但屬於短留言（最後落單的）也只佔半欄。 */
+  const isHalf = (it: QuotesBlock['quotes'][number], w: number) => quoteRows([it, { text: '', count: 1 }], w).length === 1;
 
   /** 區塊高度（含前後間距），不分頁。多欄取最高的一欄。 */
   const heightOf = (b: Block, w: number): number => {
@@ -198,6 +229,10 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         return GEO.statsH + sp;
       case 'kpis':
         return kpiLayout(b, w).h + sp;
+      case 'stack':
+        return stackHeight(b, w) + sp;
+      case 'quotes':
+        return quoteLayout(b, w).reduce((a, r) => a + r.h + QUOTE.gap, 0) + sp;
       case 'callout': {
         const t = b.title ? GEO.calloutTitleLh : 0;
         return GEO.calloutPad * 2 + t + calloutLines(b, w).length * lineH + sp;
@@ -216,15 +251,22 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   };
 
   /** 整塊搬頁、不在中間換頁的區塊。 */
-  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'kpis' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
+  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'kpis' || b.type === 'stack' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
   /** 比一頁還高的提示卡改成分段畫（#291），不整塊搬頁。 */
   const splitCallout = (b: Block, w: number): boolean => b.type === 'callout' && heightOf({ ...b, before: 0, after: 0 }, w) > pageAvail;
   /** 標題後面至少要跟著一起放得下的高度（#300）：表格＝表頭＋第一列、圖片＝整張、整塊搬頁的區塊＝整塊（比一頁高就退回一行）。 */
-  const keepWithNext = (next: Block | undefined, w: number): number => {
+  const keepWithNext = (rest: Block[], w: number): number => {
+    const next = rest[0];
     if (!next) return lineH;
+    if (next.keepNext && rest.length > 1) return heightOf(next, w) + keepWithNext(rest.slice(1), w);
     if (next.type === 'table') {
       const t = tableLayout(next, w);
       return (next.before ?? 0) + t.header.h + (t.rows[0]?.h ?? 0);
+    }
+    if (next.type === 'quotes') {
+      // 第一框比一頁還高時會分段畫，只要放得下一行就接在標題後面
+      const h = quoteLayout(next, w)[0]?.h ?? 0;
+      return (next.before ?? 0) + (h <= pageAvail ? h : QUOTE.padY * 2 + QUOTE.lh);
     }
     if (next.type === 'image') return (next.before ?? 0) + Math.min(next.h, (next.h * w) / Math.max(next.w, w));
     if (next.type === 'callout' && splitCallout(next, w)) return (next.before ?? 0) + GEO.calloutPad + (next.title ? GEO.calloutTitleLh : 0) + lineH;
@@ -236,9 +278,10 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   };
 
   /** 畫一個區塊。paginate = true：整頁流動（可換頁）；false：在欄位或卡片內，位置固定、不換頁。 */
-  const drawBlock = async (b: Block, x: number, w: number, paginate: boolean, next?: Block): Promise<void> => {
+  const drawBlock = async (b: Block, x: number, w: number, paginate: boolean, rest: Block[] = []): Promise<void> => {
     const ens = paginate ? ensure : () => undefined;
     if (isAtomic(b) && !(paginate && splitCallout(b, w))) ens(heightOf(b, w));
+    if (b.keepNext && paginate) ens(heightOf(b, w) + keepWithNext(rest, w));
     if (b.type !== 'pagebreak') y += b.before ?? 0;
     switch (b.type) {
       case 'heading':
@@ -248,7 +291,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         // 標題不可孤零零留在頁尾：至少要連同下一個區塊的開頭（表格兩列／一行文字）一起放得下
         if (b.type === 'heading' && paginate) {
           const lines = wrap(b.text, mw(font, b.size), w - (b.bg ? GEO.textPad * 2 : 0)).length;
-          ens(lh * lines + (b.after ?? 0) + keepWithNext(next, w));
+          ens(lh * lines + (b.after ?? 0) + keepWithNext(rest, w));
         }
         const pad = b.bg ? GEO.textPad : 0;
         for (const ln of wrap(b.text, mw(font, b.size), w - pad * 2)) {
@@ -397,8 +440,10 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
             ty += KPI.labelLh;
           }
           const size = c.main ? KPI.mainSize : KPI.valueSize;
-          text(c.value, tx, ty, KPI.valueLh, size, bold, c.main ? HERO_FILL : PLAIN.ink);
-          ty += KPI.valueLh;
+          for (const ln of c.values) {
+            text(ln, tx, ty, KPI.valueLh, size, bold, c.main ? HERO_FILL : PLAIN.ink);
+            ty += KPI.valueLh;
+          }
           for (const ln of c.notes) {
             text(ln, tx, ty, KPI.noteLh, KPI.noteSize, regular, RUN.color);
             ty += KPI.noteLh;
@@ -406,6 +451,61 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
           cx += c.w + KPI.gap;
         }
         y += lay.h + (b.after ?? 0);
+        break;
+      }
+      case 'stack': {
+        for (const row of legendRows(b, w)) {
+          for (const it of row.items) {
+            fillRect(x + it.x, y + (STACK.legendLh - STACK.swatch) / 2, STACK.swatch, STACK.swatch, it.s.color);
+            it.lines.forEach((ln, i) => text(ln, x + it.x + STACK.swatch + 4, y + i * STACK.legendLh, STACK.legendLh, STACK.legendSize, regular, RUN.color));
+          }
+          y += row.h;
+        }
+        y += 4;
+        const total = b.segments.reduce((a, s) => a + s.count, 0) || 1;
+        let cx = x;
+        for (const s of b.segments) {
+          if (!s.count) continue;
+          const sw = (w * s.count) / total;
+          fillRect(cx, y, Math.max(0.5, sw - STACK.gap), STACK.h, s.color);
+          const label = `${Math.round((s.count / total) * 100)}%`;
+          const lw = bold.widthOfTextAtSize(label, STACK.size);
+          // 段太窄就不寫字，人數看下面的表
+          if (lw + 4 <= sw) text(label, cx + (sw - STACK.gap - lw) / 2, y, STACK.h, STACK.size, bold, inkOn(s.color));
+          cx += sw;
+        }
+        y += STACK.h + (b.after ?? 0);
+        break;
+      }
+      case 'quotes': {
+        const limit = P.h - P.mb + 0.01;
+        for (const row of quoteLayout(b, w)) {
+          // 一般情況整框一段畫完；比一頁還高時比照提示卡分段（#291），每段各自成框，次數只標在第一段
+          const split = paginate && row.h > pageAvail;
+          if (!split) ens(row.h);
+          const total = Math.max(1, ...row.cells.map((c) => c.lines.length));
+          let i = 0;
+          do {
+            let n = total - i;
+            if (split) {
+              if (y + QUOTE.padY * 2 + QUOTE.lh > limit) newPage();
+              n = Math.max(1, Math.min(n, Math.floor((limit - y - QUOTE.padY * 2) / QUOTE.lh)));
+            }
+            const h = split ? QUOTE.padY * 2 + n * QUOTE.lh : row.h;
+            let cx = x;
+            for (const c of row.cells) {
+              page.drawSvgPath(roundedRect(cx, y, row.cw, h, QUOTE.radius), { x: 0, y: P.h, color: color('#ffffff'), borderColor: color(QUOTE.edge), borderWidth: 0.75 });
+              c.lines.slice(i, i + n).forEach((ln, k) => text(ln, cx + QUOTE.padX, y + QUOTE.padY + k * QUOTE.lh, QUOTE.lh, QUOTE.size, regular, PLAIN.ink));
+              if (c.count && i === 0) text(c.count, cx + row.cw - QUOTE.padX - bold.widthOfTextAtSize(c.count, QUOTE.size), y + QUOTE.padY, QUOTE.lh, QUOTE.size, bold, HERO_FILL);
+              cx += row.cw + QUOTE.gap;
+            }
+            y += h;
+            i += n;
+            if (split && i < total) newPage();
+          } while (i < total);
+          y += QUOTE.gap;
+        }
+        y += b.after ?? 0;
         break;
       }
       case 'callout': {
@@ -459,7 +559,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
           const top = y + (r.h - GEO.barH) / 2;
           fillRect(trackX, top, trackW, GEO.barH, '#efe8dc');
           const fw = trackW * Math.max(0, Math.min(1, r.ratio));
-          if (fw > 0) fillRect(trackX, top, fw, GEO.barH, b.color);
+          if (fw > 0) fillRect(trackX, top, fw, GEO.barH, r.color ?? b.color);
           if (r.mark !== undefined) fillRect(trackX + trackW * Math.max(0, Math.min(1, r.mark)) - 1, top - 2, 2, GEO.barH + 4, BAR_MARK);
           text(r.text, x + w - b.valueW - noteW, y, r.h, 10.5, bold, PLAIN.ink);
           if (r.note) text(r.note, x + w - noteW, y, r.h, 10.5, bold, r.noteColor ?? PLAIN.head);
@@ -476,7 +576,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         let cx = x;
         for (const [i, col] of b.cols.entries()) {
           y = top;
-          for (const [bi, cb] of col.entries()) await drawBlock(cb, cx, ws[i]!, false, col[bi + 1]);
+          for (const [bi, cb] of col.entries()) await drawBlock(cb, cx, ws[i]!, false, col.slice(bi + 1));
           end = Math.max(end, y);
           cx += ws[i]! + gap;
         }
@@ -496,7 +596,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         y += b.after ?? 0;
         continue;
       }
-      await drawBlock(b, P.mx, CW, true, blocks[bi + 1]);
+      await drawBlock(b, P.mx, CW, true, blocks.slice(bi + 1));
     }
   };
   await flow(dropBlankBullets(doc.blocks, new Set(missingChars)));
