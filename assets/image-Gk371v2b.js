@@ -1,0 +1,1 @@
+function e(e){if(e[0]===137&&e[1]===80&&e[2]===78&&e[3]===71)return`image/png`;if(e[0]===255&&e[1]===216&&e[2]===255)return`image/jpeg`}export{e as t};
