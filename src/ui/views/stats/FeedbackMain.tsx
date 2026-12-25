@@ -112,7 +112,7 @@ function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: bool
           </table>
         </div>
         {wide && <p class="hint">{X.lowMark(f1(gap))}</p>}
-        <ImageSave svg={imgSvg} />
+        <ImageSave svg={imgSvg} note={[S.stats.people(summary.targets.length), mean === null ? '' : S.stats.imageMean(f1(mean), session?.scale.min ?? 0, max)].filter(Boolean).join(' · ')} />
       </section>
     </>
   );
@@ -139,6 +139,7 @@ export function FeedbackMain({ summary, sel, wide }: { summary: FeedbackSummary;
       <section class="card">
         <h3>{S.stats.itemsTitle}</h3>
         <Chart
+          note={[`${seatOf(t)} ${personName(t)}`.trim(), S.stats.raters(t.raters), t.total === null ? '' : S.stats.imageMean(f1(t.total), st.session?.scale.min ?? 0, st.session?.scale.max ?? 10)].filter(Boolean).join(' · ')}
           svg={pairedBarsSvg(
             summary.items.map((it, i) => ({ label: it.label, a: t.averageRow[i] ?? null, b: summary.classItemMeans[i] ?? null })),
             { title: S.stats.itemsTitle, max: st.session?.scale.max ?? 10, aName: S.stats.mine, bName: S.stats.classAvg, w },

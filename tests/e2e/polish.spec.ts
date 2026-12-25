@@ -115,16 +115,16 @@ test('動態：彈出面板有進場動畫（≤220ms），減少動態時關閉
   expect(reduced).toBe('none');
 });
 
-test('圖表另存圖片（JPG）', async ({ page }) => {
+test('圖表另存圖片（PNG）', async ({ page }) => {
   await statsPerson(page);
   await page.locator('.stepper').getByRole('button', { name: /統計/ }).click();
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下載這張圖表（JPG）' }).first().click()]);
-  expect(dl.suggestedFilename()).toMatch(/\.jpg$/);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下載這張圖表（PNG）' }).first().click()]);
+  expect(dl.suggestedFilename()).toMatch(/\.png$/);
   const stream = await dl.createReadStream();
   const chunks: Buffer[] = [];
   for await (const c of stream) chunks.push(c as Buffer);
   const bytes = Buffer.concat(chunks);
-  expect(bytes.subarray(0, 3).toString('hex')).toBe('ffd8ff'); // JPEG 檔頭
+  expect(bytes.subarray(0, 3).toString('hex')).toBe('89504e'); // PNG 檔頭
   expect(bytes.length).toBeGreaterThan(1000);
 });
 

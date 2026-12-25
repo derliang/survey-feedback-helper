@@ -89,7 +89,7 @@ describe('xlsx 輸出', () => {
   it('可被自家讀取器讀回（文字與數字）', async () => {
     const inp = fakeClassSummary(5);
     const sheets = await xlsxSource(classSummaryXlsx(inp)).sheets();
-    expect(sheets).toHaveLength(1);
+    expect(sheets.map((x) => x.name)).toEqual(['班級總表', '逐題統計', '留言']);
     const rows = sheets[0]!.rows;
     expect(rows[0]![0]).toContain('班級總表');
     expect(rows[2]).toEqual(['座號', '姓名', ...inp.items, '平均']);
@@ -122,7 +122,7 @@ describe('xlsx 輸出', () => {
   });
   it('列印時表頭每頁重複：workbook.xml 有 _xlnm.Print_Titles（#306）', () => {
     const wb = strFromU8(unzipSync(classSummaryXlsx(fakeClassSummary(3)))['xl/workbook.xml']!);
-    expect(wb).toContain(`<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'班級總表'!$3:$3</definedName></definedNames>`);
+    expect(wb).toContain(`<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'班級總表'!$3:$3</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'逐題統計'!$3:$3</definedName>`);
     const two = strFromU8(unzipSync(buildXlsx([{ name: 'a', rows: [['x']] }, { name: "O'Neil", rows: [['h'], ['x']], printTitleRows: [1, 1] }]))['xl/workbook.xml']!);
     expect(two).toContain(`localSheetId="1">'O''Neil'!$1:$1</definedName>`);
     expect(two.indexOf('<definedNames>')).toBeGreaterThan(two.indexOf('</sheets>'));

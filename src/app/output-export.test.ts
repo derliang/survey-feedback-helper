@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tableFromCsv } from '../core';
 import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
 import { analyzeColumns, detectScale } from './columns';
-import { classSummaryInput, displayTopic, opinionReport, opinionSheets, openKey, personalInputs, voteReport, voteSheets } from './output';
+import { classSummaryInput, displayTopic, opinionReport, opinionSheets, openKey, personalInputs, voteReport, voteSheets, feedbackKey, reportSheetSub } from './output';
 import { classDocFromTemplate, personalDocFromTemplate } from './render';
 import { tablesOf } from '../export/test-support';
 import { builtinTemplates } from '../editor/builtin';
@@ -36,6 +36,56 @@ describe('Excel 列印時表頭每頁重複（#306）', () => {
     for (const sh of opinionSheets(qs, emptyReview('s1'), s.scale.min)) expect(sh.printTitleRows).toEqual([1, 1]);
     const v = runVote(session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote'), defaultStatsOpts());
     for (const sh of voteSheets(v)) expect(sh.printTitleRows).toEqual([1, 1]);
+  });
+});
+
+describe('Excel 版面（5.45 C）', () => {
+  const xlsxSource = async (b: Uint8Array) => (await import('../core/xlsx')).xlsxSource(b);
+  const xml = async (bytes: Uint8Array, n: number) => {
+    const { strFromU8, unzipSync } = await import('fflate');
+    return strFromU8(unzipSync(bytes)[`xl/worksheets/sheet${n}.xml`]!);
+  };
+  const feedback = () => {
+    const s = session(FB, FB_ROLES, 'feedback', { name: '讀書報告' });
+    const summary = runFeedback(s, defaultStatsOpts());
+    const hidden = summary.targets.flatMap((t) => t.comments).find((c) => c.text === '不錯')!;
+    const review = { ...emptyReview('s1'), status: { [feedbackKey(hidden.recordId)]: 'hide' as const } };
+    return classSummaryInput(s, summary, { review, raters: [] }, new Date(2026, 11, 24));
+  };
+
+  it('回饋三張表：標題列、說明列、留言不含隱藏的、凍結到姓名欄、資料橫條', async () => {
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    const bytes = classSummaryXlsx(feedback());
+    const sheets = await (await xlsxSource(bytes)).sheets();
+    expect(sheets.map((x) => x.name)).toEqual(['班級總表', '逐題統計', '留言']);
+    for (const sh of sheets) expect(sh.rows[1]![0]).toContain('4 筆回覆 · 2 人 · 班級總平均');
+    expect(sheets[0]!.rows[1]![0]).toContain('產生日期 2026/12/24');
+    expect(sheets[1]!.rows.slice(2).map((r) => r[0])).toEqual(['項目', '內容', '台風']);
+    const notes = sheets[2]!.rows.slice(3).map((r) => r[2]);
+    expect(notes).toContain('講得很清楚');
+    expect(notes).not.toContain('不錯');
+    const first = await xml(bytes, 1);
+    expect(first).toContain('<pane xSplit="2" ySplit="3" topLeftCell="C4" activePane="bottomRight" state="frozen"/>');
+    // 橫條只蓋學生列（第 4～5 列），不蓋班級平均列
+    expect(first).toContain('<conditionalFormatting sqref="C4:C5"><cfRule type="dataBar"');
+    expect(first.indexOf('</sheetData>')).toBeLessThan(first.indexOf('<conditionalFormatting'));
+    expect(first.indexOf('<conditionalFormatting')).toBeLessThan(first.indexOf('<pageSetup '));
+  });
+
+  it('意見調查與票選加標題列，表頭在第 3 列、每頁重複', async () => {
+    const { buildXlsx, titledSheets } = await import('../export/xlsx');
+    const s = session(OPINION, OPINION_ROLES, 'opinion', { name: '課程調查' });
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const sheets = titledSheets(opinionSheets(qs, emptyReview('s1'), s.scale.min), '課程調查', reportSheetSub(s, qs, new Date(2026, 11, 24)));
+    for (const sh of sheets) expect([sh.freezeRows, sh.printTitleRows]).toEqual([3, [3, 3]]);
+    const bytes = buildXlsx(sheets);
+    const read = await (await xlsxSource(bytes)).sheets();
+    expect(read[1]!.rows.slice(0, 2).map((r) => r[0])).toEqual(['課程調查\u3000選項與分布', '5 筆回覆 · 3 題 · 產生日期 2026/12/24']);
+    expect(await xml(bytes, 2)).toContain(`<conditionalFormatting sqref="D4:D${read[1]!.rows.length}">`);
+
+    const v = runVote(session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote'), defaultStatsOpts());
+    const voteBytes = buildXlsx(titledSheets(voteSheets(v), '幹部選舉', reportSheetSub(s, null)));
+    expect(await xml(voteBytes, 2)).toContain('xSplit="3" ySplit="3" topLeftCell="D4"');
   });
 });
 
@@ -252,6 +302,39 @@ describe('意見調查報告版面（5.45 A）', () => {
     review.status[openKey(comment.col.index, 4)] = 'hide';
     const q = opinionReport(s, qs, review).blocks.find((b) => b.type === 'quotes');
     expect(q?.type === 'quotes' && q.quotes).toEqual([{ text: '多做實驗', count: 2 }, { text: '作業少一點', count: 1 }]);
+  });
+});
+
+describe('票選公告版（5.45 B）', () => {
+  const vote = (csv: string, extra: (o: ReturnType<typeof defaultStatsOpts>) => void = () => {}) => {
+    const s = session(csv, { 填寫者: 'respondentName', 班長: 'choice' }, 'vote', { name: '幹部選舉' });
+    const o = { ...defaultStatsOpts(), seed: 'draw-test' };
+    extra(o);
+    return voteReport(s, runVote(s, o), { school: '○○中學', date: new Date(2026, 11, 24) });
+  };
+  const find = <T extends string>(doc: ReturnType<typeof voteReport>, type: T) => doc.blocks.find((b) => b.type === type) as never;
+
+  it('大字卡、百分比以計入票數為分母、當選列在最前面，第 2 頁有完整票數', () => {
+    const doc = vote(['填寫者,班長', 'A,甲', 'B,乙', 'C,乙', 'D,丙'].join('\n'));
+    expect(JSON.stringify(doc.blocks)).toContain('共 4 張票 · 產生日期 2026/12/24');
+    expect((find(doc, 'winners') as { cards: unknown[] }).cards).toEqual([{ label: '班長 當選', name: '乙', note: '2 票 · 50%' }]);
+    expect((find(doc, 'bars') as { rows: { label: string; tag?: string }[] }).rows.map((r) => [r.label, r.tag])).toEqual([['乙', '當選'], ['丙', undefined], ['甲', undefined]]);
+    expect((find(doc, 'callout') as { text: string }).text).toBe('票數檢查：依目前設定的規則，沒有需要確認的票。無同票，未抽籤。');
+    expect((find(doc, 'signatures') as { labels: string[] }).labels).toEqual(['導師簽名', '公布日期']);
+    const json = JSON.stringify(doc.blocks);
+    expect(json).toContain('計票明細（老師存查）');
+    expect(json).toContain('計入 4 票 · 未投 0');
+    expect(json).toContain('回覆 4 張，排除 0 張，手動調整 0 張。');
+  });
+
+  it('同票抽籤寫出抽籤編號與順序', () => {
+    const doc = vote(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'));
+    expect((find(doc, 'callout') as { text: string }).text).toMatch(/班長同票抽籤，抽籤編號「draw-test」，順序：[甲乙]、[甲乙]。/);
+  });
+
+  it('同票改由老師指定但還沒指定：卡片寫待指定', () => {
+    const doc = vote(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), (o) => (o.voteRules.tie = 'manual'));
+    expect((find(doc, 'winners') as { cards: { name: string }[] }).cards.map((c) => c.name)).toEqual(['待指定']);
   });
 });
 

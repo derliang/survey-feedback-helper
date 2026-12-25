@@ -85,6 +85,10 @@ export function personalFeedbackDoc(inp: PersonalFeedbackInput): DocModel {
 
 export interface ClassSummaryInput {
   school?: string;
+  /** 以下三項只有 Excel 用（5.45 C）：回覆筆數、產生日期、審稿後的教師版留言。 */
+  responses?: number;
+  date?: string;
+  comments?: { class?: string; seat: number | string; name: string; text: string }[];
   className: string;
   topic: string;
   /** 題項名稱（欄）。 */

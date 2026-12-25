@@ -34,6 +34,34 @@ export function toPrintSvg(svg: string): string {
   return out.replace(/(<svg[^>]*>)/, `$1<rect width="${dim[1]}" height="${dim[2]}" style="fill:${PRINT.bg}"/>`);
 }
 
+/**
+ * 另存的圖片版面（5.45 D）：白底，依序是題目、說明列、圖、頁尾（左：學校與程式名；右：日期）。
+ * chart 是 toPrintSvg 之後的圖表。
+ */
+export function chartCardSvg(chart: string, o: { title: string; sub: string; footer: string; date: string }): string {
+  const { w, h } = svgSize(chart);
+  const pad = 24;
+  const inner = w;
+  const outer = inner + pad * 2;
+  const text = (lines: string[], y: number, size: number, lh: number, color: string, extra = '') =>
+    lines.map((l, i) => `<text x="${pad}" y="${f1(y + i * lh + size)}" font-size="${size}"${extra} style="fill:${color}">${esc(l)}</text>`).join('');
+  const title = labelLines(o.title, 22, inner);
+  const sub = labelLines(o.sub, 13, inner);
+  const foot = labelLines(o.footer, 12, inner - 90);
+  const subY = pad + title.length * 30 + 4;
+  const chartY = subY + sub.length * 19 + 12;
+  const lineY = chartY + h + 12;
+  const height = lineY + 10 + foot.length * 17 + pad - 6;
+  const body =
+    text(title, pad, 22, 30, PRINT.ink, ' font-weight="700"') +
+    text(sub, subY, 13, 19, PRINT.muted) +
+    chart.replace('<svg', `<svg x="${pad}" y="${chartY}"`) +
+    `<rect x="${pad}" y="${lineY}" width="${inner}" height="1" style="fill:${PRINT.grid}"/>` +
+    text(foot, lineY + 8, 12, 17, PRINT.muted) +
+    `<text x="${outer - pad}" y="${lineY + 20}" text-anchor="end" font-size="12" style="fill:${PRINT.muted}">${esc(o.date)}</text>`;
+  return wrapSvg(outer, height, o.title, PRINT, body);
+}
+
 /** 圖表尺寸（取自 viewBox）。 */
 export function svgSize(svg: string): { w: number; h: number } {
   const dim = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(svg);
@@ -94,24 +122,30 @@ export interface BarRow {
 }
 
 /** 橫條圖：一列一個選項。 */
-export function barsSvg(rows: readonly BarRow[], o: { title: string; max?: number; w?: number; palette?: Palette; emphasis?: boolean; labelChars?: number }): string {
+export function barsSvg(rows: readonly BarRow[], o: { title: string; max?: number; w?: number; palette?: Palette; emphasis?: boolean }): string {
   const p = o.palette ?? SCREEN;
   const w = o.w ?? 560;
   const rowH = 32;
   const narrow = w < 420;
   const labelW = narrow ? 104 : 150;
   const noteW = narrow ? 84 : 88;
-  const h = Math.max(rows.length, 1) * rowH + 8;
+  // 名稱不截斷（5.45 D）：放不下就換行、那一列加高
+  const names = rows.map((r) => labelLines(r.label, 14, labelW - 8));
+  const heights = names.map((l) => rowHeight(rowH, l.length));
+  const h = (heights.reduce((a, x) => a + x, 0) || rowH) + 8;
+  let at = 4;
   const max = o.max ?? Math.max(1, ...rows.map((r) => r.value));
   const barW = w - labelW - noteW - 8;
   const body = rows
     .map((r, i) => {
-      const y = 4 + i * rowH;
+      // 長條固定在這一列的垂直中央
+      const y = at + (heights[i]! - rowH) / 2;
+      at += heights[i]!;
       const len = Math.max(0, Math.min(1, r.value / max)) * barW;
       const color = r.color ?? (o.emphasis && r.strong === false ? 'var(--bar-muted)' : p.a);
       const fill = p === PRINT && color.startsWith('var') ? '#7f889b' : color;
       return (
-        `<text x="${labelW - 8}" y="${y + 20}" text-anchor="end" font-size="14" style="fill:${p.ink}">${esc(clip(r.label, o.labelChars ?? (narrow ? 6 : 9)))}</text>` +
+        labelText(names[i]!, labelW - 8, y + 15, 14, p.ink) +
         `<rect x="${labelW}" y="${y + 6}" width="${f1(barW)}" height="18" rx="3" style="fill:${p.grid}"/>` +
         `<g class="bar" tabindex="${barTab(i)}" role="img" aria-label="${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}"><title>${esc(r.label)}\u3000${esc(r.note ?? f1(r.value))}</title><rect x="${labelW}" y="${y + 6}" width="${f1(len)}" height="18" rx="3" style="fill:${fill}"/></g>` +
         `<text x="${labelW + barW + 8}" y="${y + 20}" font-size="14" style="fill:${p.ink}">${esc(r.note ?? f1(r.value))}</text>`

@@ -48,10 +48,11 @@ export function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: bool
         {x.invalid > 0 && <Notice kind="warn">{S.stats.invalid(x.invalid)}</Notice>}
         <ScoreHints />
         <Chart
+          note={[S.stats.imageAnswered(x.n), x.mean === null ? '' : S.stats.imageMean(f1(x.mean), scale.min, scale.max)].filter(Boolean).join(' · ')}
           svg={barsSvg(
             // 橫條：高分在上，帶量表文字（如「5 非常同意」）、人數與百分比（稿 12a／12c）
             [...bars].reverse(),
-            { title: q.col.label, max: Math.max(1, x.n), w, labelChars: 8 },
+            { title: q.col.label, max: Math.max(1, x.n), w },
           )}
         />
         <ScaleLabelsEditor />
@@ -70,7 +71,7 @@ export function QuestionMain({ q, wide, reviewTotal }: { q: Question; wide: bool
           {S.stats.multi}
           <span class="hint">{S.stats.multiHelp}</span>
         </label>
-        <Chart svg={barsSvg(x.counts.map((c) => ({ label: c.option, value: c.count, note: `${c.count}${S.paren(pct(c.share))}` })), { title: q.col.label, max: Math.max(1, x.answered), w })} />
+        <Chart note={S.stats.imageAnswered(x.answered)} svg={barsSvg(x.counts.map((c) => ({ label: c.option, value: c.count, note: `${c.count}${S.paren(pct(c.share))}` })), { title: q.col.label, max: Math.max(1, x.answered), w })} />
         {x.others.length > 0 && (
           <section class="card">
             <h3>{S.stats.others}</h3>

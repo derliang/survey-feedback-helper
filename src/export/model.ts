@@ -66,7 +66,7 @@ export interface BarsBlock extends BlockBase {
   type: 'bars';
   /** mark：在條上畫一條刻線（0～1，例如班級平均）；note：數值右邊的小欄（例如和班級平均的差）。 */
   /** color：這一列自己的條色（沒給用整塊的 color）。 */
-  rows: { label: string; text: string; ratio: number; mark?: number; note?: string; noteColor?: string; color?: string }[];
+  rows: { label: string; text: string; ratio: number; mark?: number; note?: string; noteColor?: string; color?: string; tag?: string }[];
   labelW: number;
   valueW: number;
   color: string;
@@ -141,7 +141,17 @@ export interface QuotesBlock extends BlockBase {
   type: 'quotes';
   quotes: { text: string; count: number }[];
 }
-export type Block = StackBlock | QuotesBlock | KpisBlock | HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
+/** 票選公告版（5.45 B）的當選人大字卡：兩張一列。 */
+export interface WinnersBlock extends BlockBase {
+  type: 'winners';
+  cards: { label: string; name: string; note: string }[];
+}
+/** 並排的填寫線（導師簽名、公布日期）。 */
+export interface SignaturesBlock extends BlockBase {
+  type: 'signatures';
+  labels: string[];
+}
+export type Block = WinnersBlock | SignaturesBlock | StackBlock | QuotesBlock | KpisBlock | HeadingBlock | TextBlock | BulletsBlock | TableBlock | ImageBlock | PageBreakBlock | RuleBlock | ColumnsBlock | HeroBlock | StatsBlock | CalloutBlock | BarsBlock;
 
 /** 頁面裝飾：背景色、頁框、頁首文字、Logo（每頁都畫）。 */
 export interface PageDeco {
@@ -231,6 +241,10 @@ export function normalizeDoc(doc: DocModel): DocModel {
         return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), value: n(c.value) })) };
       case 'callout':
         return { ...b, text: n(b.text), ...(b.title !== undefined ? { title: n(b.title) } : {}) };
+      case 'winners':
+        return { ...b, cards: b.cards.map((c) => ({ label: n(c.label), name: n(c.name), note: n(c.note) })) };
+      case 'signatures':
+        return { ...b, labels: b.labels.map(n) };
       case 'stack':
         return { ...b, segments: b.segments.map((x) => ({ ...x, label: n(x.label) })) };
       case 'quotes':
@@ -238,7 +252,7 @@ export function normalizeDoc(doc: DocModel): DocModel {
       case 'kpis':
         return { ...b, cards: b.cards.map((c) => ({ ...c, label: n(c.label), value: n(c.value), ...(c.note !== undefined ? { note: n(c.note) } : {}) })) };
       case 'bars':
-        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text), ...(r.note !== undefined ? { note: n(r.note) } : {}) })), ...(b.legend !== undefined ? { legend: n(b.legend) } : {}) };
+        return { ...b, rows: b.rows.map((r) => ({ ...r, label: n(r.label), text: n(r.text), ...(r.tag !== undefined ? { tag: n(r.tag) } : {}), ...(r.note !== undefined ? { note: n(r.note) } : {}) })), ...(b.legend !== undefined ? { legend: n(b.legend) } : {}) };
       case 'columns':
         return { ...b, cols: b.cols.map((c) => c.map(block)) };
       default:
@@ -343,6 +357,13 @@ export function quoteRowEstimate(row: { text: string; count: number }[], width: 
   return QUOTE.padY * 2 + Math.max(...row.map((it) => lines(it.text))) * QUOTE.lh;
 }
 
+/** 當選人大字卡與填寫線的尺寸（PDF、Word、列印共用）。 */
+export const WINNER = { padX: 10, padY: 9, gap: 8, radius: 7, labelSize: 9.5, labelLh: 14, nameSize: 28, nameLh: 38, noteSize: 9.5, noteLh: 14, fill: '#ffecd2' };
+export const SIGN = { gap: 30, lh: 16, size: 10, lineGap: 5 };
+export const TAG = { color: '#2f6f55', size: 9, gap: 5 };
+/** 大字卡分列：兩張一列，只有一張時佔整列。 */
+export const winnerRows = <T,>(cards: T[]): T[][] => Array.from({ length: Math.ceil(cards.length / 2) }, (_, i) => cards.slice(i * 2, i * 2 + 2));
+
 export const TONES = {
   praise: { fill: '#e3f3e6', bar: '#2f8f4e', ink: '#1d5c33' },
   hint: { fill: '#fff1d6', bar: '#c98512', ink: '#7a4f00' },
@@ -383,11 +404,13 @@ export function collectChars(doc: DocModel): { regular: string; bold: string } {
       add(reg, b.subtitle);
     } else if (b.type === 'stats') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label)));
     else if (b.type === 'kpis') b.cards.forEach((it) => (add(bol, it.value), add(reg, it.label), add(reg, it.note)));
+    else if (b.type === 'winners') b.cards.forEach((c) => (add(reg, c.label), add(bol, c.name), add(reg, c.note)));
+    else if (b.type === 'signatures') b.labels.forEach((t) => add(reg, t));
     else if (b.type === 'stack') b.segments.forEach((x) => (add(reg, x.label), add(bol, '%')));
     else if (b.type === 'quotes') b.quotes.forEach((x) => (add(reg, quoteText(x.text)), add(bol, quoteCount(x.count))));
     else if (b.type === 'bars') {
       add(reg, b.legend ?? '');
-      b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text), add(bol, r.note ?? '')));
+      b.rows.forEach((r) => (add(reg, r.label), add(bol, r.text), add(bol, r.note ?? ''), add(bol, r.tag)));
     }
     else if (b.type === 'callout') {
       add(bol, b.title);

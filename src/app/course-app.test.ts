@@ -182,9 +182,23 @@ describe('選課分組輸出', () => {
   it('分組名單：總表加每課一張加分配紀錄', () => {
     const sheets = listSheets(s2);
     expect(sheets.map((x) => x.name).sort()).toEqual(['總表', '甲課', '乙課', '丙課', '分配紀錄'].sort());
-    expect(sheets[0]!.rows).toHaveLength(1 + 6);
+    expect(sheets[0]!.rows).toHaveLength(3 + 6);
     const seed = sheets.at(-1)!.rows.find((r) => r[0] === '抽籤編號');
     expect(seed?.[1]).toBe('s9');
+  });
+
+  it('分組名單列印版面（5.45 E）：直式、三列抬頭、簽到欄、頁尾抽籤編號與頁次', async () => {
+    const sheets = listSheets(s2, new Date(2026, 11, 24));
+    const one = sheets.find((x) => x.name === '甲課')!;
+    expect(one.rows.slice(0, 3).map((r) => (r[0] as { v: string }).v)).toEqual([expect.stringContaining(' · 分組名單'), expect.stringMatching(/^甲課（\d+／\d+ 人）$/), '指導老師：＿＿＿＿　上課地點：＿＿＿＿']);
+    expect(one.rows[3]!.map((h) => (h as { v: string }).v)).toEqual(['座號', '姓名', '第幾志願', '簽到／備註']);
+    expect([one.portrait, one.printTitleRows, one.footerLeft]).toEqual([true, [4, 4], '抽籤編號 s9 · 2026/12/24']);
+    expect(sheets[0]!.printTitleRows).toEqual([3, 3]);
+    const { buildXlsx } = await import('../export/xlsx');
+    const { strFromU8, unzipSync } = await import('fflate');
+    const xml = strFromU8(unzipSync(buildXlsx([one]))['xl/worksheets/sheet1.xml']!);
+    expect(xml).toContain('orientation="portrait"');
+    expect(xml).toContain('<headerFooter><oddFooter>&amp;L抽籤編號 s9 · 2026/12/24&amp;R第 &amp;P／&amp;N 頁</oddFooter></headerFooter>');
   });
 
   it('待安排：沒分到的人與原因', () => {
