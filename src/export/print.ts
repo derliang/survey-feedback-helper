@@ -1,6 +1,7 @@
 // 桌機備用：瀏覽器列印。PDF 輸出失敗（字型下載不到、記憶體不足）時，把同一份 DocModel 轉成列印用 HTML，
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
+import { imageMime } from './image';
 import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -12,7 +13,7 @@ function b64(b: Uint8Array): string {
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
-const png = (b: Uint8Array): string => `data:image/png;base64,${b64(b)}`;
+const png = (b: Uint8Array): string => `data:${imageMime(b) ?? 'image/png'};base64,${b64(b)}`;
 
 function blockHtml(b: Block, doc: DocModel, w: number): string {
   const sp = `${b.before ? `margin-top:${pt(b.before)};` : ''}margin-bottom:${pt(b.after ?? 0)};`;

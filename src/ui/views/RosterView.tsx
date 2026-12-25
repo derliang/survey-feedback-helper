@@ -229,11 +229,9 @@ export function RosterView() {
                       {c}
                     </th>
                   ))}
-                  <th scope="col" class="sr">
-                    {extra().roster.status}
-                  </th>
-                  <th scope="col" class="sr">
-                    {extra().roster.rowDelCol}
+                  {/* .sr 放在 th 上會讓它脫離表格、把捲動範圍撐寬，所以放在裡面的 span（#425） */}
+                  <th scope="col">
+                    <span class="sr">{extra().roster.rowDelCol}</span>
                   </th>
                 </tr>
               </thead>
@@ -250,8 +248,9 @@ export function RosterView() {
                       </td>
                       <td>
                         <input class="cell" aria-label={extra().roster.rowName(i + 1)} value={r.name} onInput={(e) => edit(i, { name: e.currentTarget.value })} />
+                        {/* 備註放在姓名下面：另開一欄會把姓名與座號擠到只剩一個字（#425） */}
+                        {flagged.has(i) && <span class="tag warn row-note">{flagged.get(i)}</span>}
                       </td>
-                      <td>{flagged.has(i) && <span class="tag warn">{flagged.get(i)}</span>}</td>
                       <td class="row-del">
                         <button
                           class="icbtn"

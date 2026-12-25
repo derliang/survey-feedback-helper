@@ -6,6 +6,7 @@ import type { StudentOverride } from '../editor/overrides';
 import { walk } from '../editor/ops';
 import { asChartKind, chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
 import * as advanced from '../export/advanced';
+import { imageMime } from '../export/image';
 import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel, BAR_MARK, type BarsBlock, type KpisBlock } from '../export/model';
 import { classSummaryTable, scoreTable } from '../export/templates';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
@@ -45,12 +46,13 @@ export function pickTemplates(all: EditorTemplate[], useId: string | null | unde
 /** 輸出頁可選的個人回饋單範本。 */
 export const personalChoices = (all: EditorTemplate[]): EditorTemplate[] => all.filter((t) => t.forKind === 'feedback' && !isSummaryTemplate(t));
 
-/** 圖片參照（資料 URL）→ PNG 位元組；不是 PNG 的略過。 */
-export function dataUrlToPng(url: string | undefined): Uint8Array | undefined {
-  const m = url ? /^data:image\/png;base64,(.*)$/.exec(url) : null;
+/** 圖片參照（資料 URL）→ PNG 或 JPEG 位元組；內容不是這兩種的略過。 */
+export function dataUrlToImage(url: string | undefined): Uint8Array | undefined {
+  const m = url ? /^data:image\/(?:png|jpe?g);base64,(.*)$/.exec(url) : null;
   if (!m) return undefined;
   try {
-    return Uint8Array.from(atob(m[1]!), (c) => c.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(m[1]!), (c) => c.charCodeAt(0));
+    return imageMime(bytes) ? bytes : undefined;
   } catch {
     return undefined;
   }
@@ -193,7 +195,7 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
       version: ctx.version,
       vars,
       slot: (n, b) => slot(n, b),
-      image: (src) => dataUrlToPng(ctx.images?.[src]),
+      image: (src) => dataUrlToImage(ctx.images?.[src]),
       ...(ctx.override ? { override: ctx.override } : {}),
       title,
     }),
@@ -209,7 +211,7 @@ export function classDocFromTemplate(t: EditorTemplate, inp: ClassSummaryInput, 
       version: ctx.version,
       vars,
       slot: (name) => (name === SLOTS.classTable ? classSummaryTable(inp, width) : []),
-      image: (src) => dataUrlToPng(ctx.images?.[src]),
+      image: (src) => dataUrlToImage(ctx.images?.[src]),
       title: tidyFilled(`${inp.className} ${cleanTopic(inp.topic)} 班級總表`),
     }),
   );
