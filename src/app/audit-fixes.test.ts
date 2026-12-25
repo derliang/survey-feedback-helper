@@ -200,14 +200,14 @@ describe('#378 作答幾乎對不到名單的職位不套名單', () => {
   it('贊成／反對照常計票，人名職位仍比對名單', () => {
     const [rule, leader] = runVote(s, defaultStatsOpts()).positions;
     expect(rule!.tally.rows.map((r) => [r.name, r.votes])).toEqual([['贊成', 2], ['反對', 1]]);
-    expect(rule).toMatchObject({ rosterMismatch: true, rosterApplied: false });
-    expect(leader).toMatchObject({ rosterMismatch: false, rosterApplied: true });
+    expect(rule).toMatchObject({ mode: 'text', auto: true });
+    expect(leader).toMatchObject({ mode: 'roster', auto: true });
     expect(leader!.tally.rows).toHaveLength(3); // 0 票者也列出
   });
   it('老師可以改回套用名單', () => {
-    const o = { ...defaultStatsOpts(), rosterVote: { [s.cols[3]!.index]: true } };
+    const o = { ...defaultStatsOpts(), candidates: { [s.cols[3]!.index]: { mode: 'roster' as const } } };
     const rule = runVote(s, o).positions[0]!;
-    expect(rule.rosterApplied).toBe(true);
+    expect(rule).toMatchObject({ mode: 'roster', auto: false });
     expect(rule.tally.invalid).toBe(3);
   });
 });

@@ -2,6 +2,14 @@
 import { type VoteIssueKind } from '../core/vote';
 import { DEFAULT_VOTE_RULES, type VoteRules } from '../core/vote-rules';
 
+/** 票選一題的候選人（DESIGN 5.48）：全班名單／老師自己列的清單／不是人名（照原本作答計票）。 */
+export type CandidateMode = 'roster' | 'list' | 'text';
+export interface CandidateChoice {
+  mode: CandidateMode;
+  /** mode 是 'list' 時的候選人；改成別的模式也留著，切回來不用重打。 */
+  list?: string[];
+}
+
 /** 統計畫面上老師可調的選項（都不含作答內容，換問卷時重設）。 */
 export interface StatsOpts {
   /** 去極端值：每題各去掉最高、最低幾個（0 ＝ 不去）。 */
@@ -21,8 +29,8 @@ export interface StatsOpts {
   ballotOverrides: Record<number, boolean>;
   /** 同票改由老師指定時：職位欄位 index → 指定的當選者。 */
   tieManual: Record<number, string[]>;
-  /** 老師指定這個職位要不要比對學生名單（欄位 index）；沒指定時依作答自動判斷（Issue #378）。 */
-  rosterVote?: Record<number, boolean>;
+  /** 老師指定的候選人（欄位 index）；沒指定時依作答自動判斷（Issue #378、DESIGN 5.48）。 */
+  candidates?: Record<number, CandidateChoice>;
 }
 
 export function defaultStatsOpts(): StatsOpts {

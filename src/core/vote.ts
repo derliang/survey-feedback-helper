@@ -104,6 +104,74 @@ export function pickNames(raw: string | null | undefined): PickName[] {
   return [...out.values()];
 }
 
+/** 一格投票怎麼讀成名字；預設 pickNames（人名），另有 textPickReader、listPickReader（DESIGN 5.48）。 */
+export type PickReader = (raw: string | null | undefined) => PickName[];
+
+const PICK_SEP = /[,，、;；\n]/;
+
+function wholePick(raw: string | null | undefined): PickName[] {
+  const text = cellText(raw ?? null);
+  const key = normalizeName(text);
+  return key === '' ? [] : [{ key, text, seat: null }];
+}
+
+/** 依分隔符號拆開、同一項只留一次；不去座號前綴。 */
+function pieces(raw: string | null | undefined, sep: RegExp): PickName[] {
+  const out = new Map<string, PickName>();
+  for (const n of cellText(raw ?? null).split(sep).flatMap((p) => wholePick(p.trim()))) if (!out.has(n.key)) out.set(n.key, n);
+  return [...out.values()];
+}
+
+/** 帶座號的寫法 → 別人填的同一個名字（比對鍵）；同一個名字配到兩種座號時不併。 */
+function seatVariants(cells: readonly (string | null | undefined)[]): Map<string, string> {
+  const plain = new Set(cells.flatMap(wholePick).map((n) => n.key));
+  const variants = cells
+    .flatMap((c) => [...wholePick(c), ...pieces(c, PICK_SEP)])
+    .map((n) => ({ from: n.key, key: stripSeatPrefix(n.key), text: n.text, seat: prefixSeat(n.text) }))
+    .filter((v) => v.key !== v.from && plain.has(v.key));
+  const clash = clashingKeys(variants);
+  return new Map(variants.filter((v) => !clash.has(v.key)).map((v) => [v.from, v.key]));
+}
+
+/**
+ * 「不是人名」的題目：整格就是一個答案，不去座號前綴，也不因為答案裡有逗號就拆開（「同意，但要調整時間」是一個選項）。
+ * 只有拆開後「每一段」都確定是別的選項時才當成選了好幾項：那一段有人單獨填過，或（Google 複選題的半形逗號）出現在兩種以上的組合裡。
+ *
+ * mergeSeat：「01 王小明」去掉座號後正好等於別人填的「王小明」就算同一人（沒有學生名單可比對時用，使用者 2026-12-26 裁示）；
+ * 沒有對應的名字、或同名卻有兩種座號（「1號方案／2號方案」，#377）時照原文。
+ */
+export function textPickReader(cells: readonly (string | null | undefined)[], mergeSeat = false): PickReader {
+  const known = new Set(cells.flatMap(wholePick).map((n) => n.key));
+  const combos = new Map<string, Set<string>>();
+  for (const c of cells) {
+    const [whole] = wholePick(c);
+    const ps = pieces(c, /,/);
+    if (whole && ps.length > 1) for (const p of ps) combos.set(p.key, (combos.get(p.key) ?? new Set()).add(whole.key));
+  }
+  const merged = mergeSeat ? seatVariants(cells) : new Map<string, string>();
+  for (const [key, inCombos] of combos) if (inCombos.size >= 2) known.add(key);
+  const same = (n: PickName): PickName => ({ ...n, key: merged.get(n.key) ?? n.key });
+  return (raw) => {
+    const whole = wholePick(raw).map(same);
+    // 「1、王小明」整格就是一個人，不看裡面的頓號
+    if (whole.some((n) => merged.has(normalizeName(n.text)))) return whole;
+    const ps = pieces(raw, PICK_SEP).map(same);
+    if (ps.length < 2 || !ps.every((p) => known.has(p.key))) return whole;
+    return [...new Map(ps.map((n) => [n.key, n] as const)).values()];
+  };
+}
+
+/** 「自己打候選人」的題目：整格在清單上就是一項；否則拆開後至少一段在清單上才拆，都不在就保留整格原文（算無效票，畫面要寫出來）。 */
+export function listPickReader(list: readonly string[]): PickReader {
+  const known = new Set(list.map((c) => normalizeName(c)));
+  return (raw) => {
+    const whole = wholePick(raw);
+    if (whole.some((n) => known.has(n.key))) return whole;
+    const ps = pieces(raw, PICK_SEP);
+    return ps.some((p) => known.has(p.key)) ? ps : whole;
+  };
+}
+
 /**
  * 防弊偵測（純函式）：輸出「可疑項目 → 涉及的票」。
  * - multi：同一人多張票
@@ -276,10 +344,15 @@ export interface PositionTally {
   rows: TallyRow[];
   /** 計入的票中，此職位投了名單以外的人（無效票）。 */
   invalid: number;
+  /** 上面那些無效票填了什麼、各幾張（依張數排序）。 */
+  offList: { name: string; votes: number }[];
   /** 計入的票中，此職位沒投（棄權）。 */
   abstain: number;
   validBallots: number;
 }
+
+/** 這個職位的「計入票數」：不含名單（清單）以外的無效票；沒投的仍算在內。 */
+export const countedBallots = (t: Pick<PositionTally, 'validBallots' | 'invalid'>): number => t.validBallots - t.invalid;
 
 /**
  * 計某職位得票。candidates 給定時，名單內 0 票者也列出，名單外的名字算無效票。
@@ -291,6 +364,7 @@ export function tallyPosition(
   inclusion: Inclusion,
   position: string,
   candidates?: readonly string[],
+  read: PickReader = pickNames,
 ): PositionTally {
   const display = new Map<string, string>();
   const counts = new Map<string, number>();
@@ -307,13 +381,14 @@ export function tallyPosition(
   let invalid = 0;
   let abstain = 0;
   let validBallots = 0;
-  const clash = clashingKeys(ballots.flatMap((b) => (byId.get(b.id)?.included ? pickNames(b.picks[position]) : [])));
+  const off = new Map<string, { name: string; votes: number }>();
+  const clash = clashingKeys(ballots.flatMap((b) => (byId.get(b.id)?.included ? read(b.picks[position]) : [])));
   for (const b of ballots) {
     const d = byId.get(b.id);
     if (!d?.included) continue;
     validBallots++;
     const raw = b.picks[position];
-    const names = hasPick(raw) && !d.droppedPositions.includes(position) ? pickNames(raw) : [];
+    const names = hasPick(raw) && !d.droppedPositions.includes(position) ? read(raw) : [];
     if (names.length === 0) {
       abstain++;
       continue;
@@ -334,7 +409,14 @@ export function tallyPosition(
       counts.set(k, (counts.get(k) ?? 0) + 1);
       counted++;
     }
-    if (counted === 0) invalid++;
+    if (counted > 0) continue;
+    invalid++;
+    for (const n of names) {
+      const k = normalizeName(n.text);
+      const o = off.get(k) ?? { name: n.text, votes: 0 };
+      o.votes++;
+      off.set(k, o);
+    }
   }
   for (const [k, sp] of spellings) {
     let best = '';
@@ -348,7 +430,7 @@ export function tallyPosition(
     const prev = rows[i - 1];
     rows.push({ name: display.get(k) as string, votes, rank: prev && prev.votes === votes ? prev.rank : i + 1 });
   });
-  return { position, rows, invalid, abstain, validBallots };
+  return { position, rows, invalid, offList: [...off.values()].sort((a, b) => b.votes - a.votes), abstain, validBallots };
 }
 
 export interface DrawRecord {
@@ -385,7 +467,7 @@ export interface ElectOptions {
  * 依名額決定當選者；名額邊界同票時以種子抽籤（同一種子、同一組同票者永遠同一結果）。
  * 0 票者不當選（名額多於有票者時空缺不補）。
  */
-export function elect(tally: PositionTally, seats: number, seed: string, opts: ElectOptions = {}): Election {
+export function elect(tally: Pick<PositionTally, 'rows'>, seats: number, seed: string, opts: ElectOptions = {}): Election {
   const rows = tally.rows.filter((r) => r.votes > 0);
   const nAlt = Math.max(0, opts.alternates ?? 0);
   const withAlt = (e: Omit<Election, 'alternates' | 'pendingManual'>, pendingManual = false): Election => {

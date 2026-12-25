@@ -1,5 +1,5 @@
 // 從 StatsView.tsx 拆出（#337）。
-import { type VoteResult, voteGuardPending } from '../../../app/analysis';
+import { type VoteResult, isElection, voteGuardPending } from '../../../app/analysis';
 import { setStats, useAppSelector } from '../../../app/store';
 import { strings as S } from '../../strings';
 import { vt } from '../../strings-vote';
@@ -61,7 +61,7 @@ export function VoteRulesCard({ v }: { v: VoteResult }) {
           <ul class="plain-list">
             {v.positions.map((p) => (
               <li key={p.col.index}>
-                {p.col.label}{S.colon}{R.previewElected} {p.election.elected.join(S.listSep) || R.none}
+                {p.col.label}{S.colon}{isElection(p) ? R.previewElected : vt().cand.most} {p.election.elected.join(S.listSep) || R.none}
                 {p.election.alternates.length > 0 && `${S.clauseSep}${R.previewAlt} ${p.election.alternates.join(S.listSep)}`}
               </li>
             ))}

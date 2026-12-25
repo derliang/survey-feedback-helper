@@ -14,6 +14,8 @@ import {
   type VoteIssue,
   type VoteIssueKind,
   type PersonRef,
+  type PickReader,
+  type TallyRow,
   cellText,
   countVoteIssues,
   decideInclusion,
@@ -31,14 +33,16 @@ import {
   summarizeLikert,
   summarizeOpen,
   tallyPosition,
+  textPickReader,
+  listPickReader,
 } from '../core';
 import { type ColumnInfo, personRefs } from './columns';
 import { respondentRefs, rosterStudents } from './progress';
-import { type StatsOpts } from './stats-opts';
+import { type CandidateMode, type StatsOpts } from './stats-opts';
 import type { Session } from './store';
 import { pushTo } from '../core/util';
 
-export { type StatsOpts, defaultStatsOpts, newSeed } from './stats-opts';
+export { type CandidateChoice, type CandidateMode, type StatsOpts, defaultStatsOpts, newSeed } from './stats-opts';
 
 /**
  * 報告回饋統計實際讀到的工作階段欄位（#288）。趨勢等地方只有資料表、沒有完整工作階段時，
@@ -213,10 +217,14 @@ export interface PositionResult {
   election: Election;
   /** 限投一票：這個職位因為填了多人而視為無效的票數。 */
   multiPick: number;
-  /** 這個職位的作答多數不在學生名單上（班規、地點這類票選）。 */
-  rosterMismatch: boolean;
-  /** 這次計票有沒有把名單當候選人。 */
-  rosterApplied: boolean;
+  /** 這次計票用的候選人模式（DESIGN 5.48）。 */
+  mode: CandidateMode;
+  /** 模式是程式依作答判斷的（老師還沒改過）。 */
+  auto: boolean;
+  /** 候選人確定不是人（班規、地點、作品）：不做「同一人當選多個職位」的提示。 */
+  notPeople: boolean;
+  /** 回覆裡出現過的答案與票數（照原文，不比對名單）；「自己打候選人」用它先列好清單。 */
+  answers: TallyRow[];
 }
 
 export interface VoteResult {
@@ -224,12 +232,17 @@ export interface VoteResult {
   issues: VoteIssue[];
   inclusion: Inclusion;
   positions: PositionResult[];
+  /** 有沒有匯入學生名單（沒有就不能選「全班名單」）。 */
+  hasRoster: boolean;
 }
+
+/** 結果的用字：選人的題目（全班名單）寫「當選」，其餘寫「最多票」（DESIGN 5.48）。 */
+export const isElection = (p: Pick<PositionResult, 'mode'>): boolean => p.mode === 'roster';
 
 /** 同一人當選多個職位（不阻擋，只提示；Issue #211）。依姓名在各職位當選名單中出現的次數判斷。 */
 export function multiElected(positions: readonly PositionResult[]): { name: string; positions: string[] }[] {
   const map = new Map<string, string[]>();
-  for (const p of positions) for (const name of new Set(p.election.elected)) pushTo(map, name, p.col.label);
+  for (const p of positions.filter((x) => !x.notPeople)) for (const name of new Set(p.election.elected)) pushTo(map, name, p.col.label);
   return [...map].filter(([, ps]) => ps.length >= 2).map(([name, ps]) => ({ name, positions: ps }));
 }
 
@@ -260,17 +273,31 @@ function mostlyOffRoster(picks: readonly (string | null | undefined)[], names: r
 
 export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string | number, boolean> | null = null): VoteResult {
   const raw = voteBallots(s);
-  const choiceCols = colsOf(s, 'choice');
+  const names = rosterStudents(s).map((st) => st.name);
+  const hasRoster = names.length > 0;
+  const cols = colsOf(s, 'choice').map((col) => {
+    const key = String(col.index);
+    const picks = raw.map((b) => b.picks[key]);
+    const chosen = o.candidates?.[col.index];
+    // 老師選了「全班名單」之後名單又被移除時，退回自動判斷
+    const usable = chosen && (chosen.mode !== 'roster' || hasRoster) ? chosen : undefined;
+    const mode: CandidateMode = usable?.mode ?? (hasRoster && !mostlyOffRoster(picks, names) ? 'roster' : 'text');
+    const list = usable?.list ?? [];
+    const asText = textPickReader(picks);
+    const read: PickReader = mode === 'roster' ? pickNames : mode === 'list' ? listPickReader(list) : hasRoster || usable ? asText : textPickReader(picks, true);
+    const notPeople = mode === 'list' ? !hasRoster || mostlyOffRoster(list, names) : mode === 'text' && (hasRoster || usable !== undefined);
+    return { col, key, mode, auto: usable === undefined, notPeople, read, asText, candidates: mode === 'roster' ? names : mode === 'list' ? list : undefined };
+  });
   // 每人每職位限投一票：同一職位填了多個人，該職位視為沒投（並計入該職位的「無效」件數）。
   // 「1、王小明」這類編號寫法只算一人（Issue #243）；關閉時複選投票逐一計票（Issue #249）。
   const multiPicks = new Map<string, number>();
   const ballots = o.voteRules.oneVote
     ? raw.map((b) => {
         const picks = { ...b.picks };
-        for (const [k, v] of Object.entries(picks)) {
-          if (v !== null && pickNames(v).length > 1) {
-            picks[k] = null;
-            multiPicks.set(k, (multiPicks.get(k) ?? 0) + 1);
+        for (const { key, read } of cols) {
+          if (read(picks[key]).length > 1) {
+            picks[key] = null;
+            multiPicks.set(key, (multiPicks.get(key) ?? 0) + 1);
           }
         }
         return { ...b, picks };
@@ -279,16 +306,14 @@ export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string 
   const issues = detectVoteIssues(ballots);
   const ov = overrides ?? new Map(Object.entries(o.ballotOverrides).map(([k, v]) => [Number(k), v] as const));
   const inclusion = decideInclusion(ballots, issues, o.voteRules, ov);
-  const names = rosterStudents(s).map((st) => st.name);
-  const positions = choiceCols.map((col): PositionResult => {
-    const rosterMismatch = mostlyOffRoster(raw.map((b) => b.picks[String(col.index)]), names);
-    const rosterApplied = names.length > 0 && (o.rosterVote?.[col.index] ?? !rosterMismatch);
-    const tally = tallyPosition(ballots, inclusion, String(col.index), rosterApplied ? names : undefined);
+  const positions = cols.map(({ col, key, mode, auto, notPeople, read, asText, candidates }): PositionResult => {
+    const tally = tallyPosition(ballots, inclusion, key, candidates, read);
+    const answers = read === asText ? tally.rows : tallyPosition(ballots, inclusion, key, undefined, asText).rows;
     const seats = Math.max(1, o.seats[col.index] ?? 1);
     const election = elect(tally, seats, `${o.seed}|${col.index}`, { alternates: o.voteRules.alternates, tie: o.voteRules.tie, manual: o.tieManual[col.index] ?? [] });
-    return { col, tally, seats, election, multiPick: multiPicks.get(String(col.index)) ?? 0, rosterMismatch, rosterApplied };
+    return { col, tally, seats, election, multiPick: multiPicks.get(key) ?? 0, mode, auto, notPeople, answers };
   });
-  return { ballots, issues, inclusion, positions };
+  return { ballots, issues, inclusion, positions, hasRoster };
 }
 
 export const VOTE_GUARD_KINDS: readonly VoteIssueKind[] = ['multi', 'self', 'time', 'blank'];

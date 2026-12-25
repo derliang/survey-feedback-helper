@@ -5,17 +5,18 @@ import { analyzeColumns, detectScale } from './columns';
 import { AUDIENCE_NAMES, classSummaryInput, opinionReport, opinionSheets, personalInputs, voteReport, voteSheets } from './output';
 import { commentState, emptyReview, finalText, flaggedWords, parseReview, reviewCounts, serializeReview, setComment, setKeywords, setRewrite, setTeacher } from './review';
 import type { Session } from './store';
+import type { RosterRow } from './roster-input';
 import { emptyCourseState } from './course-app';
 import { barsSvg, columnsSvg, pairedBarsSvg, PRINT } from '../ui/chart-svg';
 
 // 全部是虛構資料
-function session(csv: string, roles: Record<string, string>, kind: Session['kind']): Session {
+function session(csv: string, roles: Record<string, string>, kind: Session['kind'], rosterRows: RosterRow[] | null = null): Session {
   const table = tableFromCsv(csv);
   const cols = analyzeColumns(table).map((c) => ({ ...c, role: (roles[c.header] ?? 'ignore') as never, confirm: false }));
   return {
     fileName: 't.csv', sourceLabel: 'Excel 檔', name: '測試問卷', table, cols, kind, kindReason: '', kindConfirmed: true,
     scale: detectScale(table, cols), scaleConfirmed: true, sheetPool: null, mappingConfirmed: true, recognition: null, surveyId: 's1', previousRows: null,
-    rosterRows: null, rosterMixed: false, rosterSkipped: false, rosterName: '', resolutions: {}, excluded: [], titleMerges: {}, checkHandled: [], course: emptyCourseState(),
+    rosterRows, rosterMixed: false, rosterSkipped: false, rosterName: '', resolutions: {}, excluded: [], titleMerges: {}, checkHandled: [], course: emptyCourseState(),
     demo: false,
   };
 }
@@ -157,18 +158,19 @@ describe('意見調查與票選', () => {
 
 describe('票選防弊與計票規則（#175）', () => {
   const head = '時間戳記,填寫者,班長';
+  const rosterOf = (...names: string[]): RosterRow[] => names.map((name, i) => ({ class: '', seat: String(i + 1), name }));
   it('每人每職位限投一票：複選的該職位視為無效；關閉後照舊', () => {
     const csv = [head, '2026/10/01 10:00:00,甲,乙、丙', '2026/10/01 10:01:00,丁,乙'].join('\n');
-    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
+    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote', rosterOf('甲', '乙', '丙', '丁'));
     const on = runVote(s, defaultStatsOpts()).positions[0]!;
     expect(on.multiPick).toBe(1);
-    expect(on.tally.rows.map((r) => [r.name, r.votes])).toEqual([['乙', 1]]);
+    expect(on.tally.rows.filter((r) => r.votes > 0).map((r) => [r.name, r.votes])).toEqual([['乙', 1]]);
     const off = runVote(s, { ...defaultStatsOpts(), voteRules: { ...DEFAULT_VOTE_RULES, oneVote: false } }).positions[0]!;
     expect(off.multiPick).toBe(0);
   });
   it('選項寫成「1、王小明」：限投一票不會誤判成投多人（Issue #243）', () => {
     const csv = [head, '2026/10/01 10:00:00,甲,1、王小明', '2026/10/01 10:01:00,乙,1、王小明', '2026/10/01 10:02:00,丙,2、李大華'].join('\n');
-    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote');
+    const s = session(csv, { 時間戳記: 'timestamp', 填寫者: 'respondentName', 班長: 'choice' }, 'vote', rosterOf('王小明', '李大華'));
     const p = runVote(s, defaultStatsOpts()).positions[0]!;
     expect(p.multiPick).toBe(0);
     expect(p.tally.rows.map((r) => [r.name, r.votes])).toEqual([['王小明', 2], ['李大華', 1]]);

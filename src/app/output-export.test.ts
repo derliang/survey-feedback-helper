@@ -317,8 +317,8 @@ describe('票選公告版（5.45 B）', () => {
   it('大字卡、百分比以計入票數為分母、當選列在最前面，第 2 頁有完整票數', () => {
     const doc = vote(['填寫者,班長', 'A,甲', 'B,乙', 'C,乙', 'D,丙'].join('\n'));
     expect(JSON.stringify(doc.blocks)).toContain('共 4 張票 · 產生日期 2026/12/24');
-    expect((find(doc, 'winners') as { cards: unknown[] }).cards).toEqual([{ label: '班長 當選', name: '乙', note: '2 票 · 50%' }]);
-    expect((find(doc, 'bars') as { rows: { label: string; tag?: string }[] }).rows.map((r) => [r.label, r.tag])).toEqual([['乙', '當選'], ['丙', undefined], ['甲', undefined]]);
+    expect((find(doc, 'winners') as { cards: unknown[] }).cards).toEqual([{ label: '班長 最多票', name: '乙', note: '2 票 · 50%' }]);
+    expect((find(doc, 'bars') as { rows: { label: string; tag?: string }[] }).rows.map((r) => [r.label, r.tag])).toEqual([['乙', '最多票'], ['丙', undefined], ['甲', undefined]]);
     expect((find(doc, 'callout') as { text: string }).text).toBe('票數檢查：依目前設定的規則，沒有需要確認的票。無同票，未抽籤。');
     expect((find(doc, 'signatures') as { labels: string[] }).labels).toEqual(['導師簽名', '公布日期']);
     const json = JSON.stringify(doc.blocks);

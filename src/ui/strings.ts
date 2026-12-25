@@ -605,7 +605,7 @@ export const strings = {
     voteContent: '① 輸出內容',
     voteCols: ['職位', '當選', '票數', '備註'],
     voteTied: '同票已抽籤',
-    voteFileNote: '檔案內容：各職位的當選者、每位候選人的票數，以及同票抽籤紀錄（含抽籤編號）。',
+    voteFileNote: '檔案內容：各職位的當選者或最多票的項目、每位候選人的票數，以及同票抽籤紀錄（含抽籤編號）。',
     opinionCols: ['題目', '題型', '回答數', '重點'],
     opinionKinds: { score: '量表', choice: '選擇題', comment: '開放題' } as Record<string, string>,
     opinionMean: (m: string) => `平均 ${m}`,

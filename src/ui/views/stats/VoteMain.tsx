@@ -1,7 +1,8 @@
 // 從 StatsView.tsx 拆出（#337）。
 import { useState } from 'preact/hooks';
-import { type PositionResult, type VoteResult, newSeed, voteGuardPending, multiElected } from '../../../app/analysis';
+import { type PositionResult, type VoteResult, isElection, newSeed, voteGuardPending, multiElected } from '../../../app/analysis';
 import { setStats, useAppSelector } from '../../../app/store';
+import { countedBallots } from '../../../core';
 import { barsSvg } from '../../chart-svg';
 import { strings as S } from '../../strings';
 import { Icon, Notice } from '../../parts/parts';
@@ -9,6 +10,7 @@ import { extra } from '../../strings-extra';
 import { vt } from '../../strings-vote';
 import { VoteGuard } from '../VoteGuard';
 import { TallyProjector } from '../TallyProjector';
+import { CandidatePick } from './CandidatePick';
 import { ui } from './common';
 import { ImageSave } from './ChartFigure';
 import { Tile } from './Parts';
@@ -75,22 +77,14 @@ export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean
           <h3>{p.col.label}</h3>
           <SeatStepper value={p.seats} onChange={(n) => setStats({ seats: { ...st.stats.seats, [p.col.index]: n } })} />
         </header>
-        {p.rosterMismatch && (
-          <Notice
-            kind="info"
-            actions={
-              <button class="btn secondary small" type="button" onClick={() => setStats({ rosterVote: { ...st.stats.rosterVote, [p.col.index]: !p.rosterApplied } })}>
-                {p.rosterApplied ? vt().rules.rosterSkip : vt().rules.rosterOn}
-              </button>
-            }
-          >
-            {p.rosterApplied ? vt().rules.rosterForced : vt().rules.rosterOff}
-          </Notice>
+        <CandidatePick key={p.col.index} p={p} hasRoster={v.hasRoster} />
+        {p.mode === 'list' && p.tally.invalid > 0 && (
+          <Notice kind="warn">{vt().cand.offList(p.tally.invalid, p.tally.offList.map((x) => vt().cand.offItem(x.name, x.votes)).join(S.listSep))}</Notice>
         )}
         <div class="tiles">
-          <Tile label={extra().stats.ballots} value={String(p.tally.validBallots)} />
+          <Tile label={extra().stats.ballots} value={String(countedBallots(p.tally))} />
           <div class="tile on-soft">
-            <span class="tile-l">{S.stats.elected}</span>
+            <span class="tile-l">{isElection(p) ? S.stats.elected : vt().cand.most}</span>
             <span class={`tile-n${[...electedText].length > 7 ? ' long' : ''}`}>{electedText}</span>
           </div>
         </div>
@@ -103,7 +97,7 @@ export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean
                 <div class="h">
                   <span class="nm">
                     {r.name}
-                    {isElected && <span class="tag accent">{S.stats.elected}</span>}
+                    {isElected && isElection(p) && <span class="tag accent">{S.stats.elected}</span>}
                     {alts.has(r.name) && <span class="tag">{vt().rules.alternate}</span>}
                     {isTied && <span class="tag warn">{S.stats.tied}</span>}
                   </span>
@@ -133,8 +127,8 @@ export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean
             {S.stats.drawnNote}
           </Notice>
         )}
-        {p.multiPick > 0 && <p class="hint">{vt().rules.multiPick(p.multiPick)}</p>}
-        {p.tally.invalid > 0 && <p class="hint">{S.stats.invalidVotes(p.tally.invalid)}</p>}
+        {p.multiPick > 0 && <p class="hint">{isElection(p) ? vt().rules.multiPick(p.multiPick) : vt().rules.multiPickItems(p.multiPick)}</p>}
+        {p.mode !== 'list' && p.tally.invalid > 0 && <p class="hint">{S.stats.invalidVotes(p.tally.invalid)}</p>}
         {p.tally.abstain > 0 && <p class="hint">{S.stats.abstain(p.tally.abstain)}</p>}
         {v.inclusion.rowOrderBallots.length > 0 && (
           <p class="hint" data-testid="row-order-hint">
