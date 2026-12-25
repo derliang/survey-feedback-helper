@@ -28,18 +28,23 @@ test('英文 320 寬：首頁與準備資料不能左右捲（#421）', async ({
   expect(box.x + box.width).toBeLessThanOrEqual(320);
 });
 
-test('320 寬票選輸出表：職位不斷成一字一行，備註不被切（#422）', async ({ page }, info) => {
+for (const L of [
+  { lang: 'zh', type: /問卷類型/, elect: /票選幹部/, ok: '確認，下一步：欄位對應', done: '完成對應，下一步', out: /輸出/ },
+  { lang: 'en', type: /Survey type/i, elect: /Elect/i, ok: /^Confirm/, done: /Matching done/, out: /Output/ },
+] as const)
+  test(`320 寬票選輸出表（${L.lang}）：職位不斷成一字一行，備註不被切（#422）`, async ({ page }, info) => {
+  if (L.lang === 'en') await english(page);
   test.skip(info.project.name !== 'phone', '手機寬度的版面');
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('./');
   const head = ['時間戳記', '座號', '姓名', '班長', '副班長', '風紀股長'];
-  const rows = Array.from({ length: 4 }, (_, i) => [`2026-10-04 12:0${i}:00`, i + 1, `虛構${i + 1}`, i % 2 ? '甲小明' : '乙小華', '丙小美', i % 2 ? '丁小強' : '戊小芳']);
+  const rows = Array.from({ length: 12 }, (_, i) => [`2026-10-04 12:${10 + i}:00`, i + 1, `虛構${i + 1}`, i % 2 ? '甲小明' : '乙小華', '丙小美', i % 2 ? '丁小強' : '戊小芳']);
   await page.getByTestId('file-input').setInputFiles({ name: '票選 (回覆).xlsx', mimeType: 'application/octet-stream', buffer: makeXlsx(head, rows) });
-  await page.locator('.rail').getByRole('button', { name: /問卷類型/ }).click();
-  await page.getByRole('radio', { name: /票選幹部/ }).click();
-  await page.getByRole('button', { name: '確認，下一步：欄位對應' }).click();
-  await page.getByRole('button', { name: '完成對應，下一步' }).click();
-  await page.locator('.stepper').getByRole('button', { name: /輸出/ }).click();
+  await page.locator('.rail').getByRole('button', { name: L.type }).click();
+  await page.getByRole('radio', { name: L.elect }).click();
+  await page.getByRole('button', { name: L.ok }).click();
+  await page.getByRole('button', { name: L.done }).click();
+  await page.locator('.stepper').getByRole('button', { name: L.out }).click();
   const wrap = page.getByTestId('vote-output').locator('.table-wrap').first();
   await expect(wrap).toBeVisible();
   expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -49,7 +54,7 @@ test('320 寬票選輸出表：職位不斷成一字一行，備註不被切（#
     r.selectNodeContents(el);
     return r.getClientRects().length;
   });
-  expect(lines).toBeLessThanOrEqual(2);
+  expect(lines).toBe(1);
 });
 
 test('桌機範本編輯器：選取中的區塊名稱看得到，條件標籤不蓋內文（#395）', async ({ page }, info) => {

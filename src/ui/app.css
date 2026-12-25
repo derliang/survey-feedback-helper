@@ -4278,3 +4278,23 @@ body:has(.scrim) .offline-ready {
   }
 }
 
+
+/* 320 寬的票選輸出表：職位欄不斷成一字一行，欄距收窄讓備註不被切（#422） */
+@media (max-width: 479px) {
+  .roster-table.vote-sum thead th,
+  .roster-table.vote-sum tbody td {
+    padding-inline: var(--sp-1);
+  }
+  .roster-table.vote-sum {
+    font-size: var(--fs-sm);
+  }
+  .roster-table.vote-sum .tag {
+    height: auto;
+    min-height: 26px;
+    white-space: normal;
+  }
+  .roster-table.vote-sum th:first-child,
+  .roster-table.vote-sum td:first-child {
+    white-space: nowrap;
+  }
+}
