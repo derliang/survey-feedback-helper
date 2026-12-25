@@ -2,7 +2,7 @@
 // 交給瀏覽器的列印視窗（可另存 PDF）。字型用系統字型，換行會和 PDF 版略有差異。
 // docToHtml 是純函式（可測）；printDoc 才碰 DOM。
 import { imageMime } from './image';
-import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn } from './model';
+import { CELL_FILL, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn, WINNER, SIGN, TAG } from './model';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nl = (s: string): string => esc(s).replace(/\n/g, '<br>');
@@ -67,6 +67,17 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
         .map((s) => `<span style="flex:${s.count} 1 0;min-width:0;overflow:hidden;background:${s.color};color:${inkOn(s.color)};font-size:${pt(STACK.size)};font-weight:700;line-height:${pt(STACK.h)};text-align:center">${(s.count / total) * w >= 30 ? `${Math.round((s.count / total) * 100)}%` : ''}</span>`)
         .join('')}</div></div>`;
     }
+    case 'winners': {
+      const width = b.cards.length === 1 ? '100%' : `calc(50% - ${pt(WINNER.gap / 2)})`;
+      const line = (t: string, size: number, lh: number, style: string) => `<div style="font-size:${pt(size)};line-height:${pt(lh)};${style}">${esc(t)}</div>`;
+      return `<div style="${sp}display:flex;flex-wrap:wrap;gap:${pt(WINNER.gap)};break-inside:avoid">${b.cards
+        .map((c) => `<div style="width:${width};text-align:center;overflow-wrap:anywhere;padding:${pt(WINNER.padY)} ${pt(WINNER.padX)};border-radius:${pt(WINNER.radius)};background:${WINNER.fill}">${line(c.label, WINNER.labelSize, WINNER.labelLh, `color:${RUN.color}`)}${line(c.name, WINNER.nameSize, WINNER.nameLh, `font-weight:700;color:${HERO_FILL}`)}${line(c.note, WINNER.noteSize, WINNER.noteLh, `color:${RUN.color}`)}</div>`)
+        .join('')}</div>`;
+    }
+    case 'signatures':
+      return `<div style="${sp}display:flex;gap:${pt(SIGN.gap)};break-inside:avoid">${b.labels
+        .map((t) => `<div style="flex:1;border-top:0.75pt solid ${PLAIN.ink};padding-top:${pt(SIGN.lineGap)};font-size:${pt(SIGN.size)};line-height:${pt(SIGN.lh)};color:${RUN.color}">${esc(t)}</div>`)
+        .join('')}</div>`;
     case 'quotes': {
       const isHalf = (it: { text: string; count: number }) => quoteRows([it, { text: '', count: 1 }], w).length === 1;
       const box = (it: { text: string; count: number }, width: string) =>
@@ -83,7 +94,7 @@ function blockHtml(b: Block, doc: DocModel, w: number): string {
       return `<div style="${sp}">${b.legend ? `<div style="font-size:9pt;line-height:${pt(BAR_LEGEND_H)};color:${PLAIN.head}">${esc(b.legend)}</div>` : ''}${b.rows
         .map(
           (r) =>
-            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)};flex:none;overflow-wrap:anywhere">${esc(r.label)}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${r.color ?? b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
+            `<div style="display:flex;align-items:center;gap:${pt(GEO.barGap)};min-height:${pt(GEO.barRow)};font-size:10.5pt;color:${PLAIN.ink}"><span style="width:${pt(b.labelW)};flex:none;overflow-wrap:anywhere">${esc(r.label)}${r.tag ? `<b style="margin-left:${pt(TAG.gap)};font-size:${pt(TAG.size)};color:${TAG.color}">${esc(r.tag)}</b>` : ''}</span><span style="flex:1;position:relative;height:${pt(GEO.barH)};background:#efe8dc"><span style="display:block;height:100%;width:${Math.max(0, Math.min(1, r.ratio)) * 100}%;background:${r.color ?? b.color}"></span>${r.mark !== undefined ? `<span style="position:absolute;top:-2pt;bottom:-2pt;left:calc(${Math.max(0, Math.min(1, r.mark)) * 100}% - 1pt);width:2pt;background:${BAR_MARK}"></span>` : ''}</span><b style="width:${pt(b.valueW)}">${esc(r.text)}</b>${b.noteW ? `<b style="width:${pt(b.noteW)};color:${r.noteColor ?? PLAIN.head}">${esc(r.note ?? '')}</b>` : ''}</div>`,
         )
         .join('')}</div>`;
     case 'columns': {

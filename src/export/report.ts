@@ -66,3 +66,56 @@ export function opinionReportDoc(inp: OpinionReportInput): DocModel {
     deco: { background: WARM_BG, headerText: inp.runLeft, headerRight: '班級報告 · 教師版' },
   };
 }
+
+export interface VoteBulletinInput {
+  school?: string;
+  runLeft: string;
+  topic: string;
+  /** 「共 N 張票 · 產生日期」。 */
+  sub: string;
+  winners: { label: string; name: string; note: string }[];
+  positions: {
+    /** 「班長（名額 1）」。 */
+    heading: string;
+    rows: { name: string; votes: number; share: number; elected: boolean }[];
+    /** 0 票者收成一行。 */
+    omitted?: string;
+    /** 第 2 頁：完整票數與這個職位的計票說明。 */
+    detail: { summary: string; rows: { rank: number; name: string; votes: number; elected: boolean }[] };
+  }[];
+  /** 「票數檢查：…」一行。 */
+  check: string;
+  /** 第 2 頁：排除與手動調整、抽籤編號。 */
+  audit: string[];
+}
+
+const LOSER = '#ddd5c8';
+const WINNER_BAR = '#2554d8';
+
+/** 票選公告版（5.45 B）：第 1 頁可直接貼公布欄，第 2 頁起是老師存查的計票明細。 */
+export function voteBulletinDoc(inp: VoteBulletinInput): DocModel {
+  const w = contentWidth(WARM_PAGE);
+  const blocks: Block[] = [kicker('票選結果'), title(inp.topic), { ...note(inp.sub, 8), keepNext: false }];
+  if (inp.winners.length) blocks.push({ type: 'winners', cards: inp.winners, after: 8 });
+  for (const p of inp.positions) {
+    blocks.push(section(p.heading));
+    blocks.push({ type: 'bars', labelW: 120, valueW: 82, color: LOSER, rows: p.rows.map((r) => ({ label: r.name, text: `${r.votes} 票 · ${Math.round(r.share * 100)}%`, ratio: r.share, ...(r.elected ? { color: WINNER_BAR, tag: '當選' } : {}) })), after: 6 });
+    if (p.omitted) blocks.push({ ...note(p.omitted), keepNext: false });
+  }
+  blocks.push({ type: 'callout', tone: 'teacher', text: inp.check, before: 6, after: 0 });
+  blocks.push({ type: 'signatures', labels: ['導師簽名', '公布日期'], before: 48 });
+  blocks.push({ type: 'pagebreak' }, { type: 'heading', text: '計票明細（老師存查）', size: 16, color: PLAIN.ink, after: 6 });
+  for (const t of inp.audit) blocks.push({ type: 'text', text: t, size: 10, color: RUN.color });
+  for (const p of inp.positions) {
+    blocks.push(section(p.heading), note(p.detail.summary));
+    blocks.push({ type: 'table', plain: true, widths: [60, w - 140, 80], header: ['名次', '姓名', '票數'], rows: p.detail.rows.map((r) => [String(r.rank), r.name, String(r.votes)]), emphasisRows: p.detail.rows.flatMap((r, i) => (r.elected ? [i] : [])), align: ['left', 'left', 'right'], rowH: 20, size: 10, after: 6 });
+  }
+  return {
+    blocks,
+    footerText: reportFooter(inp.school),
+    lineH: 17,
+    page: WARM_PAGE,
+    title: `${inp.topic} 票選結果`,
+    deco: { background: WARM_BG, headerText: inp.runLeft, headerRight: '公告版' },
+  };
+}

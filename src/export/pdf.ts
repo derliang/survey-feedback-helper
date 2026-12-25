@@ -4,7 +4,7 @@
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { imageMime } from './image';
 import { wrap } from './layout';
-import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, type KpisBlock, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn, type StackBlock, type QuotesBlock } from './model';
+import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, type KpisBlock, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn, type StackBlock, type QuotesBlock, type WinnersBlock, WINNER, SIGN, TAG, winnerRows } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -143,7 +143,8 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   /** 橫條圖每列的名稱行與列高（名稱放不下就換行，不截斷）。 */
   const barRows = (b: BarsBlock) =>
     b.rows.map((r) => {
-      const lines = wrap(r.label, mw(regular, 10.5), b.labelW);
+      const tagW = r.tag ? bold.widthOfTextAtSize(r.tag, TAG.size) + TAG.gap : 0;
+      const lines = wrap(r.label, mw(regular, 10.5), b.labelW - tagW);
       return { ...r, lines, h: Math.max(GEO.barRow, lines.length * 14 + 4) };
     });
   /** 提示卡的內文行（每則留言一行起頭，#291）。 */
@@ -196,6 +197,15 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   /** 單獨一則但屬於短留言（最後落單的）也只佔半欄。 */
   const isHalf = (it: QuotesBlock['quotes'][number], w: number) => quoteRows([it, { text: '', count: 1 }], w).length === 1;
 
+  /** 當選人大字卡：每列兩張，姓名太長在卡片內換行。 */
+  const winnerLayout = (b: WinnersBlock, w: number) =>
+    winnerRows(b.cards).map((row) => {
+      const cw = b.cards.length === 1 ? w : (w - WINNER.gap) / 2;
+      const iw = cw - WINNER.padX * 2;
+      const cells = row.map((c) => ({ labels: wrap(c.label, mw(regular, WINNER.labelSize), iw), names: wrap(c.name, mw(bold, WINNER.nameSize), iw), notes: wrap(c.note, mw(regular, WINNER.noteSize), iw) }));
+      return { cw, cells, h: WINNER.padY * 2 + Math.max(...cells.map((c) => c.labels.length * WINNER.labelLh + c.names.length * WINNER.nameLh + c.notes.length * WINNER.noteLh)) };
+    });
+
   /** 區塊高度（含前後間距），不分頁。多欄取最高的一欄。 */
   const heightOf = (b: Block, w: number): number => {
     const sp = (b.before ?? 0) + (b.after ?? 0);
@@ -231,6 +241,10 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         return kpiLayout(b, w).h + sp;
       case 'stack':
         return stackHeight(b, w) + sp;
+      case 'winners':
+        return winnerLayout(b, w).reduce((a, r) => a + r.h + WINNER.gap, -WINNER.gap) + sp;
+      case 'signatures':
+        return SIGN.lineGap + SIGN.lh + sp;
       case 'quotes':
         return quoteLayout(b, w).reduce((a, r) => a + r.h + QUOTE.gap, 0) + sp;
       case 'callout': {
@@ -251,7 +265,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   };
 
   /** 整塊搬頁、不在中間換頁的區塊。 */
-  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'kpis' || b.type === 'stack' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
+  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'kpis' || b.type === 'stack' || b.type === 'winners' || b.type === 'signatures' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
   /** 比一頁還高的提示卡改成分段畫（#291），不整塊搬頁。 */
   const splitCallout = (b: Block, w: number): boolean => b.type === 'callout' && heightOf({ ...b, before: 0, after: 0 }, w) > pageAvail;
   /** 標題後面至少要跟著一起放得下的高度（#300）：表格＝表頭＋第一列、圖片＝整張、整塊搬頁的區塊＝整塊（比一頁高就退回一行）。 */
@@ -473,6 +487,38 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         y += STACK.h + (b.after ?? 0);
         break;
       }
+      case 'winners': {
+        winnerLayout(b, w).forEach((row, ri) => {
+          if (ri > 0) y += WINNER.gap;
+          let cx = x;
+          for (const c of row.cells) {
+            page.drawSvgPath(roundedRect(cx, y, row.cw, row.h, WINNER.radius), { x: 0, y: P.h, color: color(WINNER.fill) });
+            let ty = y + WINNER.padY;
+            const centered = (lines: string[], f: F, size: number, lh: number, ink: string) =>
+              lines.forEach((ln) => {
+                text(ln, cx + (row.cw - f.widthOfTextAtSize(ln, size)) / 2, ty, lh, size, f, ink);
+                ty += lh;
+              });
+            centered(c.labels, regular, WINNER.labelSize, WINNER.labelLh, RUN.color);
+            centered(c.names, bold, WINNER.nameSize, WINNER.nameLh, HERO_FILL);
+            centered(c.notes, regular, WINNER.noteSize, WINNER.noteLh, RUN.color);
+            cx += row.cw + WINNER.gap;
+          }
+          y += row.h;
+        });
+        y += b.after ?? 0;
+        break;
+      }
+      case 'signatures': {
+        const cw = (w - SIGN.gap * (b.labels.length - 1)) / Math.max(1, b.labels.length);
+        b.labels.forEach((t, i) => {
+          const cx = x + i * (cw + SIGN.gap);
+          page.drawLine({ start: { x: cx, y: P.h - y }, end: { x: cx + cw, y: P.h - y }, thickness: 0.75, color: color(PLAIN.ink) });
+          text(t, cx, y + SIGN.lineGap, SIGN.lh, SIGN.size, regular, RUN.color);
+        });
+        y += SIGN.lineGap + SIGN.lh + (b.after ?? 0);
+        break;
+      }
       case 'quotes': {
         for (const row of quoteLayout(b, w)) {
           ens(row.h);
@@ -536,6 +582,10 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         for (const r of barRows(b)) {
           ens(r.h);
           r.lines.forEach((ln, i) => text(ln, x, y + (r.h - r.lines.length * 14) / 2 + i * 14, 14, 10.5, regular, PLAIN.ink));
+          if (r.tag) {
+            const last = r.lines.length - 1;
+            text(r.tag, x + regular.widthOfTextAtSize(r.lines[last]!, 10.5) + TAG.gap, y + (r.h - r.lines.length * 14) / 2 + last * 14, 14, TAG.size, bold, TAG.color);
+          }
           const top = y + (r.h - GEO.barH) / 2;
           fillRect(trackX, top, trackW, GEO.barH, '#efe8dc');
           const fw = trackW * Math.max(0, Math.min(1, r.ratio));

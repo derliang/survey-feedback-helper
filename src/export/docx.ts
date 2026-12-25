@@ -4,7 +4,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
 import { imageMime } from './image';
-import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn } from './model';
+import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn, WINNER, SIGN, TAG, winnerRows } from './model';
 
 const docxType = (b: Uint8Array): 'jpg' | 'png' => (imageMime(b) === 'image/jpeg' ? 'jpg' : 'png');
 
@@ -299,6 +299,44 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           }),
         );
       sp(b.after ?? 0);
+    } else if (b.type === 'winners') {
+      const half = (w - WINNER.gap) / 2;
+      const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+      const line = (t: string, lh: number, size: number, ink: string, bld = false) =>
+        new Paragraph({ ...base, alignment: AlignmentType.CENTER, spacing: { line: tw(lh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: runs(t, { font, size: size * 2, bold: bld, color: col(ink) }) });
+      const card = (c: { label: string; name: string; note: string }, width: number) =>
+        new TableCell({
+          width: { size: tw(width), type: WidthType.DXA },
+          margins: { top: tw(WINNER.padY), bottom: tw(WINNER.padY), left: tw(WINNER.padX), right: tw(WINNER.padX) },
+          borders: cellNoBorders,
+          shading: { type: ShadingType.CLEAR, fill: col(WINNER.fill), color: 'auto' },
+          children: [line(c.label, WINNER.labelLh, WINNER.labelSize, RUN.color), line(c.name, WINNER.nameLh, WINNER.nameSize, HERO_FILL, true), line(c.note, WINNER.noteLh, WINNER.noteSize, RUN.color)],
+        });
+      const blank = (width: number) => new TableCell({ width: { size: tw(width), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, children: [emptyPara()] });
+      winnerRows(b.cards).forEach((row, ri) => {
+        if (ri > 0) sp(WINNER.gap);
+        const one = b.cards.length === 1;
+        const cells = one ? [card(row[0]!, w)] : [card(row[0]!, half), blank(WINNER.gap), row[1] ? card(row[1], half) : blank(half)];
+        const grid = one ? [w] : [half, WINNER.gap, half];
+        out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid.map(tw), layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: true, children: cells })] }));
+      });
+      sp(b.after ?? 0);
+    } else if (b.type === 'signatures') {
+      const n = Math.max(1, b.labels.length);
+      const cw = (w - SIGN.gap * (n - 1)) / n;
+      const top = { style: BorderStyle.SINGLE, size: 6, color: col(PLAIN.ink) };
+      const cells: InstanceType<typeof TableCell>[] = [];
+      const grid: number[] = [];
+      b.labels.forEach((t, i) => {
+        cells.push(new TableCell({ width: { size: tw(cw), type: WidthType.DXA }, margins: { top: tw(SIGN.lineGap), bottom: 0, left: 0, right: 0 }, borders: { ...cellNoBorders, top }, children: [new Paragraph({ ...base, spacing: { line: tw(SIGN.lh), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: SIGN.size * 2, color: col(RUN.color) })] })] }));
+        grid.push(tw(cw));
+        if (i < n - 1) {
+          cells.push(new TableCell({ width: { size: tw(SIGN.gap), type: WidthType.DXA }, borders: cellNoBorders, children: [emptyPara()] }));
+          grid.push(tw(SIGN.gap));
+        }
+      });
+      out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid, layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: true, children: cells })] }));
+      sp(b.after ?? 0);
     } else if (b.type === 'quotes') {
       const half = (w - QUOTE.gap) / 2;
       const edge = { style: BorderStyle.SINGLE, size: 6, color: col(QUOTE.edge) };
@@ -336,7 +374,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       const noteW = b.noteW ?? 0;
       const barW = w - b.labelW - b.valueW - noteW - GEO.barGap * 2;
       const zero = { top: 0, bottom: 0, left: 0, right: 0 };
-      const para = (t: string, bld: boolean, ink: string = PLAIN.ink) => new Paragraph({ ...base, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: 21, bold: bld, color: col(ink) })] });
+      const para = (t: string, bld: boolean, ink: string = PLAIN.ink, tag?: string) => new Paragraph({ ...base, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: 21, bold: bld, color: col(ink) }), ...(tag ? [new TextRun({ text: ` ${tag}`, font, size: TAG.size * 2, bold: true, color: col(TAG.color) })] : [])] });
       const plainCell = (width: number, children: Node[]) => new TableCell({ width: { size: tw(width), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, verticalAlign: VerticalAlign.CENTER, children: ensureEnd(children) });
       const bar = (ratio: number, fill: string, mark?: number) => {
         const clamp = (v: number) => barW * Math.max(0, Math.min(1, v));
@@ -370,7 +408,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           layout: TableLayoutType.FIXED,
           borders: noBorders,
           rows: b.rows.map(
-            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false)]), plainCell(widths[1]!, [bar(r.ratio, r.color ?? b.color, r.mark)]), plainCell(widths[2]!, [para(r.text, true)]), ...(noteW ? [plainCell(widths[3]!, [para(r.note ?? '', true, r.noteColor ?? PLAIN.head)])] : [])] }),
+            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false, PLAIN.ink, r.tag)]), plainCell(widths[1]!, [bar(r.ratio, r.color ?? b.color, r.mark)]), plainCell(widths[2]!, [para(r.text, true)]), ...(noteW ? [plainCell(widths[3]!, [para(r.note ?? '', true, r.noteColor ?? PLAIN.head)])] : [])] }),
           ),
         }),
       );

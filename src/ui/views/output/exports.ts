@@ -158,7 +158,7 @@ export function reportExport(ctx: ReportContext) {
         return { name, bytes: buildXlsx(sheets), mime: MIME.xlsx };
       }
       const school = (await docTools()).school;
-      const doc = vote ? voteReport(s, vote) : opinionReport(s, qs!, review, { school });
+      const doc = vote ? voteReport(s, vote, { school }) : opinionReport(s, qs!, review, { school });
       if (fmt === 'docx') return { name, bytes: await (await loadDocx()).renderDocx(doc), mime: MIME.docx };
       const { renderPdf, loadFonts } = await loadPdf();
       {

@@ -23,7 +23,7 @@ import { fillName } from './phrases';
 import { cleanTopic } from '../export/model';
 import { overrideKeyFor } from './student-key';
 import { fillVars } from '../export/model';
-import { opinionReportDoc, type OpinionSection } from '../export/report';
+import { opinionReportDoc, voteBulletinDoc, type OpinionSection } from '../export/report';
 
 export type Audience = ViewKind;
 
@@ -285,22 +285,6 @@ export function voteSheets(v: VoteResult): XSheet[] {
   return sheets;
 }
 
-/** 意見調查與票選的簡單報告（Word、PDF 用）。 */
-export function reportDoc(title: string, sections: { heading: string; lines?: string[]; table?: { header: string[]; rows: string[][] } }[]): DocModel {
-  const W = 481.88;
-  const blocks: DocModel['blocks'] = [{ type: 'heading', text: title, size: 22, color: '#1f4e79', after: 10 }];
-  for (const sec of sections) {
-    blocks.push({ type: 'heading', text: sec.heading, size: 14, color: '#1f4e79', before: 8, after: 6 });
-    if (sec.lines?.length) blocks.push({ type: 'bullets', items: sec.lines, size: 11, after: 6 });
-    if (sec.table) {
-      const n = sec.table.header.length;
-      const first = n === 1 ? W : W - (n - 1) * 80;
-      blocks.push({ type: 'table', widths: [first, ...Array<number>(n - 1).fill(80)], header: sec.table.header, rows: sec.table.rows, rowH: 22, size: 10.5, after: 8 });
-    }
-  }
-  return { blocks, footerText: title, lineH: 18, title };
-}
-
 const OPEN_NOTE = '完全相同的句子合併計次；完整原文在 Excel 的「開放意見」工作表。';
 
 /** 產生日期（使用者電腦的當地日期）。 */
@@ -392,18 +376,60 @@ export function opinionReport(s: Session, qs: Question[], review: Review, opts: 
   });
 }
 
-export function voteReport(s: Session, v: VoteResult): DocModel {
-  return reportDoc(
-    `${displayTopic(s)} 票選結果`,
-    v.positions.map((p) => {
-      const { rows, omitted } = listedVoteRows(p);
-      return {
-        heading: `${p.col.label}（名額 ${p.seats}）`,
-        lines: [`當選：${p.election.elected.join('、') || '（無人）'}`, ...(p.election.draw ? [`同票抽籤，抽籤編號「${displaySeed(p.election.draw.seed)}」。`] : []), ...(omitted > 0 ? [`${omittedNote(omitted)}。`] : [])],
-        table: { header: ['姓名', '票數'], rows: rows.map((r) => [r.name, String(r.votes)]) },
-      };
-    }),
-  );
+/** 票數檢查的一行：可疑票、同票與抽籤的實際狀況。 */
+function voteCheckLine(v: VoteResult, suspicious: number): string {
+  const parts = [suspicious ? `有 ${suspicious} 張可疑票已依老師的決定處理。` : '依目前設定的規則，沒有需要確認的票。'];
+  const ties: string[] = [];
+  for (const p of v.positions) {
+    const e = p.election;
+    if (e.draw) ties.push(`${p.col.label}同票抽籤，抽籤編號「${displaySeed(e.draw.seed)}」，順序：${e.draw.order.join('、')}。`);
+    else if (e.pendingManual) ties.push(`${p.col.label}同票尚待老師指定。`);
+    else if (e.tied.length) ties.push(`${p.col.label}同票由老師指定。`);
+  }
+  parts.push(...(ties.length ? ties : ['無同票，未抽籤。']));
+  return `票數檢查：${parts.join('')}`;
+}
+
+/** 票選公告版（5.45 B）。防弊項目未決定時由輸出頁停用下載（#175）。 */
+export function voteReport(s: Session, v: VoteResult, opts: { school?: string; date?: Date } = {}): DocModel {
+  const included = v.inclusion.decisions.filter((d) => d.included).length;
+  const excluded = v.inclusion.decisions.length - included;
+  const suspicious = new Set(v.issues.flatMap((i) => i.ballotIds)).size;
+  const winners: { label: string; name: string; note: string }[] = [];
+  const positions = v.positions.map((p) => {
+    const elected = p.election.elected;
+    const total = p.tally.validBallots;
+    const share = (n: number) => (total ? n / total : 0);
+    const votesOf = (name: string) => p.tally.rows.find((r) => r.name === name)?.votes ?? 0;
+    for (const name of elected) winners.push({ label: `${p.col.label} 當選`, name, note: `${votesOf(name)} 票 · ${pct(share(votesOf(name)))}` });
+    if (p.election.pendingManual) winners.push({ label: p.col.label, name: '待指定', note: '同票，尚待老師指定' });
+    else if (!elected.length) winners.push({ label: p.col.label, name: '（無人）', note: '沒有人得票' });
+    const { rows, omitted } = listedVoteRows(p);
+    const isElected = new Set(elected);
+    const ordered = [...elected.flatMap((n) => rows.filter((r) => r.name === n)), ...rows.filter((r) => !isElected.has(r.name))];
+    const counts = [`計入 ${total} 票`, `未投 ${p.tally.abstain - p.multiPick}`];
+    if (p.tally.invalid) counts.push(`名單外 ${p.tally.invalid}`);
+    if (p.multiPick) counts.push(`填多人視為無效 ${p.multiPick}`);
+    if (p.election.draw) counts.push(`抽籤編號「${displaySeed(p.election.draw.seed)}」`);
+    return {
+      heading: `${p.col.label}（名額 ${p.seats}）`,
+      rows: ordered.map((r) => ({ name: r.name, votes: r.votes, share: share(r.votes), elected: isElected.has(r.name) })),
+      ...(omitted > 0 ? { omitted: `${omittedNote(omitted)}。` } : {}),
+      detail: { summary: counts.join(' · '), rows: p.tally.rows.map((r) => ({ rank: r.rank, name: r.name, votes: r.votes, elected: isElected.has(r.name) })) },
+    };
+  });
+  const topic = displayTopic(s);
+  const classes = classesLabel(rosterStudents(s).map((st) => cellText(st.class)));
+  return voteBulletinDoc({
+    school: opts.school,
+    runLeft: [classes, topic].filter(Boolean).join(' · '),
+    topic,
+    sub: `共 ${included} 張票 · 產生日期 ${reportDate(opts.date)}`,
+    winners,
+    positions,
+    check: voteCheckLine(v, suspicious),
+    audit: [`回覆 ${v.inclusion.decisions.length} 張，排除 ${excluded} 張，手動調整 ${v.inclusion.manualCount} 張。`],
+  });
 }
 
 /** 抽籤編號對外顯示：去掉內部為了各職位獨立抽籤而加的「|欄位序號」後綴（Issue #150）。 */

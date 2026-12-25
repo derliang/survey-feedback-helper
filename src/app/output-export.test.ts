@@ -254,3 +254,36 @@ describe('意見調查報告版面（5.45 A）', () => {
     expect(q?.type === 'quotes' && q.quotes).toEqual([{ text: '多做實驗', count: 2 }, { text: '作業少一點', count: 1 }]);
   });
 });
+
+describe('票選公告版（5.45 B）', () => {
+  const vote = (csv: string, extra: (o: ReturnType<typeof defaultStatsOpts>) => void = () => {}) => {
+    const s = session(csv, { 填寫者: 'respondentName', 班長: 'choice' }, 'vote', { name: '幹部選舉' });
+    const o = { ...defaultStatsOpts(), seed: 'draw-test' };
+    extra(o);
+    return voteReport(s, runVote(s, o), { school: '○○中學', date: new Date(2026, 11, 24) });
+  };
+  const find = <T extends string>(doc: ReturnType<typeof voteReport>, type: T) => doc.blocks.find((b) => b.type === type) as never;
+
+  it('大字卡、百分比以計入票數為分母、當選列在最前面，第 2 頁有完整票數', () => {
+    const doc = vote(['填寫者,班長', 'A,甲', 'B,乙', 'C,乙', 'D,丙'].join('\n'));
+    expect(JSON.stringify(doc.blocks)).toContain('共 4 張票 · 產生日期 2026/12/24');
+    expect((find(doc, 'winners') as { cards: unknown[] }).cards).toEqual([{ label: '班長 當選', name: '乙', note: '2 票 · 50%' }]);
+    expect((find(doc, 'bars') as { rows: { label: string; tag?: string }[] }).rows.map((r) => [r.label, r.tag])).toEqual([['乙', '當選'], ['丙', undefined], ['甲', undefined]]);
+    expect((find(doc, 'callout') as { text: string }).text).toBe('票數檢查：依目前設定的規則，沒有需要確認的票。無同票，未抽籤。');
+    expect((find(doc, 'signatures') as { labels: string[] }).labels).toEqual(['導師簽名', '公布日期']);
+    const json = JSON.stringify(doc.blocks);
+    expect(json).toContain('計票明細（老師存查）');
+    expect(json).toContain('計入 4 票 · 未投 0');
+    expect(json).toContain('回覆 4 張，排除 0 張，手動調整 0 張。');
+  });
+
+  it('同票抽籤寫出抽籤編號與順序', () => {
+    const doc = vote(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'));
+    expect((find(doc, 'callout') as { text: string }).text).toMatch(/班長同票抽籤，抽籤編號「draw-test」，順序：[甲乙]、[甲乙]。/);
+  });
+
+  it('同票改由老師指定但還沒指定：卡片寫待指定', () => {
+    const doc = vote(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), (o) => (o.voteRules.tie = 'manual'));
+    expect((find(doc, 'winners') as { cards: { name: string }[] }).cards.map((c) => c.name)).toEqual(['待指定']);
+  });
+});
