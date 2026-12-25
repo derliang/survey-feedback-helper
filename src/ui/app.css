@@ -986,6 +986,22 @@ label.btn:has(> input[type='file']:disabled) {
   white-space: normal;
   margin-block: var(--sp-1);
 }
+/* 手機窄版：收欄距與最小寬，備註與刪除鈕不用左右捲就看得到（#425） */
+@media (max-width: 479px) {
+  .roster-table {
+    min-width: 0;
+  }
+  .roster-table thead th,
+  .roster-table tbody td {
+    padding-inline: var(--sp-1);
+  }
+  .roster-table .cell {
+    min-width: 2.5em;
+  }
+  .roster-table td:nth-child(3) .cell {
+    min-width: 5.5em;
+  }
+}
 .roster-table tr.flag {
   background: var(--warn-soft);
 }

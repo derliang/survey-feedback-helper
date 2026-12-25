@@ -28,6 +28,8 @@ test('名單預覽：有備註的列，姓名與座號不被擠掉（#425）', a
       (els as HTMLInputElement[]).filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.getAttribute('aria-label')}：${e.value}`),
     );
     expect(clipped, `寬 ${width}`).toEqual([]);
+    const hidden = await page.locator('.table-wrap', { has: page.locator('.roster-table') }).evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(hidden, `寬 ${width} 表格不用左右捲`).toBeLessThanOrEqual(0);
   }
 });
 
@@ -43,7 +45,7 @@ test('範本：JPEG 校徽進得了試印 PDF，壞圖上傳時提示（#428）'
   await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
   await page.getByRole('button', { name: '頁面設定' }).click();
 
-  await page.getByTestId('logo-input').setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
+  await page.getByRole('dialog', { name: '頁面設定' }).getByTestId('logo-input').setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
   await expect(page.getByText('請選 PNG 或 JPG 圖片檔。')).toBeVisible();
 
   const jpeg = await page.evaluate(() => {
@@ -53,9 +55,10 @@ test('範本：JPEG 校徽進得了試印 PDF，壞圖上傳時提示（#428）'
     c.getContext('2d')!.fillRect(0, 0, 600, 200);
     return c.toDataURL('image/jpeg').split(',')[1]!;
   });
-  await page.getByTestId('logo-input').setInputFiles({ name: 'logo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') });
-  await expect(page.getByRole('button', { name: '移除' })).toBeVisible();
+  await page.getByRole('dialog', { name: '頁面設定' }).getByTestId('logo-input').setInputFiles({ name: 'logo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') });
+  await expect(page.getByRole('dialog', { name: '頁面設定' }).getByRole('button', { name: '移除' })).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '試印 PDF' }).click();
+  await page.keyboard.press('Escape');
+await page.getByRole('button', { name: '試印 PDF' }).click();
   expect(readFileSync((await (await download).path())!).toString('latin1')).toContain('/DCTDecode');
 });
