@@ -564,7 +564,7 @@ export const enMore: DeepPartial<Strings> = {
     opinionCols: ['Question', 'Type', 'Answers', 'Highlight'],
     opinionKinds: { score: 'Scale', choice: 'Choice', comment: 'Open' } as Record<string, string>,
     opinionMean: (m: string) => `Mean ${m}`,
-    opinionFileNote: 'The file contains the statistics for every question; open questions list all answers (after review).',
+    opinionFileNote: 'The file contains the statistics for every question. For open questions, Word and PDF merge identical answers with a count; Excel lists every answer (after review).',
     voteDownload: '2. Download',
     pickStudent: 'Choose the student to export',
     allStudents: (n) => `Download all ${n} (PDF)`,

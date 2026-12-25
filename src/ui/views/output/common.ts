@@ -18,6 +18,8 @@ export async function docTools() {
   const school = resolveSettings(ed.layers(), 'feedback').school;
   const overrides = ed.currentOverrides();
   return {
+    /** 設定頁填的學校名稱。 */
+    school,
     /** plain：不套這位學生的個別版本（預覽用來找出個別版本多出的文字）。 */
     personal: (p: PersonalOutput, audience: Audience, plain = false): DocModel => {
       const ov = plain ? undefined : overrides[p.overrideKey];

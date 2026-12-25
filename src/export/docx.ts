@@ -4,7 +4,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
 import { imageMime } from './image';
-import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN } from './model';
+import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN, STACK, QUOTE, quoteCount, quoteRows, quoteText, inkOn } from './model';
 
 const docxType = (b: Uint8Array): 'jpg' | 'png' => (imageMime(b) === 'image/jpeg' ? 'jpg' : 'png');
 
@@ -100,7 +100,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       out.push(
         new Paragraph({
           ...base,
-          keepNext: b.type === 'heading', // 標題與下一段同頁，與 PDF 一致
+          keepNext: b.type === 'heading' || !!b.keepNext, // 標題與下一段同頁，與 PDF 一致
           spacing: { line: tw(lh), lineRule: LineRuleType.EXACT, before: 0, after: tw(b.after ?? 0) },
           ...(b.bg ? { shading: { type: ShadingType.CLEAR, fill: col(b.bg), color: 'auto' }, indent: { left: tw(GEO.textPad), right: tw(GEO.textPad) } } : {}),
           children: runs(b.text, { font, size: b.size * 2, bold: b.type === 'heading', color: col(b.color ?? '#222222') }),
@@ -258,6 +258,79 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       });
       out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid, layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: true, children: cells })] }));
       sp(b.after ?? 0);
+    } else if (b.type === 'stack') {
+      out.push(
+        new Paragraph({
+          ...base,
+          spacing: { line: tw(STACK.legendLh), lineRule: LineRuleType.EXACT, before: 0, after: tw(4) },
+          keepNext: true,
+          children: b.segments.flatMap((s) => [new TextRun({ text: '■ ', font, size: STACK.legendSize * 2, color: col(s.color) }), new TextRun({ text: `${s.label}\u3000`, font, size: STACK.legendSize * 2, color: col(RUN.color) })]),
+        }),
+      );
+      const total = b.segments.reduce((a, s) => a + s.count, 0) || 1;
+      const parts = b.segments.filter((s) => s.count > 0).map((s) => ({ ...s, w: (w * s.count) / total }));
+      const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+      const gapB = { style: BorderStyle.SINGLE, size: STACK.gap * 8, color: 'FFFFFF' };
+      if (parts.length)
+        out.push(
+          new Table({
+            width: { size: tw(w), type: WidthType.DXA },
+            columnWidths: parts.map((s) => tw(s.w)),
+            layout: TableLayoutType.FIXED,
+            borders: { ...noBorders, insideVertical: gapB },
+            rows: [
+              new TableRow({
+                cantSplit: true,
+                height: { value: tw(STACK.h), rule: HeightRule.EXACT },
+                children: parts.map((s) => {
+                  const label = `${Math.round((s.count / total) * 100)}%`;
+                  // 段太窄就不寫字（百分比約 6.5pt 一個字）
+                  const fits = label.length * STACK.size * 0.6 + 4 <= s.w;
+                  return new TableCell({
+                    width: { size: tw(s.w), type: WidthType.DXA },
+                    margins: zero,
+                    shading: { type: ShadingType.CLEAR, fill: col(s.color), color: 'auto' },
+                    verticalAlign: VerticalAlign.CENTER,
+                    children: [new Paragraph({ ...base, alignment: AlignmentType.CENTER, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: fits ? label : '', font, size: STACK.size * 2, bold: true, color: col(inkOn(s.color)) })] })],
+                  });
+                }),
+              }),
+            ],
+          }),
+        );
+      sp(b.after ?? 0);
+    } else if (b.type === 'quotes') {
+      const half = (w - QUOTE.gap) / 2;
+      const edge = { style: BorderStyle.SINGLE, size: 6, color: col(QUOTE.edge) };
+      const box = { top: edge, bottom: edge, left: edge, right: edge };
+      const cellOf = (it: { text: string; count: number }, width: number, span = 1) =>
+        new TableCell({
+          width: { size: tw(width), type: WidthType.DXA },
+          columnSpan: span,
+          margins: { top: tw(QUOTE.padY), bottom: tw(QUOTE.padY), left: tw(QUOTE.padX), right: tw(QUOTE.padX) },
+          borders: box,
+          shading: { type: ShadingType.CLEAR, fill: 'FFFFFF', color: 'auto' },
+          children: [
+            new Paragraph({
+              ...base,
+              spacing: { line: tw(QUOTE.lh), lineRule: LineRuleType.EXACT, before: 0, after: 0 },
+              // 次數靠右對齊
+              ...(it.count > 1 ? { tabStops: [{ type: TabStopType.RIGHT, position: tw(width - QUOTE.padX * 2) }] } : {}),
+              children: [...runs(quoteText(it.text), { font, size: QUOTE.size * 2, color: col(PLAIN.ink) }), ...(it.count > 1 ? [new TextRun({ text: `\t${quoteCount(it.count)}`, font, size: QUOTE.size * 2, bold: true, color: col(HERO_FILL) })] : [])],
+            }),
+          ],
+        });
+      const gapCell = () => new TableCell({ width: { size: tw(QUOTE.gap), type: WidthType.DXA }, margins: { top: 0, bottom: 0, left: 0, right: 0 }, borders: cellNoBorders, children: [emptyPara()] });
+      const isHalf = (it: { text: string; count: number }) => quoteRows([it, { text: '', count: 1 }], w).length === 1;
+      // 每列自成一個表格，列與列之間用空段落當間距
+      for (const row of quoteRows(b.quotes, w)) {
+        const two = row.length === 2 || isHalf(row[0]!);
+        const cells = two ? [cellOf(row[0]!, half), gapCell(), row[1] ? cellOf(row[1], half) : new TableCell({ width: { size: tw(half), type: WidthType.DXA }, borders: cellNoBorders, children: [emptyPara()] })] : [cellOf(row[0]!, w)];
+        const grid = two ? [half, QUOTE.gap, half] : [w];
+        out.push(new Table({ width: { size: tw(w), type: WidthType.DXA }, columnWidths: grid.map(tw), layout: TableLayoutType.FIXED, borders: noBorders, rows: [new TableRow({ cantSplit: true, children: cells })] }));
+        sp(QUOTE.gap);
+      }
+      sp(b.after ?? 0);
     } else if (b.type === 'bars') {
       // 外層一列三欄（名稱｜橫條｜數值）；橫條是欄內的一列小表格，用兩格底色畫出比例
       const noteW = b.noteW ?? 0;
@@ -265,13 +338,13 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
       const zero = { top: 0, bottom: 0, left: 0, right: 0 };
       const para = (t: string, bld: boolean, ink: string = PLAIN.ink) => new Paragraph({ ...base, spacing: { line: tw(14), lineRule: LineRuleType.EXACT, before: 0, after: 0 }, children: [new TextRun({ text: t, font, size: 21, bold: bld, color: col(ink) })] });
       const plainCell = (width: number, children: Node[]) => new TableCell({ width: { size: tw(width), type: WidthType.DXA }, margins: zero, borders: cellNoBorders, verticalAlign: VerticalAlign.CENTER, children: ensureEnd(children) });
-      const bar = (ratio: number, mark?: number) => {
+      const bar = (ratio: number, fill: string, mark?: number) => {
         const clamp = (v: number) => barW * Math.max(0, Math.min(1, v));
         const fw = clamp(ratio);
         // 刻線是一格 2pt 寬的底色，插在條的對應位置，前後兩段照原本的底色切開
         const at = mark === undefined ? null : Math.max(0, Math.min(barW - 2, clamp(mark) - 1));
         const seg = (from: number, to: number) => [
-          { w: Math.max(0, Math.min(to, fw) - from), fill: b.color },
+          { w: Math.max(0, Math.min(to, fw) - from), fill },
           { w: Math.max(0, to - Math.max(from, fw)), fill: '#efe8dc' },
         ];
         const parts = (at === null ? seg(0, barW) : [...seg(0, at), { w: 2, fill: BAR_MARK }, ...seg(at + 2, barW)]).filter((s) => s.w >= 0.5);
@@ -297,7 +370,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           layout: TableLayoutType.FIXED,
           borders: noBorders,
           rows: b.rows.map(
-            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false)]), plainCell(widths[1]!, [bar(r.ratio, r.mark)]), plainCell(widths[2]!, [para(r.text, true)]), ...(noteW ? [plainCell(widths[3]!, [para(r.note ?? '', true, r.noteColor ?? PLAIN.head)])] : [])] }),
+            (r) => new TableRow({ cantSplit: true, height: { value: tw(GEO.barRow), rule: HeightRule.ATLEAST }, children: [plainCell(widths[0]!, [para(r.label, false)]), plainCell(widths[1]!, [bar(r.ratio, r.color ?? b.color, r.mark)]), plainCell(widths[2]!, [para(r.text, true)]), ...(noteW ? [plainCell(widths[3]!, [para(r.note ?? '', true, r.noteColor ?? PLAIN.head)])] : [])] }),
           ),
         }),
       );

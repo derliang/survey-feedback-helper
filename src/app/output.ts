@@ -23,6 +23,7 @@ import { fillName } from './phrases';
 import { cleanTopic } from '../export/model';
 import { overrideKeyFor } from './student-key';
 import { fillVars } from '../export/model';
+import { opinionReportDoc, type OpinionSection } from '../export/report';
 
 export type Audience = ViewKind;
 
@@ -300,32 +301,95 @@ export function reportDoc(title: string, sections: { heading: string; lines?: st
   return { blocks, footerText: title, lineH: 18, title };
 }
 
-export function opinionReport(s: Session, qs: Question[], review: Review): DocModel {
-  return reportDoc(
-    `${displayTopic(s)} 統計報告`,
-    qs.map((q) => {
-      if (q.kind === 'score') {
-        const st = q.stat;
+const OPEN_NOTE = '完全相同的句子合併計次；完整原文在 Excel 的「開放意見」工作表。';
+
+/** 產生日期（使用者電腦的當地日期）。 */
+export const reportDate = (d = new Date()): string => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+
+/** 完全相同（去頭尾空白）的句子合併計次，依次數排序（次數相同照出現順序）。 */
+function mergeSame(texts: string[]): { text: string; count: number }[] {
+  const m = new Map<string, number>();
+  for (const t of texts.map((x) => x.trim()).filter((x) => x !== '')) m.set(t, (m.get(t) ?? 0) + 1);
+  return [...m].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count);
+}
+
+/** 並列最多的選項全部回傳；都是 0 人回傳空陣列。 */
+function topCounts<T extends { count: number }>(counts: readonly T[]): T[] {
+  const max = Math.max(0, ...counts.map((c) => c.count));
+  return max === 0 ? [] : counts.filter((c) => c.count === max);
+}
+
+/** 量表題的最高／最低兩級；不到 4 級回傳 null。 */
+function topBottom(distribution: number[], n: number): { top: number; bottom: number; topCount: number } | null {
+  if (distribution.length < 4 || n === 0) return null;
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  const topCount = sum(distribution.slice(-2));
+  return { topCount, top: topCount / n, bottom: sum(distribution.slice(0, 2)) / n };
+}
+
+/** 意見調查報告（教師版，5.45 A）。重點發現是固定句型填統計值，不生成評語。 */
+export function opinionReport(s: Session, qs: Question[], review: Review, opts: { school?: string; date?: Date } = {}): DocModel {
+  const responses = s.table.rows.length - new Set(s.excluded).size;
+  const answered = new Set<number>();
+  let comments = 0;
+  const findings: string[] = [];
+  const sections: OpinionSection[] = qs.map((q): OpinionSection => {
+    if (q.kind === 'score') {
+      const st = q.stat;
+      const tb = topBottom(st.distribution, st.n);
+      if (st.n > 0) findings.push(`${q.col.label}平均 ${fixed1(st.mean!)}${tb ? `，${pct(tb.top)} 給最高兩級，${pct(tb.bottom)} 給最低兩級` : ''}。`);
+      return {
+        kind: 'score',
+        heading: q.reversed ? `${q.col.label}（${REVERSED_NOTE}）` : q.col.label,
+        notes: [st.n === 0 ? '沒有有效分數。' : `平均 ${fixed1(st.mean!)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`, ...(q.reversed ? [`${REVERSED_HOW}。`] : [])],
         // 分數分布（與 Excel「選項與分布」一致，#308）；有自訂量表標籤就帶標籤（#239）
-        const dist = st.distribution.map((n, i) => [scoreWithLabel(s.scaleLabels, s.scale.min + i), String(n), st.n ? pct(n / st.n) : '—']);
-        return {
-          heading: q.reversed ? `${q.col.label}（${REVERSED_NOTE}）` : q.col.label,
-          lines: [
-            st.n === 0 ? '沒有有效分數。' : `平均 ${fixed1(st.mean!)}（${s.scale.min}～${s.scale.max} 分），中位數 ${st.median}，共 ${st.n} 人。`,
-            ...(q.reversed ? [`${REVERSED_HOW}。`] : []),
-          ],
-          ...(st.n > 0 && dist.length ? { table: { header: ['分數', '人數', '比例'], rows: dist } } : {}),
-        };
-      }
-      if (q.kind === 'choice') {
-        return { heading: q.col.label, ...(q.multi ? { lines: [MULTI_NOTE] } : {}), table: { header: ['選項', '人數', '比例'], rows: q.stat.counts.map((c) => [c.option, String(c.count), pct(c.share)]) } };
-      }
-      const texts = q.stat.answers
-        .map((a) => finalText(review, openKey(q.col.index, a.row), a.text, 'teacher'))
-        .filter((t): t is string => t !== null);
-      return { heading: q.col.label, lines: texts.length ? texts : ['沒有意見。'] };
-    }),
-  );
+        levels: st.n === 0 ? [] : st.distribution.map((n, i) => ({ score: s.scale.min + i, label: scoreWithLabel(s.scaleLabels, s.scale.min + i), count: n })),
+      };
+    }
+    if (q.kind === 'choice') {
+      const top = topCounts(q.stat.counts);
+      const names = top.map((c) => `「${c.option}」`).join('、');
+      if (top.length) findings.push(q.multi ? `${q.col.label}以${names}最多（${pct(top[0]!.share)}）。` : `${q.col.label}最多人選${names}（${pct(top[0]!.share)}）。`);
+      return {
+        kind: 'choice',
+        heading: q.col.label,
+        notes: [q.multi ? `複選，比例以作答 ${q.stat.answered} 人為基準，加總可能超過 100%` : '單選'],
+        rows: q.stat.counts.map((c) => ({ label: c.option, count: c.count, share: c.share, top: top.includes(c) })),
+      };
+    }
+    for (const a of q.stat.answers) answered.add(a.row);
+    const texts = q.stat.answers.map((a) => finalText(review, openKey(q.col.index, a.row), a.text, 'teacher')).filter((t): t is string => t !== null && t.trim() !== '');
+    comments += texts.length;
+    return { kind: 'open', heading: `${q.col.label}（${texts.length} 則）`, notes: [texts.length ? OPEN_NOTE : '沒有意見。'], items: mergeSame(texts) };
+  });
+
+  // 摘要數字卡最多 4 張，有什麼放什麼
+  const cards: Parameters<typeof opinionReportDoc>[0]['cards'] = [];
+  const score = qs.find((q) => q.kind === 'score' && q.stat.n > 0);
+  if (score?.kind === 'score') {
+    const st = score.stat;
+    cards.push({ label: `${score.col.label}（${s.scale.min}～${s.scale.max}）`, value: fixed1(st.mean!), note: `中位數 ${st.median} · ${st.n} 人作答`, main: true });
+    const tb = topBottom(st.distribution, st.n);
+    if (tb) cards.push({ label: `給 ${s.scale.max - 1}–${s.scale.max} 分`, value: pct(tb.top), note: `${tb.topCount} 人` });
+  }
+  const single = qs.find((q) => q.kind === 'choice' && !q.multi && q.stat.answered > 0);
+  if (single?.kind === 'choice') {
+    const top = topCounts(single.stat.counts);
+    if (top.length) cards.push({ label: single.col.label, value: top.map((c) => c.option).join('、'), note: `${top[0]!.count} 人 · ${pct(top[0]!.share)}` });
+  }
+  if (qs.some((q) => q.kind === 'comment')) cards.push({ label: '開放留言', value: `${comments} 則`, note: `${responses - answered.size} 人沒填` });
+
+  const topic = displayTopic(s);
+  const classes = classesLabel(rosterStudents(s).map((st) => cellText(st.class)));
+  return opinionReportDoc({
+    school: opts.school,
+    runLeft: [classes, topic].filter(Boolean).join(' · '),
+    topic,
+    sub: `${responses} 份回覆 · ${qs.length} 題 · 產生日期 ${reportDate(opts.date)}`,
+    cards,
+    findings: findings.slice(0, 3),
+    sections,
+  });
 }
 
 export function voteReport(s: Session, v: VoteResult): DocModel {

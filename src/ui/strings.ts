@@ -607,7 +607,7 @@ export const strings = {
     opinionCols: ['題目', '題型', '回答數', '重點'],
     opinionKinds: { score: '量表', choice: '選擇題', comment: '開放題' } as Record<string, string>,
     opinionMean: (m: string) => `平均 ${m}`,
-    opinionFileNote: '檔案內容：每一題的統計結果；開放題列出所有回答（含審稿後的處理）。',
+    opinionFileNote: '檔案內容：每一題的統計結果。開放題在 Word、PDF 把完全相同的回答合併計次，Excel 列出所有回答（含審稿後的處理）。',
     voteDownload: '② 下載',
     pickStudent: '選擇要輸出的學生',
     allStudents: (n: number) => `下載全班 ${n} 份（PDF）`,
