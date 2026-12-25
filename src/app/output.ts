@@ -199,9 +199,17 @@ export function batchItems(list: { fileName: string; doc: DocModel }[]): BatchIt
 }
 
 /** 班級總表（教師用）。 */
-export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSummaryInput {
+export function classSummaryInput(s: Session, summary: FeedbackSummary, notes?: { review: Review; raters: PersonRef[] }, date = new Date()): ClassSummaryInput {
   const sorted = [...summary.targets].sort((a, b) => personOrder(a.person, b.person));
   return {
+    responses: responseCount(s),
+    date: reportDate(date),
+    // 和教師版個人回饋單放的是同一批留言（審稿後，隱藏的不列）
+    comments: notes
+      ? personalInputs(s, summary, notes.review, 'teacher', notes.raters).flatMap((p) =>
+          p.comments.map((text) => ({ class: p.input.className, seat: p.input.student.seat, name: p.input.student.name, text })),
+        )
+      : [],
     className: classesLabel(sorted.map((t) => classText(t.person))),
     topic: displayTopic(s),
     items: summary.items.map((i) => i.label),
@@ -214,6 +222,7 @@ export function classSummaryInput(s: Session, summary: FeedbackSummary): ClassSu
 
 /* ───────── 意見調查與票選：xlsx 表與簡單報告 ───────── */
 
+const responseCount = (s: Session): number => s.table.rows.length - new Set(s.excluded).size;
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 /** 反向題的標註（Issue #365）：統計與輸出都已換算。 */
 const REVERSED_NOTE = '已反向計分';
@@ -228,6 +237,10 @@ const scoreWithLabel = (labels: readonly ScaleLabel[] | null | undefined, v: num
   return l ? `${v} ${l}` : String(v);
 };
 
+/** Excel 第 2 列的說明（5.45 C）。 */
+export const reportSheetSub = (s: Session, qs: Question[] | null, date = new Date()): string =>
+  (qs ? [`${responseCount(s)} 筆回覆`, `${qs.length} 題`] : [`${responseCount(s)} 張票`]).concat(`產生日期 ${reportDate(date)}`).join(' · ');
+
 export function opinionSheets(qs: Question[], review: Review, scaleMin: number, labels: readonly ScaleLabel[] | null = null): XSheet[] {
   const withLabels = !!labels?.some((l) => l.label.trim() !== '');
   const summary: XSheet = { name: '統計摘要', rows: [[{ v: '題目', s: 'header' }, { v: '類型', s: 'header' }, { v: '結果', s: 'header' }]], colWidths: [40, 12, 60], printTitleRows: [1, 1] };
@@ -235,6 +248,7 @@ export function opinionSheets(qs: Question[], review: Review, scaleMin: number, 
     name: '選項與分布',
     rows: [[{ v: '題目', s: 'header' }, { v: '選項或分數', s: 'header' }, { v: '人數', s: 'header' }, { v: '比例', s: 'header' }, ...(withLabels ? [{ v: '量表標籤', s: 'header' as const }] : [])]],
     colWidths: [40, 24, 10, 10, ...(withLabels ? [16] : [])],
+    dataBars: [{ col: 3, min: 0, max: 1 }],
     printTitleRows: [1, 1],
   };
   // 比例存數字並套百分比格式，老師可再加總或畫圖（#304）
@@ -275,7 +289,7 @@ export function voteSheets(v: VoteResult): XSheet[] {
     sum.rows.push([p.col.label, p.election.elected.join('、') || '（無人）', draw]);
   }
   sheets.push(sum);
-  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8], printTitleRows: [1, 1] };
+  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8], freezeCols: 3, printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const { rows, omitted } = listedVoteRows(p);
     for (const r of rows) det.rows.push([p.col.label, r.rank, r.name, r.votes]);
@@ -313,7 +327,7 @@ function topBottom(distribution: number[], n: number): { top: number; bottom: nu
 
 /** 意見調查報告（教師版，5.45 A）。重點發現是固定句型填統計值，不生成評語。 */
 export function opinionReport(s: Session, qs: Question[], review: Review, opts: { school?: string; date?: Date } = {}): DocModel {
-  const responses = s.table.rows.length - new Set(s.excluded).size;
+  const responses = responseCount(s);
   const answered = new Set<number>();
   let comments = 0;
   const findings: string[] = [];

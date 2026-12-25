@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tableFromCsv } from '../core';
 import { defaultStatsOpts, opinionQuestions, runFeedback, runVote } from './analysis';
 import { analyzeColumns, detectScale } from './columns';
-import { classSummaryInput, displayTopic, opinionReport, opinionSheets, openKey, personalInputs, voteReport, voteSheets } from './output';
+import { classSummaryInput, displayTopic, opinionReport, opinionSheets, openKey, personalInputs, voteReport, voteSheets, feedbackKey, reportSheetSub } from './output';
 import { classDocFromTemplate, personalDocFromTemplate } from './render';
 import { tablesOf } from '../export/test-support';
 import { builtinTemplates } from '../editor/builtin';
@@ -36,6 +36,56 @@ describe('Excel 列印時表頭每頁重複（#306）', () => {
     for (const sh of opinionSheets(qs, emptyReview('s1'), s.scale.min)) expect(sh.printTitleRows).toEqual([1, 1]);
     const v = runVote(session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote'), defaultStatsOpts());
     for (const sh of voteSheets(v)) expect(sh.printTitleRows).toEqual([1, 1]);
+  });
+});
+
+describe('Excel 版面（5.45 C）', () => {
+  const xlsxSource = async (b: Uint8Array) => (await import('../core/xlsx')).xlsxSource(b);
+  const xml = async (bytes: Uint8Array, n: number) => {
+    const { strFromU8, unzipSync } = await import('fflate');
+    return strFromU8(unzipSync(bytes)[`xl/worksheets/sheet${n}.xml`]!);
+  };
+  const feedback = () => {
+    const s = session(FB, FB_ROLES, 'feedback', { name: '讀書報告' });
+    const summary = runFeedback(s, defaultStatsOpts());
+    const hidden = summary.targets.flatMap((t) => t.comments).find((c) => c.text === '不錯')!;
+    const review = { ...emptyReview('s1'), status: { [feedbackKey(hidden.recordId)]: 'hide' as const } };
+    return classSummaryInput(s, summary, { review, raters: [] }, new Date(2026, 11, 24));
+  };
+
+  it('回饋三張表：標題列、說明列、留言不含隱藏的、凍結到姓名欄、資料橫條', async () => {
+    const { classSummaryXlsx } = await import('../export/xlsx');
+    const bytes = classSummaryXlsx(feedback());
+    const sheets = await (await xlsxSource(bytes)).sheets();
+    expect(sheets.map((x) => x.name)).toEqual(['班級總表', '逐題統計', '留言']);
+    for (const sh of sheets) expect(sh.rows[1]![0]).toContain('4 筆回覆 · 2 人 · 班級總平均');
+    expect(sheets[0]!.rows[1]![0]).toContain('產生日期 2026/12/24');
+    expect(sheets[1]!.rows.slice(2).map((r) => r[0])).toEqual(['項目', '內容', '台風']);
+    const notes = sheets[2]!.rows.slice(3).map((r) => r[2]);
+    expect(notes).toContain('講得很清楚');
+    expect(notes).not.toContain('不錯');
+    const first = await xml(bytes, 1);
+    expect(first).toContain('<pane xSplit="2" ySplit="3" topLeftCell="C4" activePane="bottomRight" state="frozen"/>');
+    // 橫條只蓋學生列（第 4～5 列），不蓋班級平均列
+    expect(first).toContain('<conditionalFormatting sqref="C4:C5"><cfRule type="dataBar"');
+    expect(first.indexOf('</sheetData>')).toBeLessThan(first.indexOf('<conditionalFormatting'));
+    expect(first.indexOf('<conditionalFormatting')).toBeLessThan(first.indexOf('<pageSetup '));
+  });
+
+  it('意見調查與票選加標題列，表頭在第 3 列、每頁重複', async () => {
+    const { buildXlsx, titledSheets } = await import('../export/xlsx');
+    const s = session(OPINION, OPINION_ROLES, 'opinion', { name: '課程調查' });
+    const qs = opinionQuestions(s, defaultStatsOpts());
+    const sheets = titledSheets(opinionSheets(qs, emptyReview('s1'), s.scale.min), '課程調查', reportSheetSub(s, qs, new Date(2026, 11, 24)));
+    for (const sh of sheets) expect([sh.freezeRows, sh.printTitleRows]).toEqual([3, [3, 3]]);
+    const bytes = buildXlsx(sheets);
+    const read = await (await xlsxSource(bytes)).sheets();
+    expect(read[1]!.rows.slice(0, 2).map((r) => r[0])).toEqual(['課程調查\u3000選項與分布', '5 筆回覆 · 3 題 · 產生日期 2026/12/24']);
+    expect(await xml(bytes, 2)).toContain(`<conditionalFormatting sqref="D4:D${read[1]!.rows.length}">`);
+
+    const v = runVote(session(['填寫者,班長', 'A,甲', 'B,乙'].join('\n'), { 填寫者: 'respondentName', 班長: 'choice' }, 'vote'), defaultStatsOpts());
+    const voteBytes = buildXlsx(titledSheets(voteSheets(v), '幹部選舉', reportSheetSub(s, null)));
+    expect(await xml(voteBytes, 2)).toContain('xSplit="3" ySplit="3" topLeftCell="D4"');
   });
 });
 

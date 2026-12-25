@@ -1,6 +1,6 @@
 // 從 OutputView.tsx 拆出（#337）。
 import { feedbackRecords, type Question, type VoteResult } from '../../../app/analysis';
-import { type Audience, classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, type PersonalOutput, voteReport, voteSheets } from '../../../app/output';
+import { type Audience, classSummaryInput, displayTopic, opinionReport, opinionSheets, personalInputs, type PersonalOutput, reportSheetSub, voteReport, voteSheets } from '../../../app/output';
 import type { Review } from '../../../app/review';
 import type { Session } from '../../../app/store';
 import type { FeedbackSummary } from '../../../core';
@@ -68,7 +68,7 @@ export function feedbackExports(ctx: FeedbackExportContext) {
 
   const classTable = (fmt: Fmt) =>
     run(`class-${fmt}`, async () => {
-      const input = classSummaryInput(s, summary!);
+      const input = classSummaryInput(s, summary!, { review, raters });
       const name = `${base} ${FN().classTable}.${fmt}`;
       if (fmt === 'xlsx') return { name, bytes: (await loadXlsx()).classSummaryXlsx(input), mime: MIME.xlsx };
       const doc = (await docTools()).summary(input);
@@ -153,9 +153,9 @@ export function reportExport(ctx: ReportContext) {
     run(`report-${fmt}`, async () => {
       const name = `${base} ${vote ? FN().vote : FN().report}.${fmt}`;
       if (fmt === 'xlsx') {
-        const { buildXlsx } = await loadXlsx();
+        const { buildXlsx, titledSheets } = await loadXlsx();
         const sheets = vote ? voteSheets(vote) : opinionSheets(qs!, review, s.scale.min, s.scaleLabels ?? null);
-        return { name, bytes: buildXlsx(sheets), mime: MIME.xlsx };
+        return { name, bytes: buildXlsx(titledSheets(sheets, base, reportSheetSub(s, vote ? null : qs!))), mime: MIME.xlsx };
       }
       const school = (await docTools()).school;
       const doc = vote ? voteReport(s, vote, { school }) : opinionReport(s, qs!, review, { school });
