@@ -45,8 +45,8 @@ describe('預設模式', () => {
 describe('不是人名：照原本作答計票', () => {
   const only = (answers: string[], patch: Partial<StatsOpts> = {}) => run(vote(['題目'], answers.map((a) => [a])), patch).positions[0]!;
   it('不去座號前綴（B2）', () => {
-    expect(rowsOf(only(['1號方案', '2號方案', '2號方案', '3D列印社', 'D列印社']))).toEqual([['2號方案', 2], ['1號方案', 1], ['3D列印社', 1], ['D列印社', 1]]);
-    expect(rowsOf(only(['01 王小明', '王小明']))).toHaveLength(2);
+    expect(rowsOf(only(['1號方案', '2號方案', '2號方案', '3D列印社', 'D列印社'], { candidates: { 1: { mode: 'text' } } }))).toEqual([['2號方案', 2], ['1號方案', 1], ['3D列印社', 1], ['D列印社', 1]]);
+    expect(rowsOf(only(['01 王小明', '王小明'], { candidates: { 1: { mode: 'text' } } }))).toHaveLength(2);
   });
   it('選項本身有逗號、頓號：不拆開，也不會被「限投一票」判成無效', () => {
     for (const long of ['同意，但要調整時間', '同意, 但要調整時間', '手機、平板都不帶']) {
@@ -64,6 +64,39 @@ describe('不是人名：照原本作答計票', () => {
     const read = textPickReader(['A, B', 'A, C', 'B, C']);
     expect(read('A, B').map((n) => n.text)).toEqual(['A', 'B']);
     expect(read('A, D').map((n) => n.text)).toEqual(['A, D']);
+  });
+});
+
+describe('沒名單、老師沒改過模式：座號寫法併成同一人（使用者 2026-12-26 裁示）', () => {
+  const only = (answers: string[], patch: Partial<StatsOpts> = {}, roster: RosterRow[] | null = null) => run(vote(['班長'], answers.map((a) => [a]), roster), patch).positions[0]!;
+  it('去掉座號後正好等於別人填的名字就併票，結果跟著變', () => {
+    const p = only(['01 王小明', '1、王小明', '王小明', '王小明', '李大華', '李大華', '李大華']);
+    expect(p).toMatchObject({ mode: 'text', auto: true });
+    expect(rowsOf(p)).toEqual([['王小明', 4], ['李大華', 3]]);
+    expect(p.election.elected).toEqual(['王小明']);
+    expect(p.multiPick).toBe(0);
+  });
+  it('沒有對應的名字就照原文顯示', () => {
+    expect(rowsOf(only(['1、王小明', '1、王小明', '2、李大華']))).toEqual([['1、王小明', 2], ['2、李大華', 1]]);
+    expect(rowsOf(only(['1號方案', '2號方案', '3D列印社']))).toHaveLength(3);
+  });
+  it('座號不同就不是同一個，不併（#377）', () => {
+    expect(rowsOf(only(['1號方案', '2號方案', '方案']))).toHaveLength(3);
+  });
+  it('一格填兩人、其中一個帶座號，也認得出是兩人；同一人寫兩次只算一人', () => {
+    expect(only(['01 王小明、李大華', '王小明', '李大華']).multiPick).toBe(1);
+    expect(rowsOf(only(['01 王小明、王小明', '王小明']))).toEqual([[expect.any(String), 2]]);
+  });
+  it('老師選了「不是人名」、或有匯入名單，就不併', () => {
+    const answers = ['01 甲案', '甲案'];
+    expect(rowsOf(only(answers, { candidates: { 1: { mode: 'text' } } }))).toHaveLength(2);
+    expect(rowsOf(only(answers, {}, ROSTER))).toHaveLength(2);
+  });
+  it('「自己打候選人」先列的答案是原文，直接套用不會讓任何票變無效', () => {
+    const answers = ['01 王小明', '王小明'];
+    const list = only(answers).answers.map((a) => a.name);
+    expect(list).toHaveLength(2);
+    expect(only(answers, { candidates: { 1: { mode: 'list', list } } }).tally.invalid).toBe(0);
   });
 });
 

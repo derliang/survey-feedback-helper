@@ -122,11 +122,25 @@ function pieces(raw: string | null | undefined, sep: RegExp): PickName[] {
   return [...out.values()];
 }
 
+/** 帶座號的寫法 → 別人填的同一個名字（比對鍵）；同一個名字配到兩種座號時不併。 */
+function seatVariants(cells: readonly (string | null | undefined)[]): Map<string, string> {
+  const plain = new Set(cells.flatMap(wholePick).map((n) => n.key));
+  const variants = cells
+    .flatMap((c) => [...wholePick(c), ...pieces(c, PICK_SEP)])
+    .map((n) => ({ from: n.key, key: stripSeatPrefix(n.key), text: n.text, seat: prefixSeat(n.text) }))
+    .filter((v) => v.key !== v.from && plain.has(v.key));
+  const clash = clashingKeys(variants);
+  return new Map(variants.filter((v) => !clash.has(v.key)).map((v) => [v.from, v.key]));
+}
+
 /**
  * 「不是人名」的題目：整格就是一個答案，不去座號前綴，也不因為答案裡有逗號就拆開（「同意，但要調整時間」是一個選項）。
  * 只有拆開後「每一段」都確定是別的選項時才當成選了好幾項：那一段有人單獨填過，或（Google 複選題的半形逗號）出現在兩種以上的組合裡。
+ *
+ * mergeSeat：「01 王小明」去掉座號後正好等於別人填的「王小明」就算同一人（沒有學生名單可比對時用，使用者 2026-12-26 裁示）；
+ * 沒有對應的名字、或同名卻有兩種座號（「1號方案／2號方案」，#377）時照原文。
  */
-export function textPickReader(cells: readonly (string | null | undefined)[]): PickReader {
+export function textPickReader(cells: readonly (string | null | undefined)[], mergeSeat = false): PickReader {
   const known = new Set(cells.flatMap(wholePick).map((n) => n.key));
   const combos = new Map<string, Set<string>>();
   for (const c of cells) {
@@ -134,10 +148,16 @@ export function textPickReader(cells: readonly (string | null | undefined)[]): P
     const ps = pieces(c, /,/);
     if (whole && ps.length > 1) for (const p of ps) combos.set(p.key, (combos.get(p.key) ?? new Set()).add(whole.key));
   }
+  const merged = mergeSeat ? seatVariants(cells) : new Map<string, string>();
   for (const [key, inCombos] of combos) if (inCombos.size >= 2) known.add(key);
+  const same = (n: PickName): PickName => ({ ...n, key: merged.get(n.key) ?? n.key });
   return (raw) => {
-    const ps = pieces(raw, PICK_SEP);
-    return ps.length > 1 && ps.every((p) => known.has(p.key)) ? ps : wholePick(raw);
+    const whole = wholePick(raw).map(same);
+    // 「1、王小明」整格就是一個人，不看裡面的頓號
+    if (whole.some((n) => merged.has(normalizeName(n.text)))) return whole;
+    const ps = pieces(raw, PICK_SEP).map(same);
+    if (ps.length < 2 || !ps.every((p) => known.has(p.key))) return whole;
+    return [...new Map(ps.map((n) => [n.key, n] as const)).values()];
   };
 }
 

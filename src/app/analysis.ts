@@ -284,11 +284,11 @@ export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string 
     const mode: CandidateMode = usable?.mode ?? (hasRoster && !mostlyOffRoster(picks, names) ? 'roster' : 'text');
     const list = usable?.list ?? [];
     const asText = textPickReader(picks);
-    const read: PickReader = mode === 'roster' ? pickNames : mode === 'list' ? listPickReader(list) : asText;
+    const read: PickReader = mode === 'roster' ? pickNames : mode === 'list' ? listPickReader(list) : hasRoster || usable ? asText : textPickReader(picks, true);
     const notPeople = mode === 'list' ? !hasRoster || mostlyOffRoster(list, names) : mode === 'text' && (hasRoster || usable !== undefined);
     return { col, key, mode, auto: usable === undefined, notPeople, read, asText, candidates: mode === 'roster' ? names : mode === 'list' ? list : undefined };
   });
-  // 每人每職位限投一票：同一職位填了多個人的，該職位視為沒投（並計入該職位的「無效」件數）。
+  // 每人每職位限投一票：同一職位填了多個人，該職位視為沒投（並計入該職位的「無效」件數）。
   // 「1、王小明」這類編號寫法只算一人（Issue #243）；關閉時複選投票逐一計票（Issue #249）。
   const multiPicks = new Map<string, number>();
   const ballots = o.voteRules.oneVote
@@ -308,7 +308,7 @@ export function runVote(s: Session, o: StatsOpts, overrides: ReadonlyMap<string 
   const inclusion = decideInclusion(ballots, issues, o.voteRules, ov);
   const positions = cols.map(({ col, key, mode, auto, notPeople, read, asText, candidates }): PositionResult => {
     const tally = tallyPosition(ballots, inclusion, key, candidates, read);
-    const answers = mode === 'text' ? tally.rows : tallyPosition(ballots, inclusion, key, undefined, asText).rows;
+    const answers = read === asText ? tally.rows : tallyPosition(ballots, inclusion, key, undefined, asText).rows;
     const seats = Math.max(1, o.seats[col.index] ?? 1);
     const election = elect(tally, seats, `${o.seed}|${col.index}`, { alternates: o.voteRules.alternates, tie: o.voteRules.tie, manual: o.tieManual[col.index] ?? [] });
     return { col, tally, seats, election, multiPick: multiPicks.get(key) ?? 0, mode, auto, notPeople, answers };
