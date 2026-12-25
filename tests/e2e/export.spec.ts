@@ -36,6 +36,8 @@ test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     requests.push(url.pathname);
+    // Service Worker 安裝拖慢一點：第一次輸出抓字型時它一定還沒接管頁面（#418 的情形）
+    if (url.pathname === '/precache.json') await new Promise((r) => setTimeout(r, 4_000));
     const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
     const file = normalize(join(out, rel));
     if (!file.startsWith(out)) return void res.writeHead(403).end();
