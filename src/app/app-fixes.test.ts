@@ -151,15 +151,15 @@ describe('跨班選修的名單帶班級（#274）', () => {
     const { list, people } = courseApplicants(s2, s2.course);
     expect(list.map((a) => personLabel(people.get(a.id)))).toEqual(['101-01 王大明', '101-02 張小華', '102-01 林雅婷', '102-02 陳家豪']);
     const total = listSheets(s2)[0]!;
-    expect(total.rows[0]!.slice(0, 3).map((h) => (h as { v: string }).v)).toEqual(['班級', '座號', '姓名']);
-    expect(total.rows[1]![0]).toBe('101');
+    expect(total.rows[2]!.slice(0, 3).map((h) => (h as { v: string }).v)).toEqual(['班級', '座號', '姓名']);
+    expect(total.rows[3]![0]).toBe('101');
     expect(pendingSheets(s2)[0]!.rows[0]![0]).toMatchObject({ v: '班級' });
   });
   it('沒有班級欄時與原本相同', () => {
     const s = session(CSVC.split('\n').map((l) => l.split(',').slice(1).join(',')).join('\n'), { 座號: 'respondentSeat', 姓名: 'respondentName', 第一志願: 'preference' }, 'course');
     const { list, people } = courseApplicants(s, s.course);
     expect(personLabel(people.get(list[0]!.id))).toMatch(/^01 (林雅婷|王大明)$/);
-    expect((listSheets(s)[0]!.rows[0]![0] as { v: string }).v).toBe('座號');
+    expect((listSheets(s)[0]!.rows[2]![0] as { v: string }).v).toBe('座號');
   });
 });
 

@@ -1,7 +1,8 @@
 // 選課分組志願的輸出：分組名單、待安排名單、志願命中統計（xlsx 工作表資料，純函式）。
 import { cleanPrefs } from '../core';
-import { seatCell, type XSheet } from '../export';
+import { seatCell, type XCell, type XSheet } from '../export';
 import { courseApplicants, courseList, courseSummary, stampTaipei } from './course-app';
+import { reportDate } from './output';
 import type { Session } from './store';
 
 const H = (v: string) => ({ v, s: 'header' as const });
@@ -42,48 +43,65 @@ function rows(s: Session) {
 
 type Row = ReturnType<typeof rows>[number];
 /** 任一人有班級時，名單前面加「班級」欄（跨班選修，#274）。 */
-function classCols(all: Row[]): { head: ReturnType<typeof H>[]; cell: (r: Row) => string[]; width: number[] } {
+function classCols(all: Row[]): { head: string[]; cell: (r: Row) => string[]; width: number[] } {
   const on = all.some((r) => r.cls !== '');
-  return on ? { head: [H('班級')], cell: (r) => [r.cls], width: [8] } : { head: [], cell: () => [], width: [] };
+  return on ? { head: ['班級'], cell: (r) => [r.cls], width: [8] } : { head: [], cell: () => [], width: [] };
 }
 
 const rankText = (r: number | null): string => (r === null ? '（非志願）' : `第 ${r} 志願`);
 
+/** 分組名單兩種工作表共用的版面（DESIGN 5.45 E）：A4 直式、標題列、表頭每頁重複、頁尾抽籤編號與頁次。 */
+function printSheet(s: Session, date: Date, x: { name: string; heading: string; sub?: string; header: string[]; body: XCell[][]; colWidths: number[]; dataRowHeight?: number }): XSheet {
+  const top: XCell[][] = [[{ v: `${s.name} · 分組名單`, s: 'title' }], [{ v: x.heading, s: 'h1' }], ...(x.sub ? [[{ v: x.sub, s: 'sub' as const }]] : [])];
+  const head = top.length + 1;
+  return {
+    name: x.name,
+    colWidths: x.colWidths,
+    rows: [...top, x.header.map((v) => ({ v, s: 'headerLight' as const })), ...x.body],
+    freezeRows: head,
+    printTitleRows: [head, head],
+    table: { head, rows: x.body.length },
+    portrait: true,
+    footerLeft: `抽籤編號 ${s.course.seed} · ${reportDate(date)}`,
+    ...(x.dataRowHeight ? { dataRowHeight: x.dataRowHeight } : {}),
+  };
+}
+
 /** 分組名單：總表加每課一張工作表，最後附分配紀錄。 */
-export function listSheets(s: Session): XSheet[] {
+export function listSheets(s: Session, date = new Date()): XSheet[] {
   const all = rows(s);
   const k = classCols(all);
-  const total: XSheet = {
+  const total = printSheet(s, date, {
     name: '總表',
+    heading: `總表（${all.length} 人）`,
+    header: [...k.head, '座號', '姓名', '課程', '第幾志願', '備註'],
+    body: all.map((r) => [...k.cell(r), seatCell(r.seat), r.name, r.asg?.course ?? '（待安排）', r.asg?.course ? rankText(r.asg.rank) : '', r.asg?.manual ? '手動調整' : r.priority ? '優先' : '']),
     colWidths: [...k.width, 8, 14, 22, 12, 10],
-    freezeRows: 1,
-    rows: [
-      [...k.head, H('座號'), H('姓名'), H('課程'), H('第幾志願'), H('備註')],
-      ...all.map((r) => [...k.cell(r), seatCell(r.seat), r.name, r.asg?.course ?? '（待安排）', r.asg?.course ? rankText(r.asg.rank) : '', r.asg?.manual ? '手動調整' : r.priority ? '優先' : '']),
-    ],
-  };
-  const per = courseList(s, s.course).map((co): XSheet => oneSheet(s, co.name));
+  });
+  const per = courseList(s, s.course).map((co): XSheet => oneSheet(s, co.name, date));
   return [total, ...per, recordSheet(s)];
 }
 
-function oneSheet(s: Session, course: string): XSheet {
+/** 每課一張：簽到用，列比較高、最後一欄寬，「優先」「手動調整」預填在這欄。 */
+function oneSheet(s: Session, course: string, date: Date): XSheet {
   const all = rows(s);
   const k = classCols(all);
   const mine = all.filter((r) => r.asg?.course === course);
-  return {
+  const capacity = courseList(s, s.course).find((c) => c.name === course)?.capacity ?? 0;
+  return printSheet(s, date, {
     name: course,
-    colWidths: [...k.width, 8, 14, 12, 10, 10],
-    freezeRows: 1,
-    rows: [
-      [...k.head, H('座號'), H('姓名'), H('第幾志願'), H('優先'), H('手動調整')],
-      ...mine.map((r) => [...k.cell(r), seatCell(r.seat), r.name, rankText(r.asg?.rank ?? null), r.priority ? '是' : '', r.asg?.manual ? '是' : '']),
-    ],
-  };
+    heading: `${course}（${mine.length}／${capacity} 人）`,
+    sub: '指導老師：＿＿＿＿　上課地點：＿＿＿＿',
+    header: [...k.head, '座號', '姓名', '第幾志願', '簽到／備註'],
+    body: mine.map((r) => [...k.cell(r), seatCell(r.seat), r.name, rankText(r.asg?.rank ?? null), [r.priority ? '優先' : '', r.asg?.manual ? '手動調整' : ''].filter(Boolean).join('、')]),
+    colWidths: [...k.width, 8, 16, 14, 40],
+    dataRowHeight: 28,
+  });
 }
 
 /** 單一課程的名單（桌機「匯出此課」）。 */
-export function oneCourseSheets(s: Session, course: string): XSheet[] {
-  return [oneSheet(s, course)];
+export function oneCourseSheets(s: Session, course: string, date = new Date()): XSheet[] {
+  return [oneSheet(s, course, date)];
 }
 
 /** 待安排名單：沒分到的人與原因。 */
@@ -98,7 +116,7 @@ export function pendingSheets(s: Session): XSheet[] {
       colWidths: [...k.width, 8, 14, 14, ...Array<number>(n).fill(16)],
       freezeRows: 1,
       rows: [
-        [...k.head, H('座號'), H('姓名'), H('原因'), ...Array.from({ length: n }, (_, i) => H(`第 ${i + 1} 志願`))],
+        [...k.head.map(H), H('座號'), H('姓名'), H('原因'), ...Array.from({ length: n }, (_, i) => H(`第 ${i + 1} 志願`))],
         ...pend.map((r) => [...k.cell(r), seatCell(r.seat), r.name, r.asg?.reason === 'noPrefs' ? '沒填志願' : '志願都滿了', ...Array.from({ length: n }, (_, i) => r.prefs[i] ?? '')]),
       ],
     },

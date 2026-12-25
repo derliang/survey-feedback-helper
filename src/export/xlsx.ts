@@ -5,7 +5,7 @@ import { normalizeText } from './model';
 import { seatCell } from './seatcell';
 import { classSummaryColumns, LOW_SAMPLE_NOTE, type ClassSummaryInput } from './templates';
 
-export type XStyle = 'title' | 'sub' | 'header' | 'text' | 'num' | 'int' | 'boldNum' | 'emphText' | 'emphNum' | 'pct' | 'textAlt' | 'numAlt' | 'intAlt' | 'pctAlt' | 'boldNumAlt';
+export type XStyle = 'title' | 'sub' | 'header' | 'text' | 'num' | 'int' | 'boldNum' | 'emphText' | 'emphNum' | 'pct' | 'textAlt' | 'numAlt' | 'intAlt' | 'pctAlt' | 'boldNumAlt' | 'h1' | 'headerLight';
 export type XValue = string | number | null;
 export type XCell = XValue | { v: XValue; s: XStyle };
 
@@ -24,6 +24,12 @@ export interface XSheet {
   table?: { head: number; rows: number };
   /** 加原生資料橫條的欄（0 起算），範圍是資料表的資料列。 */
   dataBars?: { col: number; min: number; max: number }[];
+  /** 資料列的列高（pt），簽到單要留手寫空間。 */
+  dataRowHeight?: number;
+  /** 直式列印（預設橫式）。 */
+  portrait?: boolean;
+  /** 有給就加頁尾：左邊是這段文字，右邊是「第 n／N 頁」。 */
+  footerLeft?: string;
 }
 
 /**
@@ -41,7 +47,7 @@ export function titledSheets(sheets: XSheet[], title: string, sub: string): XShe
 }
 
 // styles.xml 的 cellXfs 順序 = 這個陣列順序（0 = 預設）；*Alt 是斑馬紋底色版本
-const STYLE_INDEX: Record<XStyle, number> = { title: 1, header: 2, text: 3, num: 4, emphText: 5, emphNum: 6, pct: 7, sub: 8, int: 9, boldNum: 10, textAlt: 11, numAlt: 12, intAlt: 13, pctAlt: 14, boldNumAlt: 15 };
+const STYLE_INDEX: Record<XStyle, number> = { title: 1, header: 2, text: 3, num: 4, emphText: 5, emphNum: 6, pct: 7, sub: 8, int: 9, boldNum: 10, textAlt: 11, numAlt: 12, intAlt: 13, pctAlt: 14, boldNumAlt: 15, h1: 16, headerLight: 17 };
 const ALT: Partial<Record<XStyle, XStyle>> = { text: 'textAlt', num: 'numAlt', int: 'intAlt', pct: 'pctAlt', boldNum: 'boldNumAlt' };
 
 const xf = (numFmt: number, font: number, fill: number, border: number, align = ''): string =>
@@ -64,6 +70,8 @@ const CELL_XFS = [
   int,
   boldNum,
   ...bodyXfs(4),
+  xf(0, 5, 0, 0),
+  xf(0, 3, 3, 1, `${MID} wrapText="1"`),
 ];
 
 // 暖色主題（DESIGN 5.45 C），顏色取自模擬頁 改版-Excel版面
@@ -75,7 +83,7 @@ const BAR_COLOR = 'FFCFD9F6';
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
-<fonts count="5">${font(11)}${font(14, '<b/><color rgb="FFA84F00"/>')}${font(11, '<b/><color rgb="FFFFFFFF"/>')}${font(11, '<b/>')}${font(11, '<color rgb="FF66554A"/>')}</fonts>
+<fonts count="6">${font(11)}${font(14, '<b/><color rgb="FFA84F00"/>')}${font(11, '<b/><color rgb="FFFFFFFF"/>')}${font(11, '<b/>')}${font(11, '<color rgb="FF66554A"/>')}${font(20, '<b/>')}</fonts>
 <fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${solid('A84F00')}${solid('FFECD2')}${solid('FAF5EC')}</fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
@@ -135,7 +143,8 @@ function sheetXml(sh: XSheet): string {
           return `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${esc(cell.v)}</t></is></c>`;
         })
         .join('');
-      return `<row r="${r + 1}">${cells}</row>`;
+      const ht = sh.dataRowHeight && sh.table && r >= sh.table.head && r < sh.table.head + sh.table.rows ? ` ht="${sh.dataRowHeight}" customHeight="1"` : '';
+      return `<row r="${r + 1}"${ht}>${cells}</row>`;
     })
     .join('');
   const cols = sh.colWidths?.length
@@ -154,8 +163,10 @@ function sheetXml(sh: XSheet): string {
       return `<conditionalFormatting sqref="${col}${sh.table!.head + 1}:${col}${sh.table!.head + sh.table!.rows}"><cfRule type="dataBar" priority="${i + 1}"><dataBar minLength="0" maxLength="100"><cfvo type="num" val="${b.min}"/><cfvo type="num" val="${b.max}"/><color rgb="${BAR_COLOR}"/></dataBar></cfRule></conditionalFormatting>`;
     })
     .join('');
+  // 頁尾文字裡的 & 是控制碼的開頭，要寫成 &&
+  const footer = sh.footerLeft === undefined ? '' : `<headerFooter><oddFooter>${esc(`&L${sh.footerLeft.replace(/&/g, '&&')}&R第 &P／&N 頁`)}</oddFooter></headerFooter>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${freeze}${cols}<sheetData>${rows}</sheetData>${bars}<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${freeze}${cols}<sheetData>${rows}</sheetData>${bars}<pageSetup paperSize="9" orientation="${sh.portrait ? 'portrait' : 'landscape'}" fitToWidth="1" fitToHeight="0"/>${footer}</worksheet>`;
 }
 
 /** 列印標題列（每頁重複的表頭）：workbook.xml 的 _xlnm.Print_Titles 定義名稱；工作表名稱中的單引號要變兩個。 */
