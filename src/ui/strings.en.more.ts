@@ -560,7 +560,7 @@ export const enMore: DeepPartial<Strings> = {
     voteContent: '1. What is exported',
     voteCols: ['Position', 'Elected', 'Votes', 'Note'],
     voteTied: 'Tie drawn',
-    voteFileNote: 'The file contains the elected people for each position, every candidate\'s votes, and the tie draw record (with the draw number).',
+    voteFileNote: 'The file contains the elected people (or the item with the most votes) for each position, every candidate\'s votes, and the tie draw record (with the draw number).',
     opinionCols: ['Question', 'Type', 'Answers', 'Highlight'],
     opinionKinds: { score: 'Scale', choice: 'Choice', comment: 'Open' } as Record<string, string>,
     opinionMean: (m: string) => `Mean ${m}`,

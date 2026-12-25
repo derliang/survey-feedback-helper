@@ -1,5 +1,5 @@
 // 從 OutputView.tsx 拆出（#337）。
-import { multiElected, type Question, type VoteResult } from '../../../app/analysis';
+import { isElection, multiElected, type Question, type VoteResult } from '../../../app/analysis';
 import { go } from '../../../app/store';
 import { strings as S } from '../../strings';
 import { Notice } from '../../parts/parts';
@@ -41,8 +41,8 @@ export function VoteOutput(props: {
                 <table class="roster-table vote-sum">
                   <thead>
                     <tr>
-                      {S.output.voteCols.map((c) => (
-                        <th key={c}>{c}</th>
+                      {S.output.voteCols.map((c, i) => (
+                        <th key={c}>{i === 1 ? [...new Set(vote.positions.map((p) => (isElection(p) ? c : vt().cand.most)))].join(S.slash) || c : c}</th>
                       ))}
                     </tr>
                   </thead>

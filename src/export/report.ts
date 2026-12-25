@@ -77,6 +77,10 @@ export interface VoteBulletinInput {
   positions: {
     /** 「班長（名額 1）」。 */
     heading: string;
+    /** 「當選」；非人名的題目是「最多票」（5.48）。 */
+    wonWord: string;
+    /** 明細表的名稱欄：「姓名」或「候選人」。 */
+    nameHead: string;
     rows: { name: string; votes: number; share: number; elected: boolean }[];
     /** 0 票者收成一行。 */
     omitted?: string;
@@ -99,7 +103,7 @@ export function voteBulletinDoc(inp: VoteBulletinInput): DocModel {
   if (inp.winners.length) blocks.push({ type: 'winners', cards: inp.winners, after: 8 });
   for (const p of inp.positions) {
     blocks.push(section(p.heading));
-    blocks.push({ type: 'bars', labelW: 120, valueW: 82, color: LOSER, rows: p.rows.map((r) => ({ label: r.name, text: `${r.votes} 票 · ${Math.round(r.share * 100)}%`, ratio: r.share, ...(r.elected ? { color: WINNER_BAR, tag: '當選' } : {}) })), after: 6 });
+    blocks.push({ type: 'bars', labelW: 120, valueW: 82, color: LOSER, rows: p.rows.map((r) => ({ label: r.name, text: `${r.votes} 票 · ${Math.round(r.share * 100)}%`, ratio: r.share, ...(r.elected ? { color: WINNER_BAR, tag: p.wonWord } : {}) })), after: 6 });
     if (p.omitted) blocks.push({ ...note(p.omitted), keepNext: false });
   }
   blocks.push({ type: 'callout', tone: 'teacher', text: inp.check, before: 6, after: 0 });
@@ -108,7 +112,7 @@ export function voteBulletinDoc(inp: VoteBulletinInput): DocModel {
   for (const t of inp.audit) blocks.push({ type: 'text', text: t, size: 10, color: RUN.color });
   for (const p of inp.positions) {
     blocks.push(section(p.heading), note(p.detail.summary));
-    blocks.push({ type: 'table', plain: true, widths: [60, w - 140, 80], header: ['名次', '姓名', '票數'], rows: p.detail.rows.map((r) => [String(r.rank), r.name, String(r.votes)]), emphasisRows: p.detail.rows.flatMap((r, i) => (r.elected ? [i] : [])), align: ['left', 'left', 'right'], rowH: 20, size: 10, after: 6 });
+    blocks.push({ type: 'table', plain: true, widths: [60, w - 140, 80], header: ['名次', p.nameHead, '票數'], rows: p.detail.rows.map((r) => [String(r.rank), r.name, String(r.votes)]), emphasisRows: p.detail.rows.flatMap((r, i) => (r.elected ? [i] : [])), align: ['left', 'left', 'right'], rowH: 20, size: 10, after: 6 });
   }
   return {
     blocks,

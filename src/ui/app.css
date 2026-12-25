@@ -3575,6 +3575,81 @@ ul.chips {
   font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
 }
+/* 候選人：模式按鈕與三選一面板（DESIGN 5.48） */
+.cand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.cand-btn {
+  min-height: 48px;
+}
+.cand-pop {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: 460px;
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.cand-pop h4 {
+  margin: 0;
+}
+.cand-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+/* 面板底列靠右（稿：取消、套用在右側） */
+.sheet-foot .cand-cancel {
+  margin-left: auto;
+}
+.rcard:disabled {
+  border-color: var(--line);
+  background: var(--sunk);
+  color: var(--ink3);
+  cursor: not-allowed;
+}
+.rcard:disabled .rc-sub {
+  color: inherit;
+}
+.cand-edit {
+  display: grid;
+  gap: var(--sp-2);
+}
+.cand-edit p {
+  margin: 0;
+}
+.cand-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cand-items li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 48px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.cand-items strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cand-items .hint {
+  flex: none;
+}
+.cand-add {
+  display: flex;
+  gap: var(--sp-2);
+}
+.cand-add .btn {
+  flex: none;
+}
 .tile.on-soft {
   background: var(--accent-soft);
   border-color: var(--accent);

@@ -104,7 +104,7 @@ test('票選幹部：匯入→類型→統計票數→Excel、Word、PDF', { tag
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
   await step(page, '統計').click();
   const main = page.locator('main');
-  // 班長：甲小明 3 票當選；副班長：乙小華 3 票當選
+  // 班長：甲小明 3 票；副班長：乙小華 3 票。沒匯入名單，用字是「最多票」（5.48）
   await expect(main).toContainText('甲小明');
   await expect(main).toContainText('3 票');
   await noOverflow(page);
@@ -121,7 +121,7 @@ test('票選幹部：匯入→類型→統計票數→Excel、Word、PDF', { tag
   const w = await download(page, () => page.getByRole('button', { name: /下載 Word/ }).first().click());
   const wt = zipText(await bytesOf(w));
   // 公告版（5.45 B）：當選人是大字卡（職位、姓名分行），另有票數檢查與簽名欄
-  for (const must of ['票選結果', '你推薦誰當班長？ 當選', '甲小明', '你推薦誰當副班長？ 當選', '乙小華', '票數檢查', '導師簽名']) expect(wt, `docx 應含「${must}」`).toContain(must);
+  for (const must of ['票選結果', '你推薦誰當班長？ 最多票', '甲小明', '你推薦誰當副班長？ 最多票', '乙小華', '票數檢查', '導師簽名']) expect(wt, `docx 應含「${must}」`).toContain(must);
   const p = await download(page, () => page.getByRole('button', { name: /^PDF/ }).first().click());
   const pb = await bytesOf(p);
   expect(pb.subarray(0, 5).toString()).toBe('%PDF-');

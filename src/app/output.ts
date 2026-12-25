@@ -6,6 +6,7 @@ import {
   type PseudonymMap,
   type TargetResult,
   buildView,
+  countedBallots,
   cellText,
   median,
   pseudonymize,
@@ -16,7 +17,7 @@ import {
 } from '../core';
 import type { BatchItem, ClassSummaryInput, DocModel, PersonalFeedbackInput, XCell, XSheet } from '../export';
 import { rosterStudents } from './progress';
-import { type Question, type VoteResult } from './analysis';
+import { type PositionResult, type Question, type VoteResult, isElection } from './analysis';
 import { finalText, type Review } from './review';
 import type { Session } from './store';
 import { fillName } from './phrases';
@@ -279,21 +280,24 @@ export function listedVoteRows(p: VoteResult['positions'][number]): { rows: type
   const rows = p.tally.rows.filter((r) => r.votes > 0 || elected.has(r.name));
   return { rows, omitted: p.tally.rows.length - rows.length };
 }
-const omittedNote = (n: number): string => `其餘 ${n} 位 0 票，未列出`;
+const omittedNote = (p: PositionResult, n: number): string => `其餘 ${n} ${isElection(p) ? '位' : '項'} 0 票，未列出`;
+/** 「當選」或「最多票」（5.48）；一張表裡兩種題目都有時表頭兩個都寫。 */
+const wonWord = (p: PositionResult): string => (isElection(p) ? '當選' : '最多票');
+const nobody = (p: PositionResult): string => (isElection(p) ? '（無人）' : '（無）');
 
 export function voteSheets(v: VoteResult): XSheet[] {
   const sheets: XSheet[] = [];
-  const sum: XSheet = { name: '當選結果', rows: [[{ v: '職位', s: 'header' }, { v: '當選', s: 'header' }, { v: '抽籤', s: 'header' }]], colWidths: [24, 40, 50], printTitleRows: [1, 1] };
+  const sum: XSheet = { name: '當選結果', rows: [[{ v: '職位', s: 'header' }, { v: [...new Set(v.positions.map(wonWord))].join('／') || '當選', s: 'header' }, { v: '抽籤', s: 'header' }]], colWidths: [24, 40, 50], printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const draw = p.election.draw ? `同票抽籤，抽籤編號「${displaySeed(p.election.draw.seed)}」，順序：${p.election.draw.order.join('、')}` : '';
-    sum.rows.push([p.col.label, p.election.elected.join('、') || '（無人）', draw]);
+    sum.rows.push([p.col.label, p.election.elected.join('、') || nobody(p), draw]);
   }
   sheets.push(sum);
-  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: '姓名', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8], freezeCols: 3, printTitleRows: [1, 1] };
+  const det: XSheet = { name: '得票數', rows: [[{ v: '職位', s: 'header' }, { v: '名次', s: 'header' }, { v: v.positions.every(isElection) ? '姓名' : '候選人', s: 'header' }, { v: '票數', s: 'header' }]], colWidths: [24, 8, 20, 8], freezeCols: 3, printTitleRows: [1, 1] };
   for (const p of v.positions) {
     const { rows, omitted } = listedVoteRows(p);
     for (const r of rows) det.rows.push([p.col.label, r.rank, r.name, r.votes]);
-    if (omitted > 0) det.rows.push([p.col.label, '', omittedNote(omitted), '']);
+    if (omitted > 0) det.rows.push([p.col.label, '', omittedNote(p, omitted), '']);
   }
   sheets.push(det);
   return sheets;
@@ -414,23 +418,25 @@ export function voteReport(s: Session, v: VoteResult, opts: { school?: string; d
   const winners: { label: string; name: string; note: string }[] = [];
   const positions = v.positions.map((p) => {
     const elected = p.election.elected;
-    const total = p.tally.validBallots;
+    const total = countedBallots(p.tally);
     const share = (n: number) => (total ? n / total : 0);
     const votesOf = (name: string) => p.tally.rows.find((r) => r.name === name)?.votes ?? 0;
-    for (const name of elected) winners.push({ label: `${p.col.label} 當選`, name, note: `${votesOf(name)} 票 · ${pct(share(votesOf(name)))}` });
+    for (const name of elected) winners.push({ label: `${p.col.label} ${wonWord(p)}`, name, note: `${votesOf(name)} 票 · ${pct(share(votesOf(name)))}` });
     if (p.election.pendingManual) winners.push({ label: p.col.label, name: '待指定', note: '同票，尚待老師指定' });
-    else if (!elected.length) winners.push({ label: p.col.label, name: '（無人）', note: '沒有人得票' });
+    else if (!elected.length) winners.push({ label: p.col.label, name: nobody(p), note: isElection(p) ? '沒有人得票' : '沒有得票' });
     const { rows, omitted } = listedVoteRows(p);
     const isElected = new Set(elected);
     const ordered = [...elected.flatMap((n) => rows.filter((r) => r.name === n)), ...rows.filter((r) => !isElected.has(r.name))];
     const counts = [`計入 ${total} 票`, `未投 ${p.tally.abstain - p.multiPick}`];
-    if (p.tally.invalid) counts.push(`名單外 ${p.tally.invalid}`);
-    if (p.multiPick) counts.push(`填多人視為無效 ${p.multiPick}`);
+    if (p.tally.invalid) counts.push(p.mode === 'list' ? `不在清單上 ${p.tally.invalid}（${p.tally.offList.map((x) => `「${x.name}」${x.votes}`).join('、')}）` : `名單外 ${p.tally.invalid}`);
+    if (p.multiPick) counts.push(`填${isElection(p) ? '多人' : '多項'}視為無效 ${p.multiPick}`);
     if (p.election.draw) counts.push(`抽籤編號「${displaySeed(p.election.draw.seed)}」`);
     return {
       heading: `${p.col.label}（名額 ${p.seats}）`,
+      wonWord: wonWord(p),
+      nameHead: isElection(p) ? '姓名' : '候選人',
       rows: ordered.map((r) => ({ name: r.name, votes: r.votes, share: share(r.votes), elected: isElected.has(r.name) })),
-      ...(omitted > 0 ? { omitted: `${omittedNote(omitted)}。` } : {}),
+      ...(omitted > 0 ? { omitted: `${omittedNote(p, omitted)}。` } : {}),
       detail: { summary: counts.join(' · '), rows: p.tally.rows.map((r) => ({ rank: r.rank, name: r.name, votes: r.votes, elected: isElected.has(r.name) })) },
     };
   });

@@ -94,7 +94,7 @@ test('計票規則：候補名額與同票由老師指定', async ({ page }) => 
   await page.getByLabel('同票時').selectOption('manual');
   await expect(page.getByTestId('manual-tie')).toBeVisible();
   await page.getByTestId('manual-tie').getByLabel('乙小華').check();
-  await expect(main.getByTestId('vote-result')).toContainText('當選');
+  await expect(main.getByTestId('vote-result')).toContainText('最多票'); // 沒匯入名單：不寫「當選」（5.48）
   await expect(page.getByTestId('rule-preview')).toContainText('乙小華');
   await expect(main).toContainText('候補：甲小明');
   await noOverflow(page);
