@@ -52,6 +52,9 @@ async function openClub(page: Page) {
   await page.getByRole('button', { name: '完成對應，下一步' }).click();
 }
 
+// 這個檔的測試要走很多頁，單獨跑只要幾秒，但同一台機器有別的工作在跑時曾超過預設的 30 秒（單獨重跑全過）。
+test.describe.configure({ timeout: 90_000 });
+
 test('複選題：統計顯示各選項人數與比例', async ({ page }) => {
   await openClub(page);
   await step(page, '統計').click();

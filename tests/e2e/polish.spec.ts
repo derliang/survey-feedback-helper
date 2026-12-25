@@ -249,7 +249,6 @@ test('桌機懸停（5.26）：次按鈕懸停換 --sunk，停用不變；減少
   const bg = () => btn.evaluate((el) => getComputedStyle(el).backgroundColor);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const before = await bg();
-  await btn.hover();
   const sunk = await page.evaluate(() => {
     const t = document.createElement('i');
     t.style.background = 'var(--sunk)';
@@ -258,7 +257,12 @@ test('桌機懸停（5.26）：次按鈕懸停換 --sunk，停用不變；減少
     t.remove();
     return c;
   });
-  expect(await bg()).toBe(sunk);
+  // 機器忙時首頁內容晚到、版面移動，滑鼠會停在按鈕原來的位置：每次重試都重新移上去
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await btn.hover();
+    expect(await bg()).toBe(sunk);
+  }).toPass();
   expect(await bg()).not.toBe(before);
   expect(await btn.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0(\.0+)?s(, 0(\.0+)?s)*$/);
 });
