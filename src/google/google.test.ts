@@ -50,7 +50,7 @@ function fakeServices(over: Over = {}) {
       info: async () => ({ title: "問卷", sheets: ["A", "B"] }),
       values,
     },
-    drive: { saveText: async () => "fid" },
+    drive: { saveText: async () => "fid", readText: async () => null },
     picker: { pickSpreadsheet: async () => ({ id: "sid", name: "我的問卷" }) },
   };
   return { svc, revoke, values };
@@ -239,6 +239,19 @@ describe("雲端硬碟存檔", () => {
     expect(calls[1]?.init?.method).toBe("PATCH");
     expect(calls[1]?.url).toContain("/old?uploadType=media");
     expect(calls[1]?.init?.body).toBe("新內容");
+  });
+
+  it("讀回同名檔案：找檔條件與存檔相同，內容原樣回傳（不先解析 JSON）；沒有檔案回 null", async () => {
+    const calls: string[] = [];
+    const f: FetchLike = async (url) => {
+      calls.push(url);
+      return { ...okJson({ files: [{ id: "old", modifiedTime: "2026-12-24T09:40:00Z" }] }), text: async () => "{壞掉" };
+    };
+    expect(await createDriveApi(f).readText("tok", "設定.sfh")).toEqual({ id: "old", modified: "2026-12-24T09:40:00Z", text: "{壞掉" });
+    expect(calls[1]).toContain("/old?alt=media");
+    await createDriveApi(f).saveText("tok", "設定.sfh", "x");
+    expect(calls[2]).toBe(calls[0]);
+    expect(await createDriveApi(async () => okJson({ files: [] })).readText("tok", "設定.sfh")).toBeNull();
   });
 
   it("配額用完（429）丟 GoogleApiError，可分類為 quota", async () => {

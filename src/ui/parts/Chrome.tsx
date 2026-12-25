@@ -27,6 +27,8 @@ export function TopBar() {
   const st = useApp();
   const unsaved = st.dirty && st.folder.state !== 'ready';
   const pill = !useWide() && unsaved;
+  const held = st.cloudGuard !== null;
+  const settingsLabel = unsaved ? S.settingsUnsaved : held ? S.settingsCloudHeld : S.settings;
   const steps: StepDef[] = STEP_ROUTES.map((route, i) => ({ route, label: (i === 2 && st.session?.kind === 'course' ? extra().chrome.courseStep : extra().chrome.stepNames[i]) as string }));
   return (
     <header class="topbar">
@@ -58,10 +60,10 @@ export function TopBar() {
             <Icon name="layout" />
             <span class="lbl">{extra().chrome.templateLabel}</span>
           </button>
-          <button class="btn secondary small" type="button" onClick={() => go('settings')} aria-label={unsaved ? S.settingsUnsaved : S.settings} title={unsaved ? S.settingsUnsaved : undefined}>
+          <button class="btn secondary small" type="button" onClick={() => go('settings')} aria-label={settingsLabel} title={unsaved || held ? settingsLabel : undefined}>
             <Icon name="gear" />
             <span class="lbl">{S.settings}</span>
-            {unsaved && !pill && <span class="dot-warn" data-testid="unsaved-dot" aria-hidden="true" />}
+            {((unsaved && !pill) || held) && <span class="dot-warn" data-testid="unsaved-dot" aria-hidden="true" />}
           </button>
         </div>
       </div>

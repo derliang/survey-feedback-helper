@@ -3494,6 +3494,12 @@ ul.chips {
     border-radius: var(--r-md);
   }
 }
+/* 雲端備份的覆蓋詢問（DESIGN 5.49）：平板、桌機寬 520，按鈕由上到下 */
+@media (min-width: 600px) {
+  .sheet.sheet-confirm:has(.cloud-guard) {
+    width: 520px;
+  }
+}
 @media (min-width: 1024px) {
   .sheet.sheet-wide {
     width: 640px;

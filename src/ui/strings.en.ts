@@ -9,6 +9,7 @@ const enCore: DeepPartial<Strings> = {
   restart: 'Start over',
   settings: 'Settings',
   settingsUnsaved: 'Settings (changed, not saved yet)',
+  settingsCloudHeld: 'Settings (Google cloud backup is paused)',
   back: 'Back',
   close: 'Close',
   cancel: 'Cancel',

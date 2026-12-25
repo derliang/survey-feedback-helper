@@ -8,7 +8,13 @@ import type { FolderData } from '../storage';
 import { memStore } from './test-support';
 
 const saveToDrive = vi.fn();
-vi.mock('./cloud', () => ({ saveToDrive: (...a: unknown[]) => saveToDrive(...a), setCloudToken: () => {}, hasCloudToken: () => true }));
+vi.mock('./cloud', () => ({
+  saveToDrive: (...a: unknown[]) => saveToDrive(...a),
+  setCloudToken: () => {},
+  hasCloudToken: () => true,
+  cloudSession: () => 1,
+  readFromDrive: async () => ({ status: 'ok', file: null }),
+}));
 
 vi.stubGlobal('document', { documentElement: { setAttribute() {}, removeAttribute() {} } });
 

@@ -1,5 +1,5 @@
 import type { Cell } from "../core/text";
-import { type FetchLike, getJson, sendJson } from "./http";
+import { type FetchLike, getJson, getText, sendJson } from "./http";
 import type { DriveApi, SheetInfo, SheetsApi } from "./types";
 
 /** A1 表示法的工作表名稱要用單引號包起來，名稱內的單引號重複一次。 */
@@ -66,17 +66,27 @@ export function quoteDriveName(name: string): string {
 export function createDriveApi(fetchFn: FetchLike): DriveApi {
   const files = "https://www.googleapis.com/drive/v3/files";
   const upload = "https://www.googleapis.com/upload/drive/v3/files";
+  /** 讀與寫都用同一個找檔條件，才會是同一份檔案。 */
+  const find = async (token: string, name: string) => {
+    const q = encodeURIComponent(
+      `name = ${quoteDriveName(name)} and trashed = false`,
+    );
+    const found = (await getJson(
+      fetchFn,
+      `${files}?q=${q}&spaces=drive&pageSize=1&fields=files(id,modifiedTime)`,
+      token,
+    )) as { files?: { id?: string; modifiedTime?: string }[] };
+    return found.files?.[0];
+  };
   return {
+    async readText(token, name) {
+      const f = await find(token, name);
+      if (!f?.id) return null;
+      const text = await getText(fetchFn, `${files}/${encodeURIComponent(f.id)}?alt=media`, token);
+      return { id: f.id, modified: f.modifiedTime ?? "", text };
+    },
     async saveText(token, name, text): Promise<string> {
-      const q = encodeURIComponent(
-        `name = ${quoteDriveName(name)} and trashed = false`,
-      );
-      const found = (await getJson(
-        fetchFn,
-        `${files}?q=${q}&spaces=drive&pageSize=1&fields=files(id)`,
-        token,
-      )) as { files?: { id?: string }[] };
-      const id = found.files?.[0]?.id;
+      const id = (await find(token, name))?.id;
       if (id) {
         await sendJson(
           fetchFn,

@@ -67,7 +67,17 @@ export interface PickerApi {
   pickSpreadsheet(token: string): Promise<PickedFile | null>;
 }
 
+/** 雲端硬碟裡的一份文字檔。 */
+export interface DriveText {
+  id: string;
+  /** 最後更新時間（ISO）。 */
+  modified: string;
+  text: string;
+}
+
 export interface DriveApi {
+  /** 讀同名檔案（找檔條件與 saveText 相同）；沒有這個檔回 null。 */
+  readText(token: string, name: string): Promise<DriveText | null>;
   /**
    * 把文字檔存到使用者自己的雲端硬碟（drive.file：只看得到本程式建立的檔案）。
    * 同名檔案已存在就覆蓋內容，否則新建；回傳檔案 id。

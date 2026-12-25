@@ -1,6 +1,6 @@
 import { SaveBanners } from './parts/SaveBanners';
 import { useEffect } from 'preact/hooks';
-import { CloudAlert } from './views/CloudBackup';
+import { CloudAlert, CloudGuardDialog } from './views/CloudBackup';
 import { boot, go, set, useApp } from '../app/store';
 import { strings as S } from './strings';
 import { Notice } from './parts/parts';
@@ -170,6 +170,7 @@ export function App() {
       </ScreenBoundary>
       <FolderDialog />
       <CloudAlert />
+      <CloudGuardDialog />
       <RestartDialog />
       <UpdateDialog />
       {st.toast && !st.cloudAlert && (

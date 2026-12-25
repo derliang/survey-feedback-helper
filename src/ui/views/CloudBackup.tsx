@@ -1,10 +1,10 @@
 import { useState } from "preact/hooks";
 import { hasCloudToken } from "../../app/cloud";
-import { backupToDrive, disconnectGoogle, set, setCloudBackup, useApp } from "../../app/store";
+import { answerCloudGuard, backupToDrive, disconnectGoogle, set, setCloudBackup, useApp } from "../../app/store";
 import { googleConfigured } from "./google-on";
 import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
 import { CloudExplain, CloudSwitch, saveMessage } from "./CloudParts";
-import { SETTINGS_FILE } from "../../storage/folder-data";
+import { SETTINGS_FILE, isEmptyFolderData } from "../../storage/folder-data";
 import { strings as S } from "../strings";
 import { Icon, Notice, Sheet } from "../parts/parts";
 
@@ -16,6 +16,17 @@ function whenFull(ts: number): string {
 
 function when(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** 雲端檔最後更新時間（台北時間）；不是今年才加年份，時間不明回空字串。 */
+function whenLong(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  // sv-SE 的格式固定是 2026-12-24 17:40
+  const taipei = (x: Date) => x.toLocaleString("sv-SE", { timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "short" });
+  const [day, time] = taipei(d).split(" ") as [string, string];
+  const [y, m, dd] = day.split("-").map(Number) as [number, number, number];
+  return S.cloud.guardWhen(taipei(new Date()).startsWith(String(y)) ? null : y, m, dd, time);
 }
 
 /** 設定頁「雲端備份（選用）」：關／開且運作中／開但這次還沒登入／暫停 */
@@ -49,13 +60,26 @@ export function CloudCard() {
           </p>
         </Notice>
       )}
+      {on && st.cloudGuard && (
+        <Notice
+          kind="warn"
+          title={S.cloud.guardHeldTitle}
+          actions={
+            <button class="btn secondary small" type="button" data-testid="cloud-guard-handle" onClick={() => void backupToDrive(true)}>
+              {S.cloud.guardHandle}
+            </button>
+          }
+        >
+          {st.cloudGuard.data ? S.cloud.guardHeld : S.cloud.guardBad}
+        </Notice>
+      )}
       {on && !signed && !st.cloud.paused && (
         <Notice kind="warn">
           <p>{S.cloud.needLogin}</p>
           {disconnected && <p data-testid="cloud-disconnected">{S.cloud.disconnected}</p>}
         </Notice>
       )}
-      {on && signed && !st.cloud.paused && (
+      {on && signed && !st.cloud.paused && !st.cloudGuard && (
         <p class="hint">
           <strong>{S.cloud.running}</strong> {S.cloud.onStatus}{" "}
           {st.cloud.lastSaved
@@ -72,7 +96,7 @@ export function CloudCard() {
             </button>
           )}
           {signed && (
-            <button class="btn secondary" type="button" onClick={() => void backupToDrive()}>
+            <button class="btn secondary" type="button" onClick={() => void backupToDrive(true)}>
               {S.cloud.syncNow}
             </button>
           )}
@@ -204,6 +228,55 @@ export function CloudCard() {
   );
 }
 
+/** 開始備份前的覆蓋詢問（DESIGN 5.49）：關閉、Esc 等同「先不要備份」。 */
+export function CloudGuardDialog() {
+  const st = useApp();
+  const g = st.cloudGuard;
+  if (!g?.open) return null;
+  const answer = (c: "merge" | "overwrite" | "later") => () => void answerCloudGuard(c);
+  const title = g.data ? S.cloud.guardTitle : S.cloud.guardBadTitle;
+  const overwrite = !isEmptyFolderData(st.data) && (
+    <button class="btn secondary" type="button" data-testid="cloud-guard-overwrite" onClick={answer("overwrite")}>
+      {S.cloud.guardOverwrite}
+    </button>
+  );
+  const [before, strong, after] = S.cloud.guardWarn;
+  return (
+    <Sheet confirm title={title} onClose={answer("later")}>
+      {g.data ? (
+        <p>
+          {S.cloud.guardLead(whenLong(g.modified), g.data.surveys.length)}
+          {before}
+          <strong>{strong}</strong>
+          {after}
+        </p>
+      ) : (
+        <p>{S.cloud.guardBad}</p>
+      )}
+      <div class="stack cloud-guard">
+        {g.data ? (
+          <>
+            <button class="btn primary" type="button" data-testid="cloud-guard-merge" onClick={answer("merge")}>
+              {S.cloud.guardMerge}
+            </button>
+            {overwrite}
+            <button class="btn ghost" type="button" data-testid="cloud-guard-later" onClick={answer("later")}>
+              {S.cloud.guardLater}
+            </button>
+          </>
+        ) : (
+          <>
+            <button class="btn primary" type="button" data-testid="cloud-guard-later" onClick={answer("later")}>
+              {S.cloud.guardLater}
+            </button>
+            {overwrite}
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 /** 失敗提示：圖示、role=alert、不自動消失、可有動作鈕與關閉鈕。 */
 export function CloudAlert() {
   const st = useApp();
@@ -214,7 +287,7 @@ export function CloudAlert() {
   const message = saveMessage(kind, hasFolder);
   const action =
     kind === "network"
-      ? { label: S.cloud.retry, run: () => void backupToDrive() }
+      ? { label: S.cloud.retry, run: () => void backupToDrive(true) }
       : kind === "auth"
         ? { label: S.cloud.relogin, run: () => setLogin(true) }
         : null;
