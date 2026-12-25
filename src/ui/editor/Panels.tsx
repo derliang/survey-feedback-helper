@@ -449,9 +449,9 @@ const FRAME_WIDTHS = (): [number, string][] => [
   [1.5, ed().medium],
   [3, ed().thick],
 ];
-const PAGE_BGS = (): [string, string][] => [
+const PAGE_BGS = (bg?: string): [string, string][] => [
   ['', ed().white],
-  ['#fffaf0', ed().warmWhite],
+  [bg === '#fffdf9' ? bg : '#fffaf0', ed().warmWhite],
   ['#f2f6ff', ed().lightBlue],
 ];
 
@@ -462,11 +462,11 @@ export function PagePanel({ t, images }: { t: EditorTemplate; images: Record<str
     <div class="props">
       <Seg label={ed().paper} value={p.size} opts={[['A4', 'A4'], ['A5', 'A5'], ['Letter', 'Letter']]} onPick={(size) => patchPage({ size })} />
       <Seg label={ed().orient} value={p.orientation} opts={[['portrait', ed().portrait], ['landscape', ed().landscape]]} onPick={(orientation) => patchPage({ orientation })} />
-      <Seg label={ed().margins} value={nearest(p.mx, [28, 56.7, 72])} opts={MARGINS()} onPick={(m) => patchPage({ mx: m, mt: m, mb: m + 14 })} />
+      <Seg label={ed().margins} value={nearest(p.mx, [28, 56.7, 72])} opts={MARGINS()} onPick={(m) => patchPage({ mx: m, mt: p.headerRight !== undefined ? Math.max(m, 72) : m, mb: m + 14 })} />
       <div class="field">
         <span class="label">{ed().pageBg}</span>
         <div class="chips">
-          {PAGE_BGS().map(([c, n]) => (
+          {PAGE_BGS(p.background).map(([c, n]) => (
             <button key={n} type="button" class={`chip${(p.background ?? '') === c ? ' on' : ''}`} aria-pressed={(p.background ?? '') === c} onClick={() => patchPage({ background: c || undefined })}>
               {c && <i class="sw" style={{ background: c }} />}
               {n}
@@ -480,6 +480,22 @@ export function PagePanel({ t, images }: { t: EditorTemplate; images: Record<str
           <Seg label={ed().frameColor} value={p.frame.color} opts={FRAME_COLORS()} onPick={(color) => patchPage({ frame: { ...p.frame!, color } })} />
           <Seg label={ed().frameWidth} value={nearest(p.frame.width, [0.75, 1.5, 3])} opts={FRAME_WIDTHS()} onPick={(width) => patchPage({ frame: { ...p.frame!, width } })} />
           <Toggle label={ed().frameRound} on={p.frame.rounded} onChange={(rounded) => patchPage({ frame: { ...p.frame!, rounded } })} />
+        </>
+      )}
+      {p.headerRight !== undefined && (
+        <>
+          <div class="field">
+            <label class="label" for="pg-head">
+              {ed().headerLeft}
+            </label>
+            <input id="pg-head" class="input" value={p.headerText ?? ''} onInput={(e) => patchPage({ headerText: (e.currentTarget as HTMLInputElement).value })} />
+          </div>
+          <div class="field">
+            <label class="label" for="pg-head-r">
+              {ed().headerRightText}
+            </label>
+            <input id="pg-head-r" class="input" value={p.headerRight} onInput={(e) => patchPage({ headerRight: (e.currentTarget as HTMLInputElement).value })} />
+          </div>
         </>
       )}
       <div class="field">

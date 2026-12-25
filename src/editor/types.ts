@@ -146,6 +146,8 @@ export interface PageSpec {
   /** 頁框；undefined = 無。 */
   frame?: { color: string; width: number; rounded: boolean };
   headerText?: string;
+  /** 有填就把頁首改成左右兩端＋細線（個人回饋單的頁首列）。 */
+  headerRight?: string;
   footerText: string;
   logoSrc?: string;
 }

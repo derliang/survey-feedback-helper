@@ -22,6 +22,7 @@ export function wordNotes(t: EditorTemplate): WordNote[] {
     const label = b.label ?? b.kind;
     if (b.kind === 'columns') out.push({ target: b.id, label, note: 'Word：以表格排版，欄寬可能略有差異' });
     if (b.kind === 'text' && b.bg) out.push({ target: b.id, label, note: 'Word：底色改為段落網底，圓角改直角' });
+    if (b.kind === 'data' && b.slot === 'kpis') out.push({ target: b.id, label, note: 'Word：色塊以表格呈現，圓角改直角' });
     if (b.kind === 'data' && b.dataKind === 'chart') {
       const t2 = b.chartType ?? '';
       // 對照條是原生表格（5.42 B），不是圖片

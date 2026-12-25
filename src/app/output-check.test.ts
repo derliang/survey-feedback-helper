@@ -56,7 +56,7 @@ const [PERSONAL, , ADVANCED] = builtinTemplates() as [EditorTemplate, EditorTemp
 const TEMPLATES = [PERSONAL, ADVANCED];
 const AUDIENCES: Audience[] = ['student', 'parent'];
 /** 範本裡只在有內容時才出現的小標（不是自由文字）。 */
-const CONDITIONAL_LABELS = ['同學的留言', '同學的建議', '老師的話'];
+const CONDITIONAL_LABELS = ['同學的留言', '同學的話', '同學的建議', '老師的話'];
 
 const squash = (t: string) => t.replace(/\s+/g, '');
 /** 內文（文件標題屬性不在內文裡，另外比對）。 */

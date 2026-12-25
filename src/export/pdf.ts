@@ -3,7 +3,7 @@
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { wrap } from './layout';
-import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, BAR_LEGEND_H, BAR_MARK } from './model';
+import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, type KpisBlock, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN } from './model';
 
 const hexParts = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -65,6 +65,22 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   const logo = deco?.logo ? await pdf.embedPng(deco.logo.png) : undefined;
   const imgCache = new Map<Uint8Array, Awaited<ReturnType<typeof pdf.embedPng>>>();
 
+  /** 頁首列：左右兩端＋細線；太長就換行往上長，不蓋到內文。 */
+  const drawRun = (pg: ReturnType<typeof pdf.addPage>) => {
+    const measure = (s: string) => regular.widthOfTextAtSize(s, RUN.size);
+    const logoW = logo && deco?.logo ? deco.logo.w * (Math.min(deco.logo.h, P.mt - 24) / deco.logo.h) + 8 : 0;
+    const avail = CW - logoW;
+    const right = wrap(deco?.headerRight ?? '', measure, avail * 0.6);
+    const rw = Math.max(0, ...right.map(measure));
+    const left = wrap(deco?.headerText ?? '', measure, Math.max(40, avail - rw - 12));
+    const ruleY = P.mt - RUN.ruleGap;
+    const put = (lines: string[], x: (s: string) => number) =>
+      lines.forEach((ln, i) => pg.drawText(ln, { x: x(ln), y: P.h - (ruleY - 6 - (lines.length - 1 - i) * RUN.lh), size: RUN.size, font: regular, color: color(RUN.color) }));
+    put(left, () => P.mx);
+    put(right, (s) => P.mx + avail - measure(s));
+    pg.drawLine({ start: { x: P.mx, y: P.h - ruleY }, end: { x: P.mx + CW, y: P.h - ruleY }, thickness: 0.75, color: color(RUN.rule) });
+  };
+
   const makePage = () => {
     const pg = pdf.addPage([P.w, P.h]);
     if (deco?.background) pg.drawRectangle({ x: 0, y: 0, width: P.w, height: P.h, color: color(deco.background) });
@@ -74,7 +90,8 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
       if (f.rounded) pg.drawSvgPath(roundedRect(inset, inset, P.w - inset * 2, P.h - inset * 2, 14), { x: 0, y: P.h, borderColor: color(f.color), borderWidth: f.width });
       else pg.drawRectangle({ x: inset, y: inset, width: P.w - inset * 2, height: P.h - inset * 2, borderColor: color(f.color), borderWidth: f.width });
     }
-    if (deco?.headerText) pg.drawText(deco.headerText, { x: P.mx, y: P.h - (P.mt * 0.5 + 3), size: 9, font: regular, color: color('#8a97a5') });
+    if (deco?.headerRight !== undefined) drawRun(pg);
+    else if (deco?.headerText) pg.drawText(deco.headerText, { x: P.mx, y: P.h - (P.mt * 0.5 + 3), size: 9, font: regular, color: color('#8a97a5') });
     if (logo && deco?.logo) {
       const hh = Math.min(deco.logo.h, P.mt - 24),
         ww = deco.logo.w * (hh / deco.logo.h);
@@ -130,6 +147,22 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   /** 提示卡的內文行（每則留言一行起頭，#291）。 */
   const calloutLines = (b: Extract<Block, { type: 'callout' }>, w: number) => wrap(b.text, mw(regular, GEO.calloutSize), w - GEO.calloutBar - GEO.calloutPad * 2);
 
+  /** 數字卡每張的換行結果；整列同高。heightOf 與繪製共用。 */
+  const kpiLayout = (b: KpisBlock, w: number) => {
+    const widths = kpiWidths(b.cards, w);
+    const cards = b.cards.map((c, i) => {
+      const iw = widths[i]! - KPI.padX * 2;
+      return {
+        ...c,
+        w: widths[i]!,
+        labels: wrap(c.label, mw(regular, KPI.labelSize), iw),
+        notes: c.note ? wrap(c.note, mw(regular, KPI.noteSize), iw) : [],
+      };
+    });
+    const h = KPI.padY * 2 + KPI.valueLh + Math.max(0, ...cards.map((c) => c.labels.length * KPI.labelLh + c.notes.length * KPI.noteLh));
+    return { cards, h };
+  };
+
   /** 區塊高度（含前後間距），不分頁。多欄取最高的一欄。 */
   const heightOf = (b: Block, w: number): number => {
     const sp = (b.before ?? 0) + (b.after ?? 0);
@@ -161,6 +194,8 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
       }
       case 'stats':
         return GEO.statsH + sp;
+      case 'kpis':
+        return kpiLayout(b, w).h + sp;
       case 'callout': {
         const t = b.title ? GEO.calloutTitleLh : 0;
         return GEO.calloutPad * 2 + t + calloutLines(b, w).length * lineH + sp;
@@ -179,7 +214,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   };
 
   /** 整塊搬頁、不在中間換頁的區塊。 */
-  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
+  const isAtomic = (b: Block): boolean => b.type === 'hero' || b.type === 'stats' || b.type === 'kpis' || b.type === 'callout' || b.type === 'columns' || b.type === 'bars';
   /** 比一頁還高的提示卡改成分段畫（#291），不整塊搬頁。 */
   const splitCallout = (b: Block, w: number): boolean => b.type === 'callout' && heightOf({ ...b, before: 0, after: 0 }, w) > pageAvail;
   /** 標題後面至少要跟著一起放得下的高度（#300）：表格＝表頭＋第一列、圖片＝整張、整塊搬頁的區塊＝整塊（比一頁高就退回一行）。 */
@@ -341,6 +376,34 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
           text(it.label, cx + (cw - lw) / 2, y + 38, 18, ls, regular, '#66554a');
         });
         y += GEO.statsH + (b.after ?? 0);
+        break;
+      }
+      case 'kpis': {
+        const lay = kpiLayout(b, w);
+        let cx = x;
+        for (const c of lay.cards) {
+          page.drawSvgPath(roundedRect(cx, y, c.w, lay.h, KPI.radius), {
+            x: 0,
+            y: P.h,
+            color: color(c.main ? '#ffecd2' : '#ffffff'),
+            ...(c.main ? {} : { borderColor: color('#ead9c3'), borderWidth: 0.75 }),
+          });
+          const tx = cx + KPI.padX;
+          let ty = y + KPI.padY;
+          for (const ln of c.labels) {
+            text(ln, tx, ty, KPI.labelLh, KPI.labelSize, regular, RUN.color);
+            ty += KPI.labelLh;
+          }
+          const size = c.main ? KPI.mainSize : KPI.valueSize;
+          text(c.value, tx, ty, KPI.valueLh, size, bold, c.main ? HERO_FILL : PLAIN.ink);
+          ty += KPI.valueLh;
+          for (const ln of c.notes) {
+            text(ln, tx, ty, KPI.noteLh, KPI.noteSize, regular, RUN.color);
+            ty += KPI.noteLh;
+          }
+          cx += c.w + KPI.gap;
+        }
+        y += lay.h + (b.after ?? 0);
         break;
       }
       case 'callout': {

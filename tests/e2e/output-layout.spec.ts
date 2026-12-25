@@ -59,13 +59,15 @@ test('「列印這一位」只在非觸控裝置出現', async ({ page }, info) 
   await expect(page.getByRole('button', { name: '列印這一位' })).toHaveCount(info.project.name === 'desktop' ? 1 : 0);
 });
 
-test('輸出頁可改問卷名稱，回饋單標題用它而不是檔名（#214）', async ({ page }) => {
+test('輸出頁可改問卷名稱，回饋單頁首用它而不是檔名（#214）', async ({ page }) => {
   await toOutput(page);
   const input = page.getByTestId('topic-name');
   await expect(input).toBeVisible();
   await input.fill('國文課心得');
   await input.blur();
   await expect(page.locator('.prep-head .meta')).toHaveText('國文課心得');
+  // 成品預覽的頁首列跟著改
+  await expect(page.locator('.out-prev iframe').contentFrame().locator('.hd.run')).toContainText('國文課心得回饋');
 });
 
 test('產生中：按鈕立刻改字（狀態提示在面板內），完成後還原（#93）', async ({ page }) => {

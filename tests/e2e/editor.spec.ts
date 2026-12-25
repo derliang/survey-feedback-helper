@@ -81,7 +81,7 @@ test('編輯：區塊清單用按鈕上移；多欄與頁面設定', async ({ pa
   const names = () => page.locator('.blk-name').allTextContents();
   const before = await names();
   await page.locator('.blk-name').first().click(); // 桌機左欄的上下鈕只在停留或焦點列顯示
-  await page.getByRole('button', { name: '下移「標題」' }).first().click();
+  await page.getByRole('button', { name: '下移「眉標」' }).first().click();
   const after = await names();
   expect(after[1]).toBe(before[0]);
 
@@ -222,7 +222,7 @@ test('設計落地：紙張用 --doc-* token、縮放旁顯示頁數、把手 �
   await expect(page.getByTestId('page-count')).toHaveText(/共 \d+ 頁/);
   const paper = await page.locator('.pv-page').first().evaluate((el) => ({ cls: el.className, bg: getComputedStyle(el).backgroundColor }));
   expect(paper.cls).toContain('doc-warm');
-  expect(paper.bg).toBe('rgb(255, 255, 255)');
+  expect(paper.bg).toBe('rgb(255, 253, 249)'); // 暖色紙 --doc-paper（5.42 B）
   if (!wide) await page.getByRole('button', { name: '區塊清單' }).click();
   const grip = await page.locator('.grip').first().boundingBox();
   expect(grip!.width).toBeGreaterThanOrEqual(44);

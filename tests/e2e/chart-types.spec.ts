@@ -26,7 +26,8 @@ async function openChartPanel(page: Page, wide: boolean) {
   if (!wide) await page.getByRole('button', { name: '編輯屬性' }).click();
 }
 
-const preview = (page: Page) => page.locator('.ph-svg svg').first();
+// 對照條是原生區塊（.ph-bars），其他類型是 SVG
+const preview = (page: Page) => page.locator('.ph-svg svg, .ph-bars').first();
 
 /** 手機／平板：預覽模式沒有「編輯屬性」，回區塊清單再開（選取的區塊仍在）。 */
 async function reopen(page: Page) {

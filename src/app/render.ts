@@ -6,7 +6,7 @@ import type { StudentOverride } from '../editor/overrides';
 import { walk } from '../editor/ops';
 import { asChartKind, chartKey, type EditorTemplate, type ReportVersion } from '../editor/types';
 import * as advanced from '../export/advanced';
-import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel, BAR_MARK, type BarsBlock } from '../export/model';
+import { cleanTopic, contentWidth, tidyFilled, type Block, type DocModel, BAR_MARK, type BarsBlock, type KpisBlock } from '../export/model';
 import { classSummaryTable, scoreTable } from '../export/templates';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 
@@ -68,7 +68,7 @@ const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const finish = (doc: DocModel): DocModel => ({ ...doc, footerText: clean(doc.footerText) });
 
 /** 對照條：分數條、班級平均刻線、和班級平均的差（用顯示的一位小數相減，和畫面上的數字對得起來）。 */
-function compareBars(inp: PersonalFeedbackInput, width: number, color = '#2554d8'): BarsBlock {
+export function compareBars(inp: PersonalFeedbackInput, width: number, color = '#2554d8'): BarsBlock {
   const ratio = (v: number | null) => (v === null || inp.scaleMax <= 0 ? 0 : v / inp.scaleMax);
   const rows = inp.items.map((it) => {
     const d = it.mine === null || it.classMean === null ? null : (Math.round(it.mine * 10) - Math.round(it.classMean * 10)) / 10;
@@ -81,15 +81,51 @@ function compareBars(inp: PersonalFeedbackInput, width: number, color = '#2554d8
       noteColor: d === null || d === 0 ? '#66554a' : d > 0 ? '#2f6f55' : BAR_MARK,
     };
   });
-  return { type: 'bars', rows, labelW: Math.min(150, width * 0.3), valueW: 30, noteW: 34, color, legend: '藍條：你的分數　橘線：班級平均　右欄：和班級平均相差', after: 12 };
+  return { type: 'bars', rows, labelW: Math.min(120, width * 0.3), valueW: 30, noteW: 34, color, legend: '藍條：你的分數　橘線：班級平均　右欄：和班級平均相差', after: 12 };
 }
 
-/** 分數最低的項目；沒有各題或各項同分時回空字串（不出下一步框）。 */
-function lowestItem(inp: PersonalFeedbackInput): string {
+/** 最高與最低的項目；各題不到兩項或顯示分數全部相同時回 null（不分高下）。 */
+function extremes(inp: PersonalFeedbackInput) {
   const scored = inp.items.filter((i): i is typeof i & { mine: number } => i.mine !== null);
-  if (scored.length < 2) return '';
+  if (scored.length < 2) return null;
   const low = scored.reduce((a, b) => (b.mine < a.mine ? b : a));
-  return scored.some((i) => fmt1(i.mine) !== fmt1(low.mine)) ? low.label : '';
+  const high = scored.reduce((a, b) => (b.mine > a.mine ? b : a));
+  return fmt1(high.mine) === fmt1(low.mine) ? null : { high, low };
+}
+
+/** 三個數字卡（5.42 B）：和班級平均的差用顯示的一位小數相減（#297）。沒有各題（家長版）時只有主卡。 */
+export function kpiCards(inp: PersonalFeedbackInput): KpisBlock {
+  const { mine, classMean } = inp.average;
+  let note = '';
+  if (mine !== null && classMean !== null) {
+    const d = (Math.round(Number(fmt1(mine)) * 10) - Math.round(Number(fmt1(classMean)) * 10)) / 10;
+    note = d === 0 ? `和班級平均 ${fmt1(classMean)} 分一樣` : `比班級平均 ${fmt1(classMean)} 分${d > 0 ? '高' : '低'} ${Math.abs(d).toFixed(1)} 分`;
+  }
+  const ex = extremes(inp);
+  return {
+    type: 'kpis',
+    cards: [
+      { label: `同學給你的平均（滿分 ${inp.scaleMax}）`, value: fmt1(mine), note, main: true },
+      ...(ex
+        ? [
+            { label: '最高的項目', value: fmt1(ex.high.mine), note: ex.high.label },
+            { label: '可以再進步', value: fmt1(ex.low.mine), note: ex.low.label },
+          ]
+        : []),
+    ],
+  };
+}
+
+const VERSION_NAMES: Record<ReportVersion, string> = { teacher: '教師版', student: '學生版', parent: '家長版' };
+
+/** 頁首列左側「班級 · 事項回饋」與右側「版本 · 座號 姓名」用的變數；事項名稱已含「回饋」就不再重複。 */
+export function headerVars(version: ReportVersion, className: string, topic: string, seat: string | number, name: string) {
+  const subject = !topic || topic.includes('回饋') ? topic : `${topic}回饋`;
+  return {
+    版本: VERSION_NAMES[version],
+    班級事項: [className, subject].filter(Boolean).join(' · '),
+    座號姓名: String(seat) ? `${seat} 號 ${name}` : name,
+  };
 }
 
 /** 個人回饋單：範本 ＋ 這位學生的統計資料。 */
@@ -115,14 +151,19 @@ export function personalDocFromTemplate(t: EditorTemplate, inp: PersonalFeedback
     有優點: inp.praise.length ? '1' : '',
     有各題: inp.items.length ? '1' : '',
     有建議: inp.advice.length ? '1' : '',
-    最低項目: lowestItem(inp),
+    最低項目: extremes(inp)?.low.label ?? '',
+    回饋人數: inp.stats?.count ? ` · 共 ${inp.stats.count} 位同學給你回饋` : '',
+    ...headerVars(ctx.version, inp.className, cleanTopic(inp.topic), inp.student.seat, inp.student.name),
   };
   const slot = (name: string, b: SlotBlock): Block[] => {
     const size = 'size' in b && typeof b.size === 'number' ? b.size : 11;
     switch (name) {
       case SLOTS.scoreTable:
         // 沒有各題（家長版）時不輸出只剩平均列的空殼表格（#293）
-        return inp.items.length ? [scoreTable(inp, width)] : [];
+        // 暖色紙的回饋單用素面表（沒有深藍表頭）
+        return inp.items.length ? [{ ...scoreTable(inp, width), ...(t.page.background ? { plain: true } : {}) }] : [];
+      case SLOTS.kpis:
+        return [kpiCards(inp)];
       case SLOTS.chart: {
         // 對照條直接畫成原生區塊（5.42 B）：名稱換行不截斷、帶班級平均刻線與差值；其他圖表類型仍放圖片
         if (asChartKind((b as { chartType?: string }).chartType) === 'compare' && inp.items.length) return [compareBars(inp, width, (b as { colors?: string[] }).colors?.[0])];

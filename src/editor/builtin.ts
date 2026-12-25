@@ -15,6 +15,8 @@ export const SLOTS = {
   advice: 'advice',
   teacherComment: 'teacherComment',
   classTable: 'classTable',
+  /** 三個數字卡（內建個人回饋單，5.42 B）。 */
+  kpis: 'kpis',
 } as const;
 
 /** 有各題資料時才顯示（家長版沒有各題，#293）。 */
@@ -32,16 +34,19 @@ export function builtinTemplates(): EditorTemplate[] {
     builtin: true,
     forKind: 'feedback',
     lineH: 18,
-    page: { size: 'A4', orientation: 'portrait', mx: A4_PORTRAIT.mx, mt: A4_PORTRAIT.mt, mb: A4_PORTRAIT.mb, footerText: '{學校} {班級} {姓名}' },
+    // 暖色紙、約 15 mm 邊界、頁首列（5.42 B、模擬頁「改版-個人回饋單」）
+    page: { size: 'A4', orientation: 'portrait', mx: 42, mt: 72, mb: 56.7, background: '#fffdf9', headerText: '{班級事項}', headerRight: '{版本} · {座號姓名}', footerText: '{學校} {班級} {姓名}' },
     blocks: [
-      h('p-title', '{姓名} 的{事項}回饋單', 22, { after: 4, label: '標題', color: '#33291f' }),
-      { id: 'p-sub', kind: 'text', text: '{班級} {座號} 號｜{事項}', size: 11, color: '#5b6b7b', after: 12, label: '副標' },
-      { id: 'p-intro', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。以下是各向度的表現與同學們的留言。', size: 11, color: '#222222', after: 10, label: '開場白', when: HAS_ITEMS },
-      // 家長版不含各題（#293）：開場白不提各向度、不出「各向度評分」標題
-      { id: 'p-intro-brief', kind: 'text', text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。', size: 11, color: '#222222', after: 10, label: '精簡開場（不含各題）', when: NO_ITEMS },
+      h('p-kicker', '個人回饋單', 9.5, { after: 0, label: '眉標', color: '#a84f00' }),
+      h('p-title', '{姓名} 同學的回饋單', 22, { after: 0, label: '標題', color: '#33291f' }),
+      { id: 'p-sub', kind: 'text', text: '{班級} {座號} 號{回饋人數}', size: 10, color: '#66554a', after: 8, label: '副標' },
+      { id: 'p-kpis', kind: 'data', slot: SLOTS.kpis, dataKind: 'table', after: 8, label: '數字卡' },
+      // 開場白改由數字卡呈現；保留空區塊，老師可替個別學生寫一段（舊的個別版本也不會消失）
+      { id: 'p-intro', kind: 'text', text: '', size: 11, color: '#222222', after: 10, label: '開場白', when: HAS_ITEMS },
+      { id: 'p-intro-brief', kind: 'text', text: '', size: 11, color: '#222222', after: 10, label: '精簡開場（不含各題）', when: NO_ITEMS },
       h('p-h1', '每個項目的表現', 14, { color: '#33291f', before: 6, after: 6, when: HAS_ITEMS }),
       { id: 'p-chart', kind: 'data', slot: SLOTS.chart, dataKind: 'chart', chartType: 'compare', compareLine: true, after: 12, label: '對照圖' },
-      h('p-h2', '同學的留言', 14, { color: '#33291f', before: 6, after: 6, when: { kind: 'var', name: '有優點', op: 'nonEmpty' } }),
+      h('p-h2', '同學的話', 14, { color: '#33291f', before: 6, after: 6, when: { kind: 'var', name: '有優點', op: 'nonEmpty' } }),
       { id: 'p-praise', kind: 'bullets', slot: SLOTS.quotes, items: [], size: 11, after: 10, label: '優點留言', when: { kind: 'var', name: '有優點', op: 'nonEmpty' } },
       h('p-h3', '同學的建議', 14, { color: '#33291f', before: 6, after: 6, when: { kind: 'var', name: '有建議', op: 'nonEmpty' } }),
       { id: 'p-advice', kind: 'bullets', slot: SLOTS.advice, items: [], size: 11, after: 10, label: '建議留言', when: { kind: 'var', name: '有建議', op: 'nonEmpty' } },
@@ -87,9 +92,12 @@ export function builtinTemplates(): EditorTemplate[] {
     ...personal,
     id: 'builtin-personal-simple',
     name: '個人回饋單（簡潔版）',
+    // 簡潔版沒有稿：共用紙張、頁首與標題，不放數字卡與下一步框，保留開場白與表格
     blocks: personal.blocks
-      .filter((b) => b.id !== 'p-next')
+      .filter((b) => b.id !== 'p-next' && b.id !== 'p-kpis')
       .map((b): EBlock => {
+        if (b.id === 'p-intro') return { ...b, text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。以下是各向度的表現與同學們的留言。' } as EBlock;
+        if (b.id === 'p-intro-brief') return { ...b, text: '同學們這次給了你平均 {平均分} 分（滿分 {滿分} 分），班級平均為 {班級平均} 分。' } as EBlock;
         if (b.id === 'p-chart') return { id: 'p-table', kind: 'data', slot: SLOTS.scoreTable, dataKind: 'table', after: 12, label: '評分表（含平均列）' };
         return b.id === 'p-praise' ? ({ ...b, slot: SLOTS.praise } as EBlock) : b;
       }),

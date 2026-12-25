@@ -37,6 +37,9 @@ export async function addCharts(list: PersonalOutput[], audience: Audience): Pro
   const tools = await docTools();
   const { buildChart } = await import('../../chart-types');
   const { chartText, chartPalette } = await import('../../chart-text');
+  const { PRINT } = await import('../../chart-svg');
+  // 透明底：回饋單是暖色紙，圖不能帶白色方塊
+  const paper = { ...PRINT, bg: 'transparent', hole: '#ffffff' };
   // 回饋單是對學生本人說話：圖例的「自己」一律用「你」（5.42 A）
   const text = { ...chartText(), mine: '你' };
   for (const p of list) {
@@ -45,7 +48,7 @@ export async function addCharts(list: PersonalOutput[], audience: Audience): Pro
       const key = chartKey(spec);
       if (out[key]) continue;
       try {
-        const r = buildChart(spec.chartType, spec.compareLine === true, p.chart, text, { w: 440, palette: chartPalette(spec.colors) });
+        const r = buildChart(spec.chartType, spec.compareLine === true, p.chart, text, { w: 440, palette: chartPalette(spec.colors, paper) });
         out[key] = { png: await svgToPng(r.svg, r.w, r.h), h: r.h };
       } catch {
         /* 畫不出圖就不放圖，其餘照常輸出 */

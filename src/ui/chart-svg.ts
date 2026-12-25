@@ -1,5 +1,7 @@
 // 自製 SVG 圖表（不用圖表套件）。回傳 SVG 字串：畫面直接嵌入，輸出時另轉 PNG。
 // 畫面用設計 token（CSS 變數，跟著深色模式走）；輸出用固定色碼（紙本一律淺底）。
+import { wrap } from '../export/layout';
+
 export interface Palette {
   ink: string;
   muted: string;
@@ -66,6 +68,20 @@ export function clip(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
 }
 
+/** 名稱換行（不截斷）：SVG 不會自己換行，用字元寬度的保守估計切行。 */
+export function labelLines(text: string, size: number, maxW: number): string[] {
+  const width = (s: string) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e7f ? 1 : /[mwMW@%]/.test(c) ? 0.95 : /[A-Z]/.test(c) ? 0.75 : c === ' ' ? 0.35 : 0.6), 0) * size;
+  return wrap(text, width, maxW);
+}
+export const LABEL_LH = 15;
+/** 一列的高度：名稱行數放不進原本列高才加高。 */
+export const rowHeight = (base: number, lines: number): number => Math.max(base, lines * LABEL_LH + 8);
+/** 名稱（靠右、多行時以 centerY 為中心）。 */
+export function labelText(lines: string[], x: number, centerY: number, size: number, fill: string): string {
+  const top = centerY - ((lines.length - 1) * LABEL_LH) / 2;
+  return lines.map((ln, i) => `<text x="${x}" y="${f1(top + i * LABEL_LH + size * 0.36)}" text-anchor="end" font-size="${size}" style="fill:${fill}">${esc(ln)}</text>`).join('');
+}
+
 export interface BarRow {
   label: string;
   value: number;
@@ -111,8 +127,11 @@ export interface PairRow {
   b: number | null;
 }
 
-/** 成對橫條的圖高：圖例 26 ＋ 每列 38 ＋ 6。輸出用它算 PNG 與文件裡的圖高，題數多時不被裁切（#144）。 */
-export const pairedBarsHeight = (rows: number): number => 26 + Math.max(rows, 1) * 38 + 6;
+const pairedLabels = (labels: readonly string[], w: number): string[][] => labels.map((l) => labelLines(l, 13, (w < 420 ? 96 : 130) - 8));
+
+/** 成對橫條的圖高：圖例 26 ＋ 每列至少 38（名稱換行就加高）＋ 6。輸出用它算 PNG 與文件裡的圖高，題數多時不被裁切（#144）。 */
+export const pairedBarsHeight = (labels: readonly string[], w = 560): number =>
+  26 + (labels.length ? pairedLabels(labels, w).reduce((a, l) => a + rowHeight(38, l.length), 0) : 38) + 6;
 
 /** 成對橫條：每列兩條（例如「你」和「班級平均」）。 */
 export function pairedBarsSvg(
@@ -122,8 +141,9 @@ export function pairedBarsSvg(
   const p = o.palette ?? SCREEN;
   const w = o.w ?? 560;
   const legendH = 26;
-  const rowH = 38;
-  const h = o.h ?? pairedBarsHeight(rows.length);
+  const h = o.h ?? pairedBarsHeight(rows.map((r) => r.label), w);
+  const names = pairedLabels(rows.map((r) => r.label), w);
+  let at = legendH;
   const narrow = w < 420;
   const labelW = narrow ? 96 : 130;
   const barW = w - labelW - 48;
@@ -139,8 +159,10 @@ export function pairedBarsSvg(
     legend +
     rows
       .map((r, i) => {
-        const y = legendH + i * rowH;
-        return `<text x="${labelW - 8}" y="${y + 20}" text-anchor="end" font-size="13" style="fill:${p.ink}">${esc(clip(r.label, narrow ? 6 : 8))}</text>${bar(r.a, y + 4, p.a)}${bar(r.b, y + 20, p.b)}`;
+        const rh = rowHeight(38, names[i]!.length);
+        const y = at + (rh - 38) / 2;
+        at += rh;
+        return `${labelText(names[i]!, labelW - 8, y + 18, 13, p.ink)}${bar(r.a, y + 4, p.a)}${bar(r.b, y + 20, p.b)}`;
       })
       .join('');
   return wrapSvg(w, h, o.title, p, body);

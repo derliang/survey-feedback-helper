@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { builtinTemplates } from '../editor/builtin';
 import type { EditorTemplate } from '../editor/types';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
-import type { BarsBlock, CalloutBlock, DocModel } from '../export/model';
+import type { BarsBlock, CalloutBlock, DocModel, KpisBlock } from '../export/model';
 import { classDocFromTemplate, dataUrlToPng, isSummaryTemplate, personalChoices, personalDocFromTemplate, pickTemplates } from './render';
 import { tablesOf } from '../export/test-support';
 
@@ -27,8 +27,9 @@ const [personal, summary] = builtinTemplates() as [EditorTemplate, EditorTemplat
 describe('驗收 #144 標題與圖高', () => {
   it('事項名稱帶「(回覆)」且已含「回饋單」時，標題不重複', () => {
     const d = personalDocFromTemplate(personal, input({ topic: '同儕回饋單 10_29 (回覆)' }), { version: 'teacher' });
-    expect(texts(d).join('|')).toContain('林小宇 的同儕回饋單 10_29');
-    expect(texts(d)[0]).toBe('林小宇 的同儕回饋單 10_29');
+    // 大標不含事項（5.42 B），事項放頁首列；已含「回饋」就不再重複
+    expect(texts(d)[1]).toBe('林小宇 同學的回饋單');
+    expect(d.deco?.headerText).toBe('三年二班 · 同儕回饋單 10_29');
     expect(texts(d).join('|')).not.toContain('回覆');
     expect(d.title).toBe('林小宇 的同儕回饋單 10_29');
   });
@@ -50,8 +51,15 @@ describe('輸出接線：範本 → DocModel', () => {
   it('內建個人回饋單填入真實資料', () => {
     const d = personalDocFromTemplate(personal, input(), { version: 'teacher', school: '○○國中' });
     const all = texts(d).join('|');
-    expect(all).toContain('林小宇 的小組報告回饋單');
-    expect(all).toContain('平均 4.0 分');
+    expect(all).toContain('林小宇 同學的回饋單');
+    expect(d.deco).toMatchObject({ headerText: '三年二班 · 小組報告回饋', headerRight: '教師版 · 6 號 林小宇', background: '#fffdf9' });
+    // 數字卡：同學給的平均與班級平均、最高與最低的項目
+    const kpis = d.blocks.find((x) => x.type === 'kpis') as KpisBlock;
+    expect(kpis.cards.map((c) => [c.value, c.note])).toEqual([
+      ['4.0', '和班級平均 4.0 分一樣'],
+      ['4.5', '內容'],
+      ['3.5', '表達'],
+    ]);
     expect(all).toContain('講得很清楚');
     expect(all).toContain('繼續加油');
     expect(all).not.toContain('{');
@@ -69,7 +77,7 @@ describe('輸出接線：範本 → DocModel', () => {
 
   it('沒有留言時略過留言區；沒有學校時頁尾不留空白', () => {
     const d = personalDocFromTemplate(personal, input({ praise: [], teacherComment: undefined }), { version: 'student' });
-    expect(texts(d).join('|')).not.toContain('同學的留言');
+    expect(texts(d).join('|')).not.toContain('同學的話');
     expect(d.footerText).toBe('三年二班 林小宇');
   });
 
@@ -80,7 +88,7 @@ describe('輸出接線：範本 → DocModel', () => {
     expect(personalDocFromTemplate(barChart, input(), { version: 'teacher' }).blocks.some((b) => b.type === 'image')).toBe(false);
     const d = personalDocFromTemplate(personal, input(), { version: 'teacher', override: { blocks: { 'p-teacher': { hidden: true } }, vars: { 姓名: '小宇' } } });
     expect(texts(d).join('|')).not.toContain('繼續加油');
-    expect(texts(d).join('|')).toContain('小宇 的小組報告回饋單');
+    expect(texts(d).join('|')).toContain('小宇 同學的回饋單');
   });
 
   it('使用者自訂範本（改標題、換頁面）被採用', () => {

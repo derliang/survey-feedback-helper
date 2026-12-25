@@ -114,6 +114,17 @@
   margin-top: 1.5em;
   color: var(--doc-ink2);
 }
+/* 頁首列 */
+.pv-run {
+  position: absolute;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1em;
+  line-height: 1.55;
+  color: var(--doc-ink2);
+  border-bottom: 1px solid var(--doc-line);
+}
 .pv-logo {
   display: block;
   margin-bottom: 4px;
@@ -560,6 +571,18 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.eb-callout.teacher {
+  border-left-color: var(--doc-leaf-soft);
+}
+.eb-callout.next {
+  border-left-color: var(--doc-accent-soft);
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent);
+}
+.eb-callout.teacher div,
+.eb-callout.next div {
+  color: var(--doc-ink);
 }
 .eb-callout.hint {
   border-left-color: var(--doc-accent);

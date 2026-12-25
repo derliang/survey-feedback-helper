@@ -29,19 +29,19 @@ describe('區塊操作', () => {
     const before = ids(t);
     const b = blankBlock('text', 'new1');
     const t2 = insertBlock(t, b, 'p-title');
-    expect(ids(t2)[1]).toBe('new1');
+    expect(ids(t2)[2]).toBe('new1');
     expect(ids(t)).toEqual(before);
     expect(ids(insertBlock(t, b, null))[0]).toBe('new1');
     expect(ids(insertBlock(t, b)).at(-1)).toBe('new1');
     expect(ids(removeBlock(t2, 'new1'))).toEqual(before);
-    expect(ids(moveBlock(t, 'p-sub', -1))[0]).toBe('p-sub');
-    expect(moveBlock(t, 'p-title', -1)).toBe(t); // 邊界原樣回傳
+    expect(ids(moveBlock(t, 'p-sub', -1))[1]).toBe('p-sub');
+    expect(moveBlock(t, 'p-kicker', -1)).toBe(t); // 邊界原樣回傳
     expect(moveBlock(t, 'nope', 1)).toBe(t);
   });
   it('拖曳排序放前或放後', () => {
     const t = personal();
-    expect(ids(dropBlock(t, 'p-teacher', 'p-title', true))[0]).toBe('p-teacher');
-    expect(ids(dropBlock(t, 'p-title', 'p-sub', false))[1]).toBe('p-title');
+    expect(ids(dropBlock(t, 'p-teacher', 'p-title', true))[1]).toBe('p-teacher');
+    expect(ids(dropBlock(t, 'p-title', 'p-sub', false))[2]).toBe('p-title');
     expect(dropBlock(t, 'p-title', 'p-title', true)).toBe(t);
   });
   it('複製會換新 id，含多欄子區塊', () => {
@@ -203,10 +203,10 @@ describe('編譯成輸出文件', () => {
     const t = personal();
     const table = { type: 'table' as const, widths: [100], header: ['x'], rows: [['1']], rowH: 20, size: 10 };
     const doc = compile(t, ctx({ slot: (s) => (s === SLOTS.chart ? [table] : []) }));
-    expect(doc.blocks[0]).toMatchObject({ type: 'heading', text: '王小明 的分組報告回饋單' });
+    expect(doc.blocks[1]).toMatchObject({ type: 'heading', text: '王小明 同學的回饋單' });
     expect(doc.blocks.some((b) => b.type === 'table')).toBe(true);
     const heads = (d: typeof doc) => d.blocks.filter((b) => b.type === 'heading').map((b) => (b as { text: string }).text);
-    expect(heads(doc)).toEqual(['王小明 的分組報告回饋單', '每個項目的表現']);
+    expect(heads(doc)).toEqual(['個人回饋單', '王小明 同學的回饋單', '每個項目的表現']);
     const withAll = compile(
       t,
       ctx({ vars: { ...ctx().vars, 有優點: 1, 有建議: 1, 老師評語: '加油' }, slot: (s) => (s === 'quotes' ? [{ type: 'bullets', items: ['很棒 {姓名}'], size: 11 }] : []) }),
@@ -254,7 +254,7 @@ describe('Word 不支援效果標示', () => {
     expect(notes.some((x) => x.target === 'p-intro')).toBe(true);
     expect(notes.some((x) => x.target === 'c')).toBe(true);
     expect(notes.find((x) => x.target === 'p-chart')?.note).toBe('Word：以表格呈現');
-    expect(wordNotes(personal()).map((x) => x.target)).toEqual(['p-chart', 'p-teacher', 'p-next']);
+    expect(wordNotes(personal()).map((x) => x.target)).toEqual(['page', 'p-kpis', 'p-chart', 'p-teacher', 'p-next']);
   });
 });
 

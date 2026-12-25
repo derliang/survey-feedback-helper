@@ -1,7 +1,7 @@
 // 回饋單圖表的四種類型（長條／對照條／分布／堆疊）與班級平均參考線。自製 SVG，不用圖表套件。
 // 純函式：輸入統計資料與範本設定，回傳 SVG 與圖高；輸出（Word／PDF／列印）與編輯器預覽共用同一份，所以一致。
 // 設計見 docs/design/DESIGN.md 5.37。非顏色辨識：參考線＝虛線，班級分布＝虛線外框與空心點，堆疊＝同色深淺加數字。
-import { PRINT, clip, esc, f1, pairedBarsHeight, pairedBarsSvg, wrapSvg, type Palette } from './chart-svg';
+import { PRINT, clip, esc, f1, labelLines, labelText, pairedBarsHeight, pairedBarsSvg, rowHeight, wrapSvg, type Palette } from './chart-svg';
 
 import { asChartKind, type ChartKind } from '../editor/types';
 export type { ChartKind };
@@ -60,16 +60,26 @@ function withNote(svg: string, w: number, h: number, note: string | undefined, p
   return svg.replace('</svg>', `<text x="6" y="${h - 5}" font-size="11" style="fill:${p.muted}">${esc(clip(note, w < 420 ? 30 : 46))}</text></svg>`);
 }
 
-export function chartHeight(kind: ChartKind, line: boolean, rows: number, withNoteLine = false): number {
-  const n = Math.max(rows, 1);
+/** 長條與堆疊圖的名稱欄寬、每列換行結果與列高。 */
+function rowsOf(labels: readonly string[], w: number, base: number): { lines: string[]; h: number }[] {
+  const labelW = w < 420 ? 96 : 130;
+  return labels.map((l) => {
+    const lines = labelLines(l, 13, labelW - 8);
+    return { lines, h: rowHeight(base, lines.length) };
+  });
+}
+
+export function chartHeight(kind: ChartKind, line: boolean, labels: readonly string[], w = 440, withNoteLine = false): number {
   const extra = withNoteLine ? NOTE_H : 0;
+  const list = labels.length ? labels : [''];
+  const body = (base: number) => rowsOf(list, w, base).reduce((a, r) => a + r.h, 0);
   switch (kind) {
     case 'compare':
-      return pairedBarsHeight(n) + extra;
+      return pairedBarsHeight(list, w) + extra;
     case 'bar':
-      return 26 + n * 28 + 6 + extra;
+      return 26 + body(28) + 6 + extra;
     case 'stacked':
-      return 34 + n * (line ? 42 : 28) + 6 + extra;
+      return 34 + body(line ? 42 : 28) + 6 + extra;
     case 'dist':
       return 210 + extra;
   }
@@ -91,7 +101,7 @@ export function buildChart(type: string | undefined, line: boolean, d: ChartInpu
   const wantLine = line && kind !== 'compare';
   if (wantLine && !hasClass) note = note ?? t.noteNoClass;
   const drawLine = wantLine && hasClass;
-  const h = chartHeight(kind, drawLine, d.items.length, note !== undefined);
+  const h = chartHeight(kind, drawLine, d.items.map((i) => i.label), w, note !== undefined);
   const c: Ctx = { ...d, w, h, p, pad: note !== undefined ? NOTE_H : 0 };
   let svg: string;
   switch (kind) {
@@ -128,7 +138,8 @@ function barChart(c: Ctx, t: ChartText, line: boolean): string {
   const narrow = w < 420;
   const labelW = narrow ? 96 : 130;
   const barW = w - labelW - 48;
-  const rowH = 28;
+  const names = rowsOf(c.items.map((i) => i.label), w, 28);
+  let top = 26;
   const at = (v: number) => labelW + Math.max(0, Math.min(1, v / c.scaleMax)) * barW;
   const legend =
     `<rect x="${labelW}" y="6" width="12" height="12" rx="2" style="fill:${p.a}"/><text x="${labelW + 18}" y="17" font-size="13" style="fill:${p.ink}">${esc(t.mine)}</text>` +
@@ -137,7 +148,9 @@ function barChart(c: Ctx, t: ChartText, line: boolean): string {
       : '');
   const rows = c.items
     .map((it, i) => {
-      const y = 26 + i * rowH;
+      const rh = names[i]!.h;
+      const y = top + (rh - 28) / 2;
+      top += rh;
       const bar =
         it.mine === null
           ? `<text x="${labelW}" y="${y + 15}" font-size="12" style="fill:${p.muted}">—</text>`
@@ -146,7 +159,7 @@ function barChart(c: Ctx, t: ChartText, line: boolean): string {
         line && it.cls !== null
           ? `<line x1="${f1(at(it.cls))}" x2="${f1(at(it.cls))}" y1="${y}" y2="${y + 22}" stroke-width="2" stroke-dasharray="3 2" style="stroke:${p.b}"><title>${esc(t.classAvg)} ${r1(it.cls)}</title></line>`
           : '';
-      return `<text x="${labelW - 8}" y="${y + 16}" text-anchor="end" font-size="13" style="fill:${p.ink}">${esc(clip(it.label, narrow ? 6 : 8))}</text>${bar}${ref}`;
+      return `${labelText(names[i]!.lines, labelW - 8, y + 11, 13, p.ink)}${bar}${ref}`;
     })
     .join('');
   return wrapSvg(w, c.h, t.title, p, legend + rows);
@@ -203,7 +216,9 @@ function stackedChart(c: Ctx, t: ChartText, line: boolean): string {
   const n = Math.max(1, c.scaleMax - c.scaleMin + 1);
   const opac = (k: number) => (n <= 1 ? 1 : 0.16 + (0.84 * k) / (n - 1));
   const onFill = (k: number) => (opac(k) > 0.6 ? '#ffffff' : p.ink);
-  const rowH = line ? 42 : 28;
+  const baseH = line ? 42 : 28;
+  const names = rowsOf(c.items.map((i) => i.label), w, baseH);
+  let top = 28;
   const seg = (dist: readonly number[], y: number, bh: number, dashed: boolean, label: string): string => {
     const tot = sum(dist);
     if (tot === 0) return `<text x="${labelW}" y="${y + bh - 3}" font-size="12" style="fill:${p.muted}">—</text>`;
@@ -229,9 +244,11 @@ function stackedChart(c: Ctx, t: ChartText, line: boolean): string {
   if (line) lg += `<rect x="${f1(hx + 36)}" y="6" width="22" height="12" fill="none" stroke-width="1.5" stroke-dasharray="${DASH}" style="stroke:${p.b}"/><text x="${f1(hx + 62)}" y="17" font-size="12" style="fill:${p.ink}">${esc(t.classAll)}</text>`;
   const rows = c.items
     .map((it, i) => {
-      const y = 28 + i * rowH;
+      const rh = names[i]!.h;
+      const y = top + (rh - baseH) / 2;
+      top += rh;
       return (
-        `<text x="${labelW - 8}" y="${y + 15}" text-anchor="end" font-size="13" style="fill:${p.ink}">${esc(clip(it.label, narrow ? 6 : 8))}</text>` +
+        labelText(names[i]!.lines, labelW - 8, y + 11, 13, p.ink) +
         seg(it.dist, y + 2, 18, false, `${it.label}${SP}${t.mine}`) +
         (line ? seg(it.classDist, y + 24, 12, true, `${it.label}${SP}${t.classAll}`) : '')
       );
