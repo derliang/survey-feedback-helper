@@ -1,4 +1,4 @@
-import { type Cell, cellText, isBlankCell, normalizeTitle, parseNumber } from './text';
+import { type Cell, cellText, isBlankCell, parseNumber } from './text';
 import { type ScaleLabel, SCALE_PRESETS, defaultLabelsFor, labelValue } from './scale';
 
 /**
@@ -38,7 +38,7 @@ export interface ChoiceSummary {
   others: { text: string; count: number }[];
 }
 
-/** 單選答案的比對鍵：全半形統一、大小寫不分、去空白（Issue #260）。不去標點，「A-」與「A」仍是不同選項。 */
+/** 選項與答案的比對鍵：全半形統一、大小寫不分、去空白（Issue #260）。不去標點，「A-」與「A」仍是不同選項。 */
 function choiceKey(t: string): string {
   return t.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 }
@@ -50,7 +50,8 @@ function choiceKey(t: string): string {
 export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean; options?: readonly string[] } = {}): ChoiceSummary {
   const counts = new Map<string, number>();
   const others = new Map<string, number>();
-  const optionKeys = new Map((opts.options ?? []).map((o) => [normalizeTitle(o), o] as const));
+  // 不能用 normalizeTitle：它去掉標點，「A-」與「A」、「1-2次」與「12次」會併在一起（Issue #382）
+  const optionKeys = new Map((opts.options ?? []).map((o) => [choiceKey(o), o] as const));
   /** 沒給選項清單時：比對鍵 → 第一次出現的原文（只差全半形、大小寫、空白的答案併成一項）。 */
   const firstSeen = new Map<string, string>();
   for (const o of opts.options ?? []) counts.set(o, 0);
@@ -72,7 +73,7 @@ export function summarizeChoice(cells: readonly Cell[], opts: { multi?: boolean;
         s = firstSeen.get(k) ?? raw;
         firstSeen.set(k, s);
       }
-      const canon = optionKeys.get(normalizeTitle(s));
+      const canon = optionKeys.get(choiceKey(s));
       if (opts.options && canon === undefined) others.set(s, (others.get(s) ?? 0) + 1);
       else counts.set(canon ?? s, (counts.get(canon ?? s) ?? 0) + 1);
     }

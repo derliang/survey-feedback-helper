@@ -156,3 +156,13 @@ describe('量表反向計分（Issue #365）', () => {
     expect(g.means).toEqual([[4.5, 1.5], [1, 5]]);
   });
 });
+
+describe('選項只差標點（Issue #382）', () => {
+  it('複選與單選都分開計', () => {
+    for (const multi of [true, false]) {
+      const r = summarizeChoice(['A', 'A-', 'A'], { multi, options: ['A', 'A-'] });
+      expect(r.counts.map((c) => [c.option, c.count])).toEqual([['A', 2], ['A-', 1]]);
+      expect(r.others).toEqual([]);
+    }
+  });
+});

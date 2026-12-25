@@ -215,7 +215,7 @@ function Block({ b, c }: { b: EBlock; c: Ctx }) {
           ⋮⋮
         </span>
       )}
-      {b.when && <span class="eb-tag">{describeCondition(b.when)}</span>}
+      {b.when && <span class="eb-tag">{describeCondition(b.when, ed().cond)}</span>}
       {body}
     </div>
   );

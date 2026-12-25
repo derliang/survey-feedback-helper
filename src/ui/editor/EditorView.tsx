@@ -1,6 +1,6 @@
 // 編輯器畫面：範本庫、區塊編輯器（桌機三欄；手機與直向平板為「預覽／區塊清單」＋底部彈出屬性面板）。
 // 這個檔案連同它引入的模組只在進入編輯器時才下載（動態載入），不進首頁 bundle。
-import { blockNameUi as blockName, ed } from '../strings-editor';
+import { blockNameUi as blockName, ed, templateName } from '../strings-editor';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getState, go, useApp } from '../../app/store';
 import { applyOverrides, countOverrides } from '../../editor/overrides';
@@ -95,11 +95,11 @@ function Library({ e }: { e: ES }) {
       <div class="lib-grid">
         {list.map((t) => (
           <div key={t.id} class="lib-card" data-testid="template-card">
-            <button type="button" class="lib-thumb" aria-label={ed().editNamed(t.name)} onClick={() => openEditor(t.id)}>
+            <button type="button" class="lib-thumb" aria-label={ed().editNamed(templateName(t))} onClick={() => openEditor(t.id)}>
               <Preview t={t} thumb />
             </button>
             <div class="lib-meta">
-              <strong>{t.name}</strong>
+              <strong>{templateName(t)}</strong>
               <span class="lib-spec">{[t.page.orientation === 'landscape' ? ed().landscape : ed().portrait, t.page.size, whoFor(t)].filter(Boolean).join('・')}</span>
               <span class="tags">
                 <span class="tag">{t.builtin ? ed().builtin : ed().mine}</span>
@@ -107,13 +107,13 @@ function Library({ e }: { e: ES }) {
               </span>
             </div>
             <div class="lib-acts">
-              <button type="button" class="btn primary small grow" onClick={() => chooseTemplate(t.id)} aria-label={ed().useNamed(t.name)}>
+              <button type="button" class="btn primary small grow" onClick={() => chooseTemplate(t.id)} aria-label={ed().useNamed(templateName(t))}>
                 {ed().useForOutput}
               </button>
-              <button type="button" class="btn secondary small" onClick={() => setZoomId(t.id)} aria-label={ed().zoomNamed(t.name)}>
+              <button type="button" class="btn secondary small" onClick={() => setZoomId(t.id)} aria-label={ed().zoomNamed(templateName(t))}>
                 {ed().viewBig}
               </button>
-              <button type="button" class="btn secondary small more" onClick={() => setMenuFor(t.id)} aria-label={ed().menuOf(t.name)} title={ed().menu}>
+              <button type="button" class="btn secondary small more" onClick={() => setMenuFor(t.id)} aria-label={ed().menuOf(templateName(t))} title={ed().menu}>
                 ⋯
               </button>
             </div>
@@ -140,14 +140,14 @@ function Library({ e }: { e: ES }) {
         </label>
       </div>
       {zoomed && (
-        <Sheet title={zoomed.name} onClose={() => setZoomId('')} wide>
+        <Sheet title={templateName(zoomed)} onClose={() => setZoomId('')} wide>
           <div class="lib-zoom">
             <Preview t={zoomed} thumb />
           </div>
         </Sheet>
       )}
       {menu && (
-        <Sheet title={menu.name} onClose={() => setMenuFor(null)}>
+        <Sheet title={templateName(menu)} onClose={() => setMenuFor(null)}>
           <div class="opt-list">
             <button type="button" class="opt" onClick={() => chooseTemplate(menu.id)}>
               {ed().useThis}
@@ -431,7 +431,7 @@ function Edit({ e }: { e: ES }) {
         <Icon name="back" />
         <span class="lbl">{ed().libShort}</span>
       </button>
-      <input class="input ed-name" aria-label={ed().tplName} value={t0.name} disabled={t0.builtin} onInput={(ev) => renameTemplate((ev.currentTarget as HTMLInputElement).value)} />
+      <input class="input ed-name" aria-label={ed().tplName} value={templateName(t0)} disabled={t0.builtin} onInput={(ev) => renameTemplate((ev.currentTarget as HTMLInputElement).value)} />
       <button type="button" class="btn secondary small ed-ic" aria-label={ed().undo} disabled={!canUndo(e.hist!)} onClick={doUndo}>
         <span class="ed-ic-g" aria-hidden="true">↶</span>
         <span class="ed-ic-t">{ed().undo}</span>
@@ -505,7 +505,7 @@ function Edit({ e }: { e: ES }) {
       <>
       <SaveNote e={e} hasFolder={st.folder.state === 'ready'} />
       <main class="page editor wide" id="main">
-        <h1 class="sr">{t0.name}</h1>
+        <h1 class="sr">{templateName(t0)}</h1>
         {header}
           {banner}
         <div class="ed-tools">
@@ -546,7 +546,7 @@ function Edit({ e }: { e: ES }) {
     <>
     <SaveNote e={e} hasFolder={st.folder.state === 'ready'} />
     <main class="page editor narrow" id="main">
-      <h1 class="sr">{t0.name}</h1>
+      <h1 class="sr">{templateName(t0)}</h1>
       {header}
       {banner}
       <div class="ed-modes">

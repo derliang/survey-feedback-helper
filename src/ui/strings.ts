@@ -154,6 +154,7 @@ export const strings = {
   load: {
     unsupported: '不支援這個檔案格式。請改選 Excel（.xlsx）或 CSV（.csv）檔。',
     oldExcel: '舊版 Excel 格式（.xls）讀不了。請在 Excel 或 Google 試算表裡另存為 .xlsx 再選一次。',
+    ods: 'OpenDocument 試算表（.ods）讀不了。請另存為 .xlsx 再選一次。',
     empty: '檔案沒有可用的問卷回覆。請確認第一列是欄位標題，第二列開始有填答資料。',
     unreadable: '讀不到這個檔案的內容，可能已損毀或被加密。請重新下載一份再試。',
     settings: '這不是問卷小幫手的設定檔，或內容已損毀。',
@@ -329,6 +330,7 @@ export const strings = {
     openFile: '開啟名單檔',
     openFileHint: '支援 Excel（.xlsx）或 CSV（.csv）；第一列須包含座號與姓名欄。',
     noNameCol: '名單檔裡找不到「姓名」欄，請確認第一列是欄位標題。',
+    noStudents: '名單檔裡沒有任何學生，只有欄位標題。',
     saved: '選擇先前儲存的學生名單',
     preview: (n: number, dup: number) => `預覽（點格子可改）· ${n} 人${dup > 0 ? ` · ${dup} 組同名` : ''}`,
     cols: ['班級', '座號', '姓名'],

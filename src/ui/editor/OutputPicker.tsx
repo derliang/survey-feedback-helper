@@ -1,4 +1,5 @@
 // 輸出頁的版型選擇（DESIGN 5.42 D）：有文字說明的選項；手機與平板用下拉。動態載入（和編輯器同一包），不進首頁 bundle。
+import { templateName } from '../strings-editor';
 import { useEffect } from 'preact/hooks';
 import { go } from '../../app/store';
 import { personalChoices } from '../../app/render';
@@ -25,7 +26,7 @@ export default function OutputPicker() {
             <label key={t.id} class={`out-tpl${t.id === cur ? ' on' : ''}`} data-testid="output-template">
               <input type="radio" name="out-template" checked={t.id === cur} onChange={() => setOutputTemplate(t.id)} />
               <span>
-                <b>{t.name}</b>
+                <b>{templateName(t)}</b>
                 <span class="hint">{note(t.id)}</span>
               </span>
             </label>
@@ -37,7 +38,7 @@ export default function OutputPicker() {
           <select class="input" value={cur} onChange={(ev) => setOutputTemplate((ev.target as HTMLSelectElement).value)}>
             {list.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {templateName(t)}
               </option>
             ))}
           </select>
