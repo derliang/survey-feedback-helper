@@ -6,6 +6,8 @@ vi.mock("./cloud", () => ({
   saveToDrive: (...a: unknown[]) => saveToDrive(...a),
   setCloudToken: (t: unknown) => setCloudToken(t),
   hasCloudToken: () => true,
+  cloudSession: () => 1,
+  readFromDrive: async () => ({ status: "ok", file: null }),
 }));
 
 import { backupToDrive, disconnectGoogle, getState, set, setCloudBackup } from "./store";

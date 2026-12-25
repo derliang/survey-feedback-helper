@@ -12,6 +12,7 @@ export type FetchLike = (
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
+  text?(): Promise<string>;
   headers?: { get(name: string): string | null };
 }>;
 
@@ -82,6 +83,11 @@ export async function getJson(
   return sendJson(fetchFn, url, token, {}, apiKey);
 }
 
+/** GET 檔案內容（alt=media），原樣回傳文字；失敗的處理與 getJson 相同。 */
+export async function getText(fetchFn: FetchLike, url: string, token: string): Promise<string> {
+  return request(fetchFn, url, token, {}, (res) => res.text!());
+}
+
 /** 寫入用（POST／PATCH）：失敗同樣丟 GoogleApiError。429 與 5xx 會等一下再重試（POST 只重試 429）。 */
 export async function sendJson(
   fetchFn: FetchLike,
@@ -93,15 +99,25 @@ export async function sendJson(
   const full = apiKey
     ? `${url}${url.includes("?") ? "&" : "?"}key=${encodeURIComponent(apiKey)}`
     : url;
+  return request(fetchFn, full, token, init, (res) => res.json());
+}
+
+async function request<T>(
+  fetchFn: FetchLike,
+  url: string,
+  token: string,
+  init: { method?: string; headers?: Record<string, string>; body?: string },
+  read: (res: Awaited<ReturnType<FetchLike>>) => Promise<T>,
+): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   for (let attempt = 0; ; attempt++) {
     const r = await withTimeout(async (signal) => {
-      const res = await fetchFn(full, {
+      const res = await fetchFn(url, {
         ...init,
         signal,
         headers: { ...init.headers, Authorization: `Bearer ${token}` },
       });
-      if (res.ok) return { ok: true as const, body: await res.json() };
+      if (res.ok) return { ok: true as const, body: await read(res) };
       let reason = "";
       try {
         reason = errorReason(await res.json());

@@ -3,6 +3,7 @@
 // 權杖只放在記憶體：重新整理頁面就沒了（硬規則 6：不寫進瀏覽器儲存）。
 import { SETTINGS_FILE } from "../storage/folder-data";
 import type { SaveFailure } from "../google/quota";
+import type { DriveText } from "../google/types";
 
 let token: string | null = null;
 /** 還沒成功上傳的最新內容（失敗時保留，下次備份時補送）。 */
@@ -10,8 +11,16 @@ let latest: string | null = null;
 /** 進行中的這一輪上傳；同一輪的呼叫者都拿到這一輪最後一次上傳的實際結果（#275）。 */
 let round: Promise<CloudSaveResult> | null = null;
 
+/** 每次登入或中斷就加 1：可能換了帳號，前一次的雲端檢查不能沿用（5.49）。 */
+let session = 0;
+
 export function setCloudToken(t: string | null): void {
   token = t;
+  session++;
+}
+
+export function cloudSession(): number {
+  return session;
 }
 
 export function hasCloudToken(): boolean {
@@ -28,9 +37,32 @@ export function hasPendingBackup(): boolean {
   return latest !== null;
 }
 
-async function runRound(): Promise<CloudSaveResult> {
+async function load() {
   const [{ createGoogleServices }, { classifySaveError }] = await Promise.all([import("../google"), import("../google/quota")]);
-  const svc = createGoogleServices(import.meta.env as Record<string, string | undefined>);
+  return { svc: createGoogleServices(import.meta.env as Record<string, string | undefined>), classifySaveError };
+}
+
+export type CloudReadResult =
+  | { status: "no-token" }
+  | { status: "failed"; kind: SaveFailure }
+  | { status: "ok"; file: DriveText | null };
+
+/** 讀雲端那份設定檔（只在記憶體比對，不存進瀏覽器）；file 為 null 表示雲端還沒有這個檔。 */
+export async function readFromDrive(): Promise<CloudReadResult> {
+  const { svc, classifySaveError } = await load();
+  const used = token;
+  if (!svc || !used) return { status: "no-token" };
+  try {
+    return { status: "ok", file: await svc.drive.readText(used, SETTINGS_FILE) };
+  } catch (err) {
+    const kind = classifySaveError(err);
+    if (kind === "auth" && token === used) token = null;
+    return { status: "failed", kind };
+  }
+}
+
+async function runRound(): Promise<CloudSaveResult> {
+  const { svc, classifySaveError } = await load();
   if (!svc) return { status: "no-token" };
   while (latest !== null) {
     if (!token) return { status: "no-token" };

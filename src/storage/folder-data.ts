@@ -127,6 +127,26 @@ export function mergePhrases(base: PhraseCategory[] | undefined, incoming: Phras
   return out;
 }
 
+/** 沒有任何問卷設定、名單與評語。 */
+export function isEmptyFolderData(d: FolderData): boolean {
+  return !d.surveys.length && !d.rosters.length && !d.phrases?.some((c) => c.phrases.length);
+}
+
+/**
+ * 雲端那份有沒有「這台沒有的資料」（DESIGN 5.49）。任一成立就要先問，不能直接蓋掉：
+ * 本機沒有的問卷設定或名單、同一份問卷雲端較新、同一份名單裡本機沒有的學生、本機沒有的評語。
+ */
+export function cloudHasMore(local: FolderData, cloud: FolderData): boolean {
+  const surveys = new Map(local.surveys.map((s) => [s.id, s]));
+  if (cloud.surveys.some((s) => !surveys.has(s.id) || s.lastUsed > surveys.get(s.id)!.lastUsed)) return true;
+  const key = (s: Student) => JSON.stringify([s.class ?? '', s.seat, s.name]);
+  const rosters = new Map(local.rosters.map((r) => [r.id, new Set(r.students.map(key))]));
+  if (cloud.rosters.some((r) => !rosters.has(r.id) || r.students.some((s) => !rosters.get(r.id)!.has(key(s))))) return true;
+  const texts = (d: FolderData) => (d.phrases ?? []).flatMap((c) => c.phrases.map((p) => p.text));
+  const mine = new Set(texts(local));
+  return texts(cloud).some((t) => !mine.has(t));
+}
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** 依 id 三方合併：以 theirs 為底，只套用 mine 相對 base 的增、改、刪。 */
