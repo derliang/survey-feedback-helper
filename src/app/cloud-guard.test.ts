@@ -122,6 +122,17 @@ describe('老師的選擇', () => {
     expect(s.toast).toBe('已讀回 2 份問卷設定、1 份名單。');
   });
 
+  it('先讀回來：同一份名單兩邊的學生都留，以雲端為主、補上這台多出的人', async () => {
+    const list = (name: string, ...s: [number, string][]) => [{ id: 'r', name, students: s.map(([seat, n]) => ({ class: '甲', seat, name: n })) }];
+    store.set({ data: data({ rosters: list('這台', [1, '王小明'], [3, '林小美']) }) });
+    inCloud(data({ rosters: list('雲端', [1, '王小明'], [2, '陳小華']) }));
+    await store.backupToDrive();
+    await store.answerCloudGuard('merge');
+    const want = list('雲端', [1, '王小明'], [2, '陳小華'], [3, '林小美']);
+    expect(store.getState().data.rosters).toEqual(want);
+    expect(cloudNow().rosters).toEqual(want);
+  });
+
   it('用這台的資料蓋掉：直接上傳，重新登入也不再問', async () => {
     inCloud(THEIRS);
     await store.backupToDrive();

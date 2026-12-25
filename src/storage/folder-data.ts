@@ -132,6 +132,24 @@ export function isEmptyFolderData(d: FolderData): boolean {
   return !d.surveys.length && !d.rosters.length && !d.phrases?.some((c) => c.phrases.length);
 }
 
+/** 同一個學生：班級、座號、姓名都相同。 */
+const studentKey = (s: Student): string => JSON.stringify([s.class ?? '', s.seat, s.name]);
+
+/**
+ * 把雲端那份讀回本機（DESIGN 5.49、5.51）：同 mergeFolderData，但同一份名單兩邊的學生都留——以雲端為主，補上這台多出的人。
+ * 只給「從雲端讀回」用：資料夾存檔若也這樣合併，老師刪掉的學生會在下次存檔時復活。
+ */
+export function mergeFromCloud(local: FolderData, cloud: FolderData): FolderData {
+  const merged = mergeFolderData(local, cloud);
+  const mine = new Map(local.rosters.map((r) => [r.id, r.students]));
+  const rosters = merged.rosters.map((r) => {
+    const has = new Set(r.students.map(studentKey));
+    const extra = (mine.get(r.id) ?? []).filter((s) => !has.has(studentKey(s)));
+    return extra.length > 0 ? { ...r, students: [...r.students, ...extra] } : r;
+  });
+  return { ...merged, rosters };
+}
+
 /**
  * 雲端那份有沒有「這台沒有的資料」（DESIGN 5.49）。任一成立就要先問，不能直接蓋掉：
  * 本機沒有的問卷設定或名單、同一份問卷雲端較新、同一份名單裡本機沒有的學生、本機沒有的評語。
@@ -139,9 +157,8 @@ export function isEmptyFolderData(d: FolderData): boolean {
 export function cloudHasMore(local: FolderData, cloud: FolderData): boolean {
   const surveys = new Map(local.surveys.map((s) => [s.id, s]));
   if (cloud.surveys.some((s) => !surveys.has(s.id) || s.lastUsed > surveys.get(s.id)!.lastUsed)) return true;
-  const key = (s: Student) => JSON.stringify([s.class ?? '', s.seat, s.name]);
-  const rosters = new Map(local.rosters.map((r) => [r.id, new Set(r.students.map(key))]));
-  if (cloud.rosters.some((r) => !rosters.has(r.id) || r.students.some((s) => !rosters.get(r.id)!.has(key(s))))) return true;
+  const rosters = new Map(local.rosters.map((r) => [r.id, new Set(r.students.map(studentKey))]));
+  if (cloud.rosters.some((r) => !rosters.has(r.id) || r.students.some((s) => !rosters.get(r.id)!.has(studentKey(s))))) return true;
   const texts = (d: FolderData) => (d.phrases ?? []).flatMap((c) => c.phrases.map((p) => p.text));
   const mine = new Set(texts(local));
   return texts(cloud).some((t) => !mine.has(t));

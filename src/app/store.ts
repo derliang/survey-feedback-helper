@@ -16,6 +16,7 @@ import {
   isEmptyFolderData,
   loadPrefs,
   mergeFolderData,
+  mergeFromCloud,
   parseFolderData,
   pickFolder,
   reauthorizeFolder,
@@ -553,7 +554,7 @@ export async function answerCloudGuard(choice: "merge" | "overwrite" | "later"):
   checkedSession = cloudSession();
   set({ cloudGuard: null });
   const seq = getState().toastSeq;
-  await saveLocal(mergeFolderData(getState().data, g.data));
+  await saveLocal(mergeFromCloud(getState().data, g.data));
   // 存進資料夾失敗時保留那則失敗提示，不用「已讀回」蓋掉
   const savedOk = getState().toastSeq === seq;
   await backupToDrive();
