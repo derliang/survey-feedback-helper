@@ -3,7 +3,10 @@
 // 多欄、標題區、摘要數字列、稱讚提示卡都用表格排版；Word 做不到的效果（圓角頁框、圓角底色）見 src/editor/word.ts 的標示。
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { wordFontFor } from '../fonts/word-fonts';
+import { imageMime } from './image';
 import { CELL_FILL, cellLineH, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type Block, type ColumnsBlock, type DocModel, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN } from './model';
+
+const docxType = (b: Uint8Array): 'jpg' | 'png' => (imageMime(b) === 'image/jpeg' ? 'jpg' : 'png');
 
 const tw = (pt: number) => Math.round(pt * 20);
 const col = (h: string) => h.slice(1).toUpperCase();
@@ -181,7 +184,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
           ...base,
           // 圖片段落不能用固定行高，Word 會把圖裁掉；改用最小行高
           spacing: { before: 0, after: 0, line: tw(b.h * k), lineRule: LineRuleType.AT_LEAST },
-          children: [new ImageRun({ type: 'png', data: b.png, transformation: { width: (b.w * k) / 0.75, height: (b.h * k) / 0.75 } })],
+          children: [new ImageRun({ type: docxType(b.png), data: b.png, transformation: { width: (b.w * k) / 0.75, height: (b.h * k) / 0.75 } })],
         }),
       );
       sp(b.after ?? 0);
@@ -357,7 +360,7 @@ export async function renderDocx(rawDoc: DocModel, opts: { fontName?: string } =
   if (deco?.logo) {
     const hh = Math.min(deco.logo.h, P.mt - 24),
       ww = deco.logo.w * (hh / deco.logo.h);
-    headerRuns.push(new TextRun({ text: '\t', font }), new ImageRun({ type: 'png', data: deco.logo.png, transformation: { width: ww / 0.75, height: hh / 0.75 } }));
+    headerRuns.push(new TextRun({ text: '\t', font }), new ImageRun({ type: docxType(deco.logo.png), data: deco.logo.png, transformation: { width: ww / 0.75, height: hh / 0.75 } }));
   }
   // 頁首列（5.42 B）：無框兩欄表格加底線，左右太長各自換行
   const runHeader = () => {

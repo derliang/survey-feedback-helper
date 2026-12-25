@@ -973,6 +973,19 @@ label.btn:has(> input[type='file']:disabled) {
   width: 1%;
   white-space: nowrap;
 }
+/* 班級、座號、姓名至少放得下內容（#425） */
+.roster-table .cell {
+  min-width: 3.5em;
+}
+.roster-table td:nth-child(3) .cell {
+  min-width: 6em;
+}
+.roster-table .row-note {
+  height: auto;
+  min-height: 26px;
+  white-space: normal;
+  margin-block: var(--sp-1);
+}
 .roster-table tr.flag {
   background: var(--warn-soft);
 }
