@@ -432,7 +432,9 @@ export const strings = {
     matchNote: '不同次問卷只以題目名稱配對；名稱即使只改幾個字，也可能被視為新題。比較前請檢查題目是否真的相同。',
   },
   stats: {
-    saveImage: '下載這張圖表（JPG）',
+    saveImage: '下載這張圖表（PNG）',
+    imageAnswered: (n: number) => `${n} 人作答`,
+    imageMean: (mean: string, min: number, max: number) => `平均 ${mean}（${min}～${max}）`,
     saveImageFailed: '這個瀏覽器無法產生圖片，請改用截圖。',
     title: '統計',
     locked: '先完成「準備資料」的欄位對應。',

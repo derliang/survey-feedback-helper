@@ -68,7 +68,9 @@ const enCore: DeepPartial<Strings> = {
     dirtyTitle: 'Settings changed, not saved yet',
   },
   stats: {
-    saveImage: 'Download this chart (JPG)',
+    saveImage: 'Download this chart (PNG)',
+    imageAnswered: (n: number) => `${n} responses`,
+    imageMean: (mean: string, min: number, max: number) => `Mean ${mean} (${min}–${max})`,
     saveImageFailed: 'This browser cannot create the image. Please take a screenshot instead.',
   },
   settingsPage: {

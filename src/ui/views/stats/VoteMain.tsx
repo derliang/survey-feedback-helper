@@ -142,7 +142,7 @@ export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean
             <span>{S.stats.rowOrder(v.inclusion.rowOrderBallots.length)}</span>
           </p>
         )}
-        <ImageSave svg={imgSvg} />
+        <ImageSave svg={imgSvg} note={S.stats.votes(total)} />
         <div class="tally-open" data-testid="tally-open">
           <button class="btn secondary" type="button" onClick={() => setTallying(true)}>
             {vt().tally.open}
