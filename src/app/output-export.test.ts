@@ -287,3 +287,15 @@ describe('票選公告版（5.45 B）', () => {
     expect((find(doc, 'winners') as { cards: { name: string }[] }).cards.map((c) => c.name)).toEqual(['待指定']);
   });
 });
+
+describe('反向題在摘要與重點發現要看得出是反向計分後的數字（PR #433 審查）', () => {
+  it('重點發現與兩張摘要卡都標「已反向計分」', () => {
+    const s = session(['上課很無聊', '1', '1', '2', '1'].join('\n'), { 上課很無聊: 'score' }, 'opinion', { scale: { min: 1, max: 5 } });
+    const o = { ...defaultStatsOpts(), reversed: [0] };
+    const doc = opinionReport(s, opinionQuestions(s, o), emptyReview('s1'));
+    const f = doc.blocks.find((b) => b.type === 'bullets');
+    expect(f?.type === 'bullets' && f.items[0]).toContain('上課很無聊（已反向計分）平均');
+    const kpis = doc.blocks.find((b) => b.type === 'kpis');
+    expect(kpis?.type === 'kpis' && kpis.cards.map((c) => c.label)).toEqual(['上課很無聊（1～5，已反向計分）', '給 4–5 分（已反向計分）']);
+  });
+});

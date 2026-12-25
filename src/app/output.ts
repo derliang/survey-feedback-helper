@@ -321,7 +321,8 @@ export function opinionReport(s: Session, qs: Question[], review: Review, opts: 
     if (q.kind === 'score') {
       const st = q.stat;
       const tb = topBottom(st.distribution, st.n);
-      if (st.n > 0) findings.push(`${q.col.label}平均 ${fixed1(st.mean!)}${tb ? `，${pct(tb.top)} 給最高兩級，${pct(tb.bottom)} 給最低兩級` : ''}。`);
+      // 反向題的數字是換算後的，不標會讀成和學生實際回答相反
+      if (st.n > 0) findings.push(`${q.col.label}${q.reversed ? `（${REVERSED_NOTE}）` : ''}平均 ${fixed1(st.mean!)}${tb ? `，${pct(tb.top)} 給最高兩級，${pct(tb.bottom)} 給最低兩級` : ''}。`);
       return {
         kind: 'score',
         heading: q.reversed ? `${q.col.label}（${REVERSED_NOTE}）` : q.col.label,
@@ -352,9 +353,10 @@ export function opinionReport(s: Session, qs: Question[], review: Review, opts: 
   const score = qs.find((q) => q.kind === 'score' && q.stat.n > 0);
   if (score?.kind === 'score') {
     const st = score.stat;
-    cards.push({ label: `${score.col.label}（${s.scale.min}～${s.scale.max}）`, value: fixed1(st.mean!), note: `中位數 ${st.median} · ${st.n} 人作答`, main: true });
+    const mark = score.reversed ? `，${REVERSED_NOTE}` : '';
+    cards.push({ label: `${score.col.label}（${s.scale.min}～${s.scale.max}${mark}）`, value: fixed1(st.mean!), note: `中位數 ${st.median} · ${st.n} 人作答`, main: true });
     const tb = topBottom(st.distribution, st.n);
-    if (tb) cards.push({ label: `給 ${s.scale.max - 1}–${s.scale.max} 分`, value: pct(tb.top), note: `${tb.topCount} 人` });
+    if (tb) cards.push({ label: `給 ${s.scale.max - 1}–${s.scale.max} 分${score.reversed ? `（${REVERSED_NOTE}）` : ''}`, value: pct(tb.top), note: `${tb.topCount} 人` });
   }
   const single = qs.find((q) => q.kind === 'choice' && !q.multi && q.stat.answered > 0);
   if (single?.kind === 'choice') {
