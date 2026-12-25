@@ -81,7 +81,6 @@ export const extraZh = {
   source: { 'Excel 檔': 'Excel 檔', 'CSV／TSV 檔': 'CSV／TSV 檔', 'Google 試算表': 'Google 試算表' } as Record<string, string>,
   review: { original: '原文：', blankRewrite: '改寫內容是空白的；要拿掉這則請按「隱藏」。', adoptClean: (n: number) => `採用 ${n} 則沒有提醒詞的留言`, adoptedClean: (n: number) => `已採用 ${n} 則；命中提醒用詞的留言仍要逐筆看。`, undoAdopt: '復原', stale: (n: number) => `有 ${n} 則審稿紀錄對不上目前的資料（試算表可能刪過或排序過回覆），已改回未審，請再看一次。` },
   roster: {
-    status: '狀態',
     rowClass: (n: number) => `第 ${n} 列班級`,
     rowSeat: (n: number) => `第 ${n} 列座號`,
     rowName: (n: number) => `第 ${n} 列姓名`,
@@ -193,7 +192,7 @@ export const extraZh = {
     imported: (name: string) => `已匯入「${name}」。`,
     importFail: '讀不出這個檔案。',
     builtinCopied: (name: string) => `內建範本不能直接改，已複製成「${name}」。`,
-    pickImage: '請選圖片檔。',
+    pickImage: '請選 PNG 或 JPG 圖片檔。',
     imageTooBig: '圖片請小於 300 KB（Logo 不需要太大）。',
   },
   store: {
@@ -340,7 +339,6 @@ export const extraEn: Extra = {
   source: { 'Excel 檔': 'Excel file', 'CSV／TSV 檔': 'CSV/TSV file', 'Google 試算表': 'Google Sheets' } as Record<string, string>,
   review: { original: 'Original: ', blankRewrite: 'The rewrite is empty. To leave this comment out, use “Hide”.', adoptClean: (n) => `Adopt ${n} comment(s) without flagged words`, adoptedClean: (n) => `Adopted ${n}. Comments with flagged words still need a look one by one.`, undoAdopt: 'Undo', stale: (n) => `${n} review decision(s) no longer match the current data (responses may have been deleted or re-sorted in the sheet), so they are back to “not reviewed”. Please check them again.` },
   roster: {
-    status: 'Status',
     rowClass: (n) => `Class, row ${n}`,
     rowSeat: (n) => `Seat number, row ${n}`,
     rowName: (n) => `Name, row ${n}`,
@@ -452,7 +450,7 @@ export const extraEn: Extra = {
     imported: (name) => `Imported “${name}”.`,
     importFail: 'This file could not be read.',
     builtinCopied: (name) => `Built-in templates cannot be edited directly, so it was copied as “${name}”.`,
-    pickImage: 'Please choose an image file.',
+    pickImage: 'Please choose a PNG or JPG image file.',
     imageTooBig: 'Please use an image under 300 KB (a logo does not need to be large).',
   },
   store: {

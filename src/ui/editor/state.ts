@@ -12,6 +12,7 @@ import { ensureEditable, exportTemplate, importTemplate, resetToBuiltin, Templat
 import { blankBlock, dropBlock, duplicateBlock, findBlock, insertBlock, moveBlock, removeBlock, setColumnCount, setPage, updateBlock } from '../../editor/ops';
 import { type BlockOverride, type OverrideMap, setBlockOverride, setVarOverride } from '../../editor/overrides';
 import { pickTemplates, type TemplatePick } from '../../app/render';
+import { imageMime } from '../../export/image';
 import { migrateStudentKeys } from '../../app/student-key';
 import { EDITOR_FILE, type EditorData, emptyEditorData, mergeEditorData, parseEditorData, serializeEditorData } from '../../editor/project';
 import type { EBlock, EBlockKind, EditorTemplate, PageSpec } from '../../editor/types';
@@ -351,6 +352,11 @@ export async function addImage(file: File): Promise<string | null> {
     r.onerror = () => rej(r.error);
     r.readAsDataURL(file);
   });
+  // 內容不是 PNG／JPEG 的（含改副檔名的壞檔）上傳時就擋下，不要到試印才失敗（#428）
+  if (!imageMime(new Uint8Array(await file.slice(0, 8).arrayBuffer()))) {
+    toast(extra().editorState.pickImage);
+    return null;
+  }
   const key = `img-${Date.now().toString(36)}`;
   save({ ...st.data, images: { ...st.data.images, [key]: url } });
   return key;

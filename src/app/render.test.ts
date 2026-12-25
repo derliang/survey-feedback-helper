@@ -3,7 +3,7 @@ import { builtinTemplates } from '../editor/builtin';
 import type { EditorTemplate } from '../editor/types';
 import type { ClassSummaryInput, PersonalFeedbackInput } from '../export';
 import type { BarsBlock, CalloutBlock, DocModel, KpisBlock } from '../export/model';
-import { classDocFromTemplate, dataUrlToPng, isSummaryTemplate, personalChoices, personalDocFromTemplate, pickTemplates } from './render';
+import { classDocFromTemplate, dataUrlToImage, isSummaryTemplate, personalChoices, personalDocFromTemplate, pickTemplates } from './render';
 import { tablesOf } from '../export/test-support';
 
 const input = (over: Partial<PersonalFeedbackInput> = {}): PersonalFeedbackInput => ({
@@ -118,9 +118,9 @@ describe('輸出接線：範本 → DocModel', () => {
   });
 
   it('資料 URL 只接受 PNG', () => {
-    expect(dataUrlToPng('data:image/png;base64,AQID')).toEqual(new Uint8Array([1, 2, 3]));
-    expect(dataUrlToPng('data:image/jpeg;base64,AQID')).toBeUndefined();
-    expect(dataUrlToPng(undefined)).toBeUndefined();
+    expect(dataUrlToImage('data:image/png;base64,iVBORw==')).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+    expect(dataUrlToImage('data:image/jpeg;base64,AQID')).toBeUndefined();
+    expect(dataUrlToImage(undefined)).toBeUndefined();
   });
 });
 

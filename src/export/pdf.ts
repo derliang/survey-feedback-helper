@@ -2,6 +2,7 @@
 // 禁用 pdf-lib 內建的 subset:true（實測會漏字，見 docs/decisions/2026-10-30-原型驗證結果.md）。
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
 import { subsetFor, type Fonts } from '../fonts/loader';
+import { imageMime } from './image';
 import { wrap } from './layout';
 import { CELL_FILL, cellLineH, collectChars, contentWidth, GEO, HERO_FILL, normalizeDoc, pageOf, PLAIN, TONES, type BarsBlock, type Block, type DocModel, type TableBlock, type KpisBlock, BAR_LEGEND_H, BAR_MARK, KPI, kpiWidths, RUN } from './model';
 
@@ -44,6 +45,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
     : await Promise.all([subsetFor(fonts, 'regular', need.regular), subsetFor(fonts, 'bold', need.bold)]);
 
   const pdf = await PDFDocument.create();
+  const embedImage = (b: Uint8Array) => (imageMime(b) === 'image/jpeg' ? pdf.embedJpg(b) : pdf.embedPng(b));
   pdf.registerFontkit(fontkit);
   // 關閉會換字形的 OpenType 特性：pdf-lib 的字寬表與文字對照表只收得到字碼直接對應的字形，
   // 換過的字形（「fi」連字、英文字母後面的數字）會被當成全形寬畫出來，超出右邊界，複製出來也是亂碼
@@ -62,7 +64,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   const deco = doc.deco;
   const base = (top: number, h: number, size: number) => top + h / 2 + size * (opts.baseK ?? 0.5);
   type F = typeof regular;
-  const logo = deco?.logo ? await pdf.embedPng(deco.logo.png) : undefined;
+  const logo = deco?.logo ? await embedImage(deco.logo.png) : undefined;
   const imgCache = new Map<Uint8Array, Awaited<ReturnType<typeof pdf.embedPng>>>();
 
   /** 頁首列：左右兩端＋細線；太長就換行往上長，不蓋到內文。 */
@@ -334,7 +336,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
           ih = b.h * k;
         ens(ih);
         let img = imgCache.get(b.png);
-        if (!img) imgCache.set(b.png, (img = await pdf.embedPng(b.png)));
+        if (!img) imgCache.set(b.png, (img = await embedImage(b.png)));
         page.drawImage(img, { x, y: P.h - y - ih, width: iw, height: ih });
         y += ih + (b.after ?? 0);
         break;
