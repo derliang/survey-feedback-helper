@@ -120,7 +120,8 @@ test('票選幹部：匯入→類型→統計票數→Excel、Word、PDF', { tag
   for (const must of ['當選結果', '得票數', '你推薦誰當班長？', '你推薦誰當副班長？', '甲小明', '乙小華', '丙小美']) expect(xt, `xlsx 應含「${must}」`).toContain(must);
   const w = await download(page, () => page.getByRole('button', { name: /下載 Word/ }).first().click());
   const wt = zipText(await bytesOf(w));
-  for (const must of ['票選結果', '當選：甲小明', '當選：乙小華', '票數']) expect(wt, `docx 應含「${must}」`).toContain(must);
+  // 公告版（5.45 B）：當選人是大字卡（職位、姓名分行），另有票數檢查與簽名欄
+  for (const must of ['票選結果', '你推薦誰當班長？ 當選', '甲小明', '你推薦誰當副班長？ 當選', '乙小華', '票數檢查', '導師簽名']) expect(wt, `docx 應含「${must}」`).toContain(must);
   const p = await download(page, () => page.getByRole('button', { name: /^PDF/ }).first().click());
   const pb = await bytesOf(p);
   expect(pb.subarray(0, 5).toString()).toBe('%PDF-');
