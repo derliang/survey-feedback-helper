@@ -229,8 +229,9 @@ export function RosterView() {
                       {c}
                     </th>
                   ))}
-                  <th scope="col" class="sr">
-                    {extra().roster.rowDelCol}
+                  {/* .sr 放在 th 上會讓它脫離表格、把捲動範圍撐寬，所以放在裡面的 span（#425） */}
+                  <th scope="col">
+                    <span class="sr">{extra().roster.rowDelCol}</span>
                   </th>
                 </tr>
               </thead>

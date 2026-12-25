@@ -2088,7 +2088,8 @@ details[open] > :not(summary) {
     transition: opacity 100ms ease-out;
   }
   /* 列尾的圖示鈕：提示向左展開，不把頁面撐出橫向捲軸（準備資料右欄加寬後） */
-  .map-row .icbtn[aria-label]::after {
+  .map-row .icbtn[aria-label]::after,
+  .row-del .icbtn[aria-label]::after {
     left: auto;
     right: 0;
     transform: none;
