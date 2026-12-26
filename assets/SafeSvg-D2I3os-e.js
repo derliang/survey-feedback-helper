@@ -1,0 +1,1 @@
+import{w as e}from"./index-BP6yXLgm.js";var t=/<\s*(script|foreignObject|iframe|object|embed)\b/i,n=/<[^>]*[\s/"']on[a-z]+\s*=/i,r=/<[^>]*(href|src)\s*=\s*["']?\s*javascript:/i;function i(e){return/^\s*<svg[\s>]/i.test(e)&&!t.test(e)&&!n.test(e)&&!r.test(e)}function a({svg:t,...n}){let r=i(t);return e(`div`,{...n,dangerouslySetInnerHTML:{__html:r?t:``}})}export{a as t};
