@@ -1,6 +1,7 @@
 // PDF 輸出器：pdf-lib 畫圖、自己排版；字型先用 HarfBuzz 子集化（依字重只留用到的字元）再以 subset:false 內嵌。
 // 禁用 pdf-lib 內建的 subset:true（實測會漏字，見 docs/decisions/2026-10-30-原型驗證結果.md）。
 // 排版：同一個 drawBlock 同時服務整頁流動（paginate）與欄位／卡片內的固定位置繪製；多欄是各欄由同一個 y 起畫。
+import type { PDFDocument, PDFFont, PDFImage } from 'pdf-lib';
 import { subsetFor, type Fonts } from '../fonts/loader';
 import { imageMime } from './image';
 import { wrap } from './layout';
@@ -33,19 +34,67 @@ export function dropBlankBullets(blocks: Block[], missing: Set<string>): Block[]
   });
 }
 
+/** 多份文件共用的部分：同一個 PDF、同一套字型與圖片。 */
+interface Env {
+  pdf: PDFDocument;
+  rgb: typeof import('pdf-lib').rgb;
+  regular: PDFFont;
+  bold: PDFFont;
+  missingChars: string[];
+  embedImage: (b: Uint8Array) => Promise<PDFImage>;
+  baseK: number;
+}
+
+export interface MergedPdfResult extends PdfResult {
+  /** 每一份文件自己的頁數（不含補的空白頁）。 */
+  pagesPerDoc: number[];
+  blankPages: number;
+}
+
+export interface MergeOptions {
+  /** 雙面列印：前一份頁數是奇數時，下一份前面補一張完全空白的頁。 */
+  duplex?: boolean;
+  title?: string;
+  /** 每畫完一份呼叫一次；丟出例外＝取消。 */
+  onDoc?: (done: number, total: number) => void;
+}
+
+/** 中途某一份畫不出來：`partial` 是前面已完成部分的 PDF（一份都沒完成時為 null）。 */
+export class MergeError extends Error {
+  constructor(
+    public readonly done: number,
+    public readonly partial: Uint8Array | null,
+    public readonly cause: unknown,
+  ) {
+    super(`合併 PDF 在第 ${done + 1} 份中斷`);
+  }
+}
+
 /** baseK：基線位置係數，0.5 為對照 Word 實測校準值。 */
 /** opts.embed：測試用，直接內嵌指定字型而不子集化（拿來當「完整字型」的對照組）。 */
 export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: number; embed?: { regular: Uint8Array; bold: Uint8Array } } = {}): Promise<PdfResult> {
-  const doc = normalizeDoc(rawDoc);
+  const { bytes, pageCount, missingChars } = await renderPdfMany([rawDoc], fonts, opts);
+  return { bytes, pageCount, missingChars };
+}
+
+/** 多份文件依序畫進同一個 PDF（全班合併）：每份從新的一頁開始，頁首、頁尾與頁碼照各自那一份；字型只嵌一次。 */
+export async function renderPdfMany(rawDocs: DocModel[], fonts: Fonts, opts: MergeOptions & { baseK?: number; embed?: { regular: Uint8Array; bold: Uint8Array } } = {}): Promise<MergedPdfResult> {
+  const docs = rawDocs.map(normalizeDoc);
   const [{ PDFDocument, rgb }, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
-  const color = (h: string) => rgb(...hexParts(h));
-  const need = collectChars(doc);
+  const needs = docs.map(collectChars);
+  const chars = (weight: 'regular' | 'bold') => [...new Set(needs.flatMap((n) => [...n[weight]]))].join('');
+  const need = { regular: chars('regular'), bold: chars('bold') };
   const [fr, fb] = opts.embed
     ? [opts.embed.regular, opts.embed.bold]
     : await Promise.all([subsetFor(fonts, 'regular', need.regular), subsetFor(fonts, 'bold', need.bold)]);
 
   const pdf = await PDFDocument.create();
-  const embedImage = (b: Uint8Array) => (imageMime(b) === 'image/jpeg' ? pdf.embedJpg(b) : pdf.embedPng(b));
+  const images = new Map<Uint8Array, PDFImage>();
+  const embedImage = async (b: Uint8Array) => {
+    let img = images.get(b);
+    if (!img) images.set(b, (img = await (imageMime(b) === 'image/jpeg' ? pdf.embedJpg(b) : pdf.embedPng(b))));
+    return img;
+  };
   pdf.registerFontkit(fontkit);
   // 關閉會換字形的 OpenType 特性：pdf-lib 的字寬表與文字對照表只收得到字碼直接對應的字形，
   // 換過的字形（「fi」連字、英文字母後面的數字）會被當成全形寬畫出來，超出右邊界，複製出來也是亂碼
@@ -54,18 +103,47 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   const bold = await pdf.embedFont(fb, { subset: false, features });
   const has = new Set([...regular.getCharacterSet(), ...bold.getCharacterSet()]);
   const missingChars = [...new Set([...need.regular, ...need.bold])].filter((c) => !/[\s\p{Cc}]/u.test(c) && !has.has(c.codePointAt(0)!));
-  if (doc.title) pdf.setTitle(doc.title);
+  const title = opts.title ?? docs[0]?.title;
+  if (title) pdf.setTitle(title);
   pdf.setProducer('問卷回饋小幫手');
   pdf.setCreator('問卷回饋小幫手');
 
+  const env: Env = { pdf, rgb, regular, bold, missingChars, embedImage, baseK: opts.baseK ?? 0.5 };
+  const pagesPerDoc: number[] = [];
+  let blankPages = 0;
+  for (const [i, doc] of docs.entries()) {
+    const before = pdf.getPageCount();
+    try {
+      const blank = opts.duplex === true && i > 0 && pagesPerDoc[i - 1]! % 2 === 1;
+      if (blank) {
+        const { width, height } = pdf.getPage(before - 1).getSize();
+        pdf.addPage([width, height]);
+      }
+      pagesPerDoc.push(await drawDoc(env, doc));
+      if (blank) blankPages++;
+    } catch (e) {
+      while (pdf.getPageCount() > before) pdf.removePage(pdf.getPageCount() - 1);
+      throw new MergeError(i, i > 0 ? await pdf.save() : null, e);
+    }
+    if (opts.onDoc) {
+      opts.onDoc(i + 1, docs.length);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  return { bytes: await pdf.save(), pageCount: pdf.getPageCount(), pagesPerDoc, blankPages, missingChars };
+}
+
+/** 把一份文件畫到 env.pdf 的最後面，回傳這一份的頁數。 */
+async function drawDoc(env: Env, doc: DocModel): Promise<number> {
+  const { pdf, rgb, regular, bold, missingChars, embedImage } = env;
+  const color = (h: string) => rgb(...hexParts(h));
   const P = pageOf(doc);
   const CW = contentWidth(P);
   const lineH = doc.lineH;
   const deco = doc.deco;
-  const base = (top: number, h: number, size: number) => top + h / 2 + size * (opts.baseK ?? 0.5);
+  const base = (top: number, h: number, size: number) => top + h / 2 + size * env.baseK;
   type F = typeof regular;
   const logo = deco?.logo ? await embedImage(deco.logo.png) : undefined;
-  const imgCache = new Map<Uint8Array, Awaited<ReturnType<typeof pdf.embedPng>>>();
 
   /** 頁首列：左右兩端＋細線；太長就換行往上長，不蓋到內文。 */
   const drawRun = (pg: ReturnType<typeof pdf.addPage>) => {
@@ -392,8 +470,7 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
         const iw = b.w * k,
           ih = b.h * k;
         ens(ih);
-        let img = imgCache.get(b.png);
-        if (!img) imgCache.set(b.png, (img = await embedImage(b.png)));
+        const img = await embedImage(b.png);
         page.drawImage(img, { x, y: P.h - y - ih, width: iw, height: ih });
         y += ih + (b.after ?? 0);
         break;
@@ -654,5 +731,5 @@ export async function renderPdf(rawDoc: DocModel, fonts: Fonts, opts: { baseK?: 
   pages.forEach((p, i) => {
     p.drawText(`${doc.footerText}｜第 ${i + 1} 頁，共 ${pages.length} 頁`, { x: P.mx, y: P.footerFromBottom + 3, size: 9, font: regular, color: color('#8a97a5') });
   });
-  return { bytes: await pdf.save(), pageCount: pages.length, missingChars };
+  return pages.length;
 }

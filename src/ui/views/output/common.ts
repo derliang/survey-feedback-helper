@@ -49,7 +49,7 @@ export class PreviewStale extends Error {}
 
 export class Cancelled extends Error {}
 
-export type Stage = 'prepare' | 'fonts' | 'render' | 'zip';
+export type Stage = 'prepare' | 'fonts' | 'render' | 'zip' | 'save';
 
 /** 失敗原因（D31）：網路（程式區塊或字型下載不到）、記憶體不足、其他。 */
 export function failReason(e: unknown): 'net' | 'mem' | 'other' {

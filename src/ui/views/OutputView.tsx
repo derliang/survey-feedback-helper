@@ -36,7 +36,7 @@ export function OutputView() {
   const [fileRule, setFileRule] = useState<string | undefined>(undefined);
   const [who, setWho] = useState<string>('');
   const job = useExportJob(
-    (done) => `${displayTopic(s!)} ${FN().personal} ${FN().audience[audience]}${FN().partial(done)}.zip`,
+    (done, ext) => `${displayTopic(s!)} ${FN().personal} ${FN().audience[audience]}${ext === 'pdf' ? ` ${FN().wholeClass}` : ''}${FN().partial(done)}.${ext}`,
     () => setSeen(null),
   );
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -136,7 +136,7 @@ export function OutputView() {
   const sel = personal.find((p) => p.key === who) ?? personal[0];
   const allComments = summary ? summary.targets.flatMap((t) => t.comments.map((c) => ({ key: feedbackKey(c.recordId), text: c.text }))) : [];
   const counts = reviewCounts(review, allComments);
-  const exports = feedbackExports({ s, summary, review, audience, raters, fileRule, sel, guard, job });
+  const exports = feedbackExports({ s, summary, review, audience, raters, fileRule, sel, guard, job, mode: st.prefs.batchMode, duplex: st.prefs.duplex });
   const { report } = reportExport({ s, review, vote, qs, job });
   const voteGate = vote ? voteGuardPending(vote, st.stats).length : 0;
 

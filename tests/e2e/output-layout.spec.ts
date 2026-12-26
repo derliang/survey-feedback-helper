@@ -102,3 +102,43 @@ test('範本庫縮圖同樣修正：頁尾文字在縮圖框內（G4）', async 
   expect(foot.height).toBeLessThan(20);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/lib-${info.project.name}.png` });
 });
+
+test('全班可合併成一個 PDF：雙面預設勾選、選擇記住、檔名加「全班」、完成提示寫人數頁數（5.52）', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await toOutput(page);
+  const n = await page.getByTestId('out-student').locator('option').count();
+  await page.getByRole('radio', { name: '合併成一個 PDF' }).click();
+  const duplex = page.getByTestId('out-duplex');
+  await expect(duplex).toBeChecked();
+  const primary = page.getByRole('button', { name: `下載全班合併 PDF（${n} 人）` });
+  await expect(primary).toBeInViewport();
+  const w = page.viewportSize()!.width;
+  expect(await page.evaluate((x) => Math.max(document.documentElement.scrollWidth, innerWidth) - x, w)).toBeLessThanOrEqual(0);
+  // 捲到底時，底部列不蓋住最後一段內容
+  if (info.project.name !== 'desktop') {
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+        const last = (await page.locator('main .hint').last().boundingBox())!;
+        const bar = (await page.locator('.actbar').boundingBox())!;
+        return last.y + last.height - bar.y;
+      })
+      .toBeLessThanOrEqual(1);
+    await page.evaluate(() => scrollTo(0, 0));
+  }
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/merged-${info.project.name}.png` });
+  const done = page.waitForEvent('download', { timeout: 90_000 });
+  await primary.click();
+  expect((await done).suggestedFilename()).toMatch(/ 全班\.pdf$/);
+  await expect(page.getByTestId('out-status')).toContainText(new RegExp(`${n} 人，共 \\d+ 頁`));
+  await duplex.uncheck();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sfh-prefs')!))).toMatchObject({ batchMode: 'merged', duplex: false });
+});
+
+test('學生版還沒看過預覽：合併下載停用並寫原因（5.52）', async ({ page }) => {
+  await toOutput(page);
+  await page.getByRole('radio', { name: '學生版', exact: true }).click();
+  await page.getByRole('radio', { name: '合併成一個 PDF' }).click();
+  await expect(page.getByRole('button', { name: /^下載全班合併 PDF/ })).toBeDisabled();
+  await expect(page.getByText('要先逐則看過預覽才能產生')).toBeVisible();
+});

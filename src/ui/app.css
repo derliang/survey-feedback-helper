@@ -4317,3 +4317,43 @@ body:has(.scrim) .offline-ready {
     white-space: nowrap;
   }
 }
+
+/* 全班合併 PDF（DESIGN.md 5.52）：手機與平板的底部列直向排，高度由 --out-bar-h 回報 */
+.out-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+}
+.out-bar .btn {
+  width: 100%;
+}
+.out-bar p {
+  margin: 0;
+}
+.check small {
+  display: block;
+}
+.page:has(.out-bar) {
+  padding-bottom: calc(var(--out-bar-h, 240px) + var(--sp-4));
+}
+body:has(.out-bar) .out-status,
+body:has(.out-bar) .toast,
+body:has(.out-bar) .offline-ready {
+  bottom: calc(var(--out-bar-h, 240px) + var(--sp-2));
+}
+/* 矮畫面（手機橫放）：底部列太高會蓋掉內容，改成跟著頁面捲動 */
+@media (max-height: 560px) {
+  .actbar.actbar-fixed:has(.out-bar) {
+    position: static;
+  }
+  .page:has(.out-bar) {
+    padding-bottom: var(--sp-5);
+  }
+  body:has(.out-bar) .out-status,
+  body:has(.out-bar) .toast,
+  body:has(.out-bar) .offline-ready {
+    bottom: var(--sp-5);
+  }
+}
