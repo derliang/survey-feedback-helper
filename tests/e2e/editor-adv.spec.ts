@@ -83,3 +83,43 @@ test('手機：雙指縮放預覽', async ({ page }, info) => {
   await expect(chip).toHaveText('50%');
   await fire('pointerup', 3, 250);
 });
+
+// #444：用瀏覽器層的真觸控（會受 touch-action 影響），上面的合成事件測不到原生縮放
+test('手機：真觸控雙指放大只放大預覽，整頁不跟著放大（#444）', async ({ page, context, browserName }, info) => {
+  test.skip(info.project.name === 'desktop' || browserName !== 'chromium', '真觸控用 CDP，只在 Chromium 的手機與平板');
+  await page.goto('./');
+  await page.getByRole('button', { name: '範本與版面' }).click();
+  await page.getByRole('button', { name: '編輯「個人回饋單（精緻版）」' }).click();
+  const chip = page.getByRole('button', { name: '符合寬度' });
+  await expect(chip).toHaveText('100%');
+  const box = (await page.getByTestId('pv-wrap').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = Math.min(box.y + 150, page.viewportSize()!.height - 100);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', half: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }],
+    });
+  await touch('touchStart', 30);
+  for (let half = 40; half <= 140; half += 10) await touch('touchMove', half);
+  await touch('touchEnd', 140);
+  await expect(chip).toHaveText('300%');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.visualViewport!.scale)).toBeCloseTo(1, 1);
+});
+
+// #449：離線或網路不穩時，試印失敗要說中文原因
+test.describe('試印失敗', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('試印程式載不到時說中文原因，不露出英文錯誤（#449）', async ({ page }) => {
+    await page.route(/assets\/trial-.*\.js/, (r) => r.abort());
+    await openAdv(page);
+    const pageBtn = page.getByRole('button', { name: '頁面', exact: true });
+    if (await pageBtn.isVisible()) await pageBtn.click();
+    await page.getByRole('button', { name: '試印 PDF' }).click();
+    const msg = page.getByTestId('trial-msg');
+    await expect(msg).toContainText('試印失敗。原因：輸出用的程式或字型沒有載入成功');
+    await expect(msg).not.toContainText(/fetch|import/i);
+  });
+});

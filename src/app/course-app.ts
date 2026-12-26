@@ -258,6 +258,8 @@ export interface CapacityImport {
   unmatched: string[];
   /** 對到課程、但名額不是整數的列。 */
   bad: string[];
+  /** 名額檔裡寫了兩次以上的課程。 */
+  repeated: string[];
   /** 表單裡有、名額檔沒有（或名額讀不出來）的課程。 */
   missing: string[];
 }
@@ -288,26 +290,34 @@ export function capacityFromTable(table: Table, names: readonly string[]): Capac
   if (course < 0 || cap < 0) return null;
   const rows = body.map((r) => ({ name: cellText(r[course]), cap: cellText(r[cap]).normalize('NFKC'), min: min >= 0 ? cellText(r[min]).normalize('NFKC') : '' })).filter((r) => r.name !== '');
   const courses: Course[] = names.map((name) => ({ name, capacity: 0 }));
-  const out: CapacityImport = { capacity: {}, minSize: {}, fuzzy: [], unmatched: [], bad: [], missing: [] };
-  const taken = new Set<string>();
+  const out: CapacityImport = { capacity: {}, minSize: {}, fuzzy: [], unmatched: [], bad: [], repeated: [], missing: [] };
+  /** 課程 → 名額檔裡寫這門課的列（同一個寫法）。 */
+  const byCourse = new Map<string, typeof rows>();
   matchCourseNames(
     rows.map((r) => r.name),
     courses,
   ).forEach((m, i) => {
     const row = rows[i]!;
-    if (m.course === null || taken.has(m.course)) {
-      out.unmatched.push(row.name);
-      return;
+    const same = m.course === null ? undefined : byCourse.get(m.course);
+    // 對不上，或另一種寫法也像這門課（可能是別門課）：列為對不上
+    if (m.course === null || (same && normalizeTitle(same[0]!.name) !== normalizeTitle(row.name))) out.unmatched.push(row.name);
+    else if (same) same.push(row);
+    else {
+      byCourse.set(m.course, [row]);
+      if (m.fuzzy && normalizeTitle(m.option) !== normalizeTitle(m.course)) out.fuzzy.push({ from: row.name, to: m.course });
     }
-    taken.add(m.course);
-    if (m.fuzzy && normalizeTitle(m.option) !== normalizeTitle(m.course)) out.fuzzy.push({ from: row.name, to: m.course });
-    if (parseCount(row.cap) === null) {
-      out.bad.push(m.course);
-      return;
-    }
-    out.capacity[m.course] = String(parseCount(row.cap));
-    if (parseCount(row.min) !== null) out.minSize[m.course] = String(parseCount(row.min));
   });
+  for (const [course, same] of byCourse) {
+    if (same.length > 1) out.repeated.push(course);
+    // 寫了兩次以上：用第一個讀得成整數的那一列（#442）
+    const row = same.find((r) => parseCount(r.cap) !== null);
+    if (!row) {
+      out.bad.push(course);
+      continue;
+    }
+    out.capacity[course] = String(parseCount(row.cap));
+    if (parseCount(row.min) !== null) out.minSize[course] = String(parseCount(row.min));
+  }
   out.missing = names.filter((n) => out.capacity[n] === undefined);
   return out;
 }

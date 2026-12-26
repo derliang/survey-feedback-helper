@@ -1002,6 +1002,8 @@ export const strings = {
     importFuzzy: (pairs: string) => `寫法不同、已自動對上，請確認：${pairs}。`,
     importBad: (names: string) => `這幾門的名額不是整數，沒有帶入：${names}。`,
     importMissing: (names: string) => `名額檔沒有這幾門課，請手動輸入：${names}。`,
+    importRepeated: (names: string) => `名額檔裡這幾門課寫了兩次以上，只帶入第一個讀得成整數的名額，請確認：${names}。`,
+    importEmpty: '名額檔沒有資料。請確認第一列是「課程」「名額」欄名，第二列開始每門課一列。',
     importPair: (from: string, to: string) => `「${from}」→「${to}」`,
     priority: '優先分配名單',
     priorityHint: '超額時優先分配的學生：某課程申請人數超過名額時，名單中的學生會先取得名額。',

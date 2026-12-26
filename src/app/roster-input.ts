@@ -7,6 +7,12 @@ export interface RosterRow {
   name: string;
 }
 
+/** 被分隔符號切開的姓名接回來：含中文的直接相連（「王 小明」），其他（如英文）保留空格（#443）。 */
+function joinName(parts: readonly string[]): string {
+  return parts.join(HAS_HAN.test(parts.join('')) ? '' : ' ');
+}
+const HAS_HAN = /\p{Script=Han}/u;
+
 /**
  * 貼上的名單：一列一位，「座號 姓名」；混班為「班級 座號 姓名」；
  * 同班格式沒有座號只有姓名時，依序補 1、2、3…；混班格式不補，缺的欄位留空待確認。分隔可為空白、Tab、逗號。
@@ -27,19 +33,19 @@ export function parsePastedRoster(text: string, mixed: boolean, defaultClass = '
   for (const line of lines) {
     const parts = line.split(/[\s,，、\t]+/).filter((p) => p !== '');
     if (mixed) {
-      if (parts.length >= 3) rows.push({ class: parts[0] as string, seat: parts[1] as string, name: parts.slice(2).join('') });
+      if (parts.length >= 3) rows.push({ class: parts[0] as string, seat: parts[1] as string, name: joinName(parts.slice(2)) });
       // 混班格式不完整的行（缺班級、座號或姓名）不自動補值，留空讓名單檢查標出「請確認」（Issue #225）
       else if (parts.length === 2 && /^\d+$/.test(parts[1] as string)) rows.push({ class: parts[0] as string, seat: parts[1] as string, name: '' });
       else if (parts.length === 2) rows.push({ class: parts[0] as string, seat: '', name: parts[1] as string });
       else rows.push({ class: defaultClass, seat: '', name: parts[0] as string });
     } else if (parts.length >= 2 && /^\d+$/.test(parts[0] as string)) {
-      rows.push({ class: defaultClass, seat: parts[0] as string, name: parts.slice(1).join('') });
+      rows.push({ class: defaultClass, seat: parts[0] as string, name: joinName(parts.slice(1)) });
       auto = Number(parts[0]);
     } else {
       do auto++;
       while (used.has(auto));
       used.add(auto);
-      rows.push({ class: defaultClass, seat: String(auto), name: parts.join('') });
+      rows.push({ class: defaultClass, seat: String(auto), name: joinName(parts) });
     }
   }
   return rows;

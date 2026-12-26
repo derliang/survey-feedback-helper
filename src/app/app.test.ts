@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeColumns, applySavedMapping, detectScale, inferKind, mappingProblems, toSavedMapping } from './columns';
 import { LoadError, decodeCsv, guessDelimiter, surveyNameFromFile, tableFromFile } from './load';
 import { isMixedClasses, parsePastedRoster, rosterFromRows, rosterRowsFromTable } from './roster-input';
-import { tableFromCsv } from '../core';
+import { matchPerson, tableFromCsv } from '../core';
 import { emptyFolderData, mergeFolderData, parseFolderData, recentSurveys, serializeFolderData, upsertSurvey } from '../storage';
 import type { SavedSurvey } from '../storage';
 
@@ -184,5 +184,17 @@ describe('混班判斷的班級寫法（Issue #366）', () => {
 describe('.ods 的錯誤訊息（Issue #392）', () => {
   it('不說成舊版 Excel', async () => {
     await expect(tableFromFile(file('qa.ods', 'x'))).rejects.toMatchObject({ reason: 'ods' });
+  });
+});
+
+describe('名單姓名裡的空格（#443）', () => {
+  it('英文姓名保留空格，中文照舊去掉；比對時忽略空白', () => {
+    const rows = parsePastedRoster('1 Amy Chen\n2 Ben  Lin\n3 王 小明', false, '301');
+    expect(rows.map((r) => r.name)).toEqual(['Amy Chen', 'Ben Lin', '王小明']);
+    const { students, problems } = rosterFromRows([...rows, { class: '301', seat: '4', name: 'AmyChen' }]);
+    expect(students.map((s) => s.name)).toEqual(['Amy Chen', 'Ben Lin', '王小明', 'AmyChen']);
+    expect(problems).toEqual([{ kind: 'duplicateName', rows: [0, 3] }]);
+    expect(matchPerson(students.slice(0, 3), { seat: '1', name: 'AmyChen' }).status).toBe('ok');
+    expect(matchPerson(students.slice(0, 3), { name: 'Amy  Chen' }).student?.seat).toBe(1);
   });
 });

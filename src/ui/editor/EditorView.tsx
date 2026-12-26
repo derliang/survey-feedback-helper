@@ -10,6 +10,8 @@ import type { EBlock, EditorTemplate } from '../../editor/types';
 import { pinchZoom } from '../../editor/pinch';
 import { wordNotes } from '../../editor/word';
 import { Icon, Notice, Sheet, TopBanner, useMedia } from '../parts/parts';
+import { extra } from '../strings-extra';
+import { failReason } from '../views/output/common';
 import './editor.css';
 import { useDragSort } from './drag';
 import { AddPanel, BlockProps, KIND_GLYPH, PagePanel, StudentPanel } from './Panels';
@@ -283,7 +285,8 @@ function Edit({ e }: { e: ES }) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setTrial({ busy: false, msg: r.missingChars.length ? ed().trialMissing(r.missingChars.join('')) : ed().trialOk });
     } catch (err) {
-      setTrial({ busy: false, msg: ed().trialFail(err instanceof Error ? err.message : String(err)) });
+      // 和輸出頁同一套原因說明，不把瀏覽器的英文錯誤訊息直接給老師看（#449）
+      setTrial({ busy: false, msg: ed().trialFail(extra().output.reasons[failReason(err)]) });
     }
   };
   // 鍵盤拖曳（5.26）：Space 拿起、↑↓ 移動、Space 放下、Esc 取消（復原已移動的步數）

@@ -1,7 +1,7 @@
 // 從 CourseView.tsx 拆出（#337）。
 import { useMemo, useState } from 'preact/hooks';
 import { type CourseState, cannotRun, courseApplicants, courseIssues, courseList, includedCount, outsideIds, mergeSuggestions, parseCount, capacityFromTable, type CapacityImport as CapacityImportResult } from '../../../app/course-app';
-import { sheetsFromFile } from '../../../app/load';
+import { LoadError, sheetsFromFile } from '../../../app/load';
 import { go, updateCourse, useApp } from '../../../app/store';
 import { strings as S } from '../../strings';
 import { ActBar, Notice, useWide } from '../../parts/parts';
@@ -235,11 +235,14 @@ function CapacityImport(props: { names: string[]; onImport: (r: CapacityImportRe
         ...(r.fuzzy.length ? [C().importFuzzy(r.fuzzy.map((f) => C().importPair(f.from, f.to)).join(S.listSep))] : []),
         ...(r.unmatched.length ? [C().importUnmatched(r.unmatched.join(S.listSep))] : []),
         ...(r.bad.length ? [C().importBad(r.bad.join(S.listSep))] : []),
+        ...(r.repeated.length ? [C().importRepeated(r.repeated.join(S.listSep))] : []),
         ...(r.missing.length ? [C().importMissing(r.missing.join(S.listSep))] : []),
       ];
       setMsg({ kind: lines.length > 1 ? 'warn' : 'ok', lines });
-    } catch {
-      setMsg({ kind: 'bad', lines: [S.load.unreadable] });
+    } catch (e) {
+      // 和問卷匯入一樣說出真正原因；「沒有資料」的說法換成名額檔的（#441）
+      const why = e instanceof LoadError ? e.reason : 'unreadable';
+      setMsg({ kind: 'bad', lines: [why === 'empty' ? C().importEmpty : S.load[why]] });
     }
   };
   return (

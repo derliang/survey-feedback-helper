@@ -316,7 +316,6 @@
   background: var(--sunk);
   border-radius: var(--r-md);
   padding: var(--sp-2);
-  touch-action: pan-x pan-y pinch-zoom;
 }
 .narrow .pv-wrap:not(.editing) .eb {
   pointer-events: none;

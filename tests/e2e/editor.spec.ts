@@ -198,6 +198,36 @@ test('沒有資料夾時提示下載備份；有資料夾時重開後範本還�
   await expect(page.getByTestId('template-card')).toHaveCount(1);
 });
 
+test('資料夾裡的範本檔是 0 位元組：當成沒有檔，範本照樣存得進去（#448）', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File System Access 僅 Chromium');
+  await page.addInitScript(() => {
+    (window as unknown as { showDirectoryPicker: () => Promise<unknown> }).showDirectoryPicker = () => navigator.storage.getDirectory();
+  });
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory();
+    await dir.getFileHandle('問卷小幫手範本與版面.sfh', { create: true });
+  });
+  await page.getByRole('button', { name: '選擇資料夾' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '選擇資料夾' }).click();
+  await expect(page.getByText('已取得資料夾存取權')).toBeVisible();
+  await page.getByRole('button', { name: '範本與版面' }).click();
+  await page.getByRole('button', { name: '「班級總表」的選單' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '複製' }).click();
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          const dir = await navigator.storage.getDirectory();
+          const text = await (await (await dir.getFileHandle('問卷小幫手範本與版面.sfh')).getFile()).text();
+          return text ? ((JSON.parse(text) as { templates?: unknown[] }).templates?.length ?? 0) : 0;
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(1);
+  await expect(page.getByText('範本檔讀不出來')).toHaveCount(0);
+});
+
 test('範本卡（S5）：各寬度都是「用這份輸出」（主）加「⋯」（更多），縮圖整張縮放不溢出', async ({ page }) => {
   await openLibrary(page);
   const card = page.getByTestId('template-card').first();

@@ -12,6 +12,19 @@ test('離線時頁首出現提示，恢復連線後消失', async ({ page, conte
   await expect(page.getByTestId('banner-offline')).toHaveCount(0);
 });
 
+test('開頁後、監聽掛上前就斷線：橫幅照樣出現（#439）', async ({ page }) => {
+  // 在程式掛上 offline 監聽的當下把 onLine 改成 false，模擬事件發生在監聽之前（事件本身不會再送來）
+  await page.addInitScript(() => {
+    const add = window.addEventListener;
+    window.addEventListener = function (this: Window, type: string, fn: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) {
+      if (type === 'offline') Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+      return add.call(this, type, fn, o);
+    } as typeof window.addEventListener;
+  });
+  await page.goto('./');
+  await expect(page.getByTestId('banner-offline')).toContainText('目前沒有網路');
+});
+
 test('設定「說明」：有 Chrome／Edge 與 Safari 兩組編號安裝步驟', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: '設定', exact: true }).click();
