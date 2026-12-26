@@ -96,7 +96,8 @@ const editorFile = createDebouncedFile();
 /** 讀資料夾裡的編輯器檔；沒有檔回傳 null，讀不到或壞檔丟例外。 */
 async function readFolder(store: FolderStore): Promise<EditorData | null> {
   const text = await store.read(EDITOR_FILE);
-  if (text === null) return null;
+  // 空檔（第一次寫入到一半就關頁面會留下 0 位元組的檔）沒有任何內容可以保護，當成沒有檔（#448）
+  if (text === null || text.trim() === '') return null;
   const r = parseEditorData(text);
   if (r.skipped) toast(extra().editorState.skipped(r.skipped));
   return r.data;

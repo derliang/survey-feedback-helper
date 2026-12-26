@@ -145,7 +145,8 @@ function watchWaiting(reg: ServiceWorkerRegistration, onWaiting: WaitingHandler)
   let asked: ServiceWorker | null = null;
   const check = () => {
     const w = reg.waiting;
-    if (!w || !navigator.serviceWorker.controller || asked === w) return;
+    // 沒有 active 就是第一次安裝、沒有舊版可換：WebKit 在第一次安裝時，事件送到頁面前 controller 就可能有值了（#447）
+    if (!w || !reg.active || !navigator.serviceWorker.controller || asked === w) return;
     asked = w;
     void askWindowCount(w).then((n) => onWaiting(apply, n));
   };

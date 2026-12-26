@@ -24,6 +24,8 @@ export function useOffline(): boolean {
     const offFn = () => setOff(true);
     window.addEventListener('online', on);
     window.addEventListener('offline', offFn);
+    // 第一次 render 到掛上監聽之間斷線或恢復，事件沒人收：掛好後補讀一次（#439）
+    setOff(navigator.onLine === false);
     return () => {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', offFn);

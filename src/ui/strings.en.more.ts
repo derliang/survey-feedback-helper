@@ -730,6 +730,8 @@ export const enMore: DeepPartial<Strings> = {
     importFuzzy: (pairs) => `Matched despite different spelling; please check: ${pairs}.`,
     importBad: (names) => `These capacities are not whole numbers and were not filled in: ${names}.`,
     importMissing: (names) => `The file has no capacity for these courses; please type them in: ${names}.`,
+    importRepeated: (names) => `These courses appear more than once in the file; only the first whole-number capacity was filled in, please check: ${names}.`,
+    importEmpty: 'The capacity file has no data. The first row should name the course and capacity columns, followed by one row per course.',
     importPair: (from, to) => `"${from}" → "${to}"`,
     priority: 'Priority allocation list',
     priorityHint: 'Students who are allocated first when a course is oversubscribed: when a course has more applicants than places, students on this list get places first.',

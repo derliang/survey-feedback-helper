@@ -304,3 +304,22 @@ describe('匯入名額檔：沒有欄名（Issue #368）', () => {
     expect(r.minSize).toEqual({ 文學與電影: '8', 創意寫作: '10' });
   });
 });
+
+describe('匯入名額檔：同一門課寫了兩次（#442）', () => {
+  const names = ['微積分', '攝影社'];
+  it('第一列打錯、第二列正確：帶入第二列，並說寫了兩次，不說對不上', () => {
+    const r = capacityFromTable(tableFromCsv('課程,名額,最少\n微積分,-3,1\n天文觀測,10,\n微積分,9,2\n攝影社,12,\n'), names)!;
+    expect(r.capacity).toEqual({ 微積分: '9', 攝影社: '12' });
+    expect(r.minSize).toEqual({ 微積分: '2' });
+    expect(r.repeated).toEqual(['微積分']);
+    expect(r.unmatched).toEqual(['天文觀測']);
+    expect(r.bad).toEqual([]);
+    expect(r.missing).toEqual([]);
+  });
+  it('兩列都讀得成整數：用第一列；都讀不成：列為不是整數', () => {
+    const r = capacityFromTable(tableFromCsv('課程,名額\n微積分,8\n微積分,9\n攝影社,十\n攝影社,x\n'), names)!;
+    expect(r.capacity).toEqual({ 微積分: '8' });
+    expect(r.repeated).toEqual(['微積分', '攝影社']);
+    expect(r.bad).toEqual(['攝影社']);
+  });
+});
