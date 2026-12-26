@@ -39,6 +39,7 @@ import {
   templateAsSurvey,
 } from "./quick-templates";
 import { enTemplates, loadEnTemplates } from "./en-templates";
+import { type StatsCarry, restoreStats, toSavedStats } from "./stats-memory";
 import { type StatsOpts, defaultStatsOpts } from "./stats-opts";
 import {
   type Review,
@@ -195,6 +196,8 @@ export interface AppState {
   oldBrowser: boolean;
   /** 統計畫面上老師調整的選項與審稿；只屬於目前這份問卷。 */
   stats: StatsOpts;
+  /** 統計選項是沿用上次存的（DESIGN 5.50）；沒有可沿用的是 null。 */
+  statsCarry: StatsCarry | null;
   review: Review | null;
   /** 審稿進度存不進資料夾（沒有資料夾或寫入失敗）。 */
   reviewUnsaved: boolean;
@@ -237,6 +240,7 @@ const initial: AppState = {
   pendingRecent: null,
   oldBrowser: false,
   stats: defaultStatsOpts(),
+  statsCarry: null,
   review: null,
   reviewUnsaved: false,
   statSel: null,
@@ -922,6 +926,7 @@ function sessionReset(): Partial<AppState> {
     error: null,
     pendingRecent: null,
     stats: defaultStatsOpts(),
+    statsCarry: null,
     review: null,
     reviewUnsaved: false,
     reviewLocked: false,
@@ -935,7 +940,9 @@ function sessionReset(): Partial<AppState> {
 export function acceptRecognition(): void {
   const s = getState().session;
   if (!s?.recognition) return;
-  const saved = s.recognition.survey;
+  // 剛改完就重開同一份：辨識時拿到的可能還是上一次寫入前的內容，以目前的設定為準
+  const hit = s.recognition.survey;
+  const saved = getState().data.surveys.find((x) => x.id === hit.id) ?? hit;
   const cols = applySavedMapping(s.table, saved.mapping, saved.labels);
   const roster = saved.rosterId
     ? getState().data.rosters.find((r) => r.id === saved.rosterId)
@@ -967,6 +974,10 @@ export function acceptRecognition(): void {
     rosterMixed: roster ? isMixedClasses(roster.students) : false,
     rosterName: roster?.name ?? "",
   });
+  if (saved.stats && !isTpl) {
+    const { stats, carry } = restoreStats(saved.stats, s.table);
+    set({ stats, statsCarry: carry });
+  }
   void saveSurvey();
 }
 
@@ -979,10 +990,17 @@ export function deferRecognition(): void {
   setSession({ recognitionDeferred: true });
 }
 
-/** 把目前的對應存進設定（資料夾或待下載）。不含任何作答資料。 */
+/** 把目前的對應與統計設定存進設定（資料夾或待下載）。不含作答資料（例外見 SavedStats）。 */
 export async function saveSurvey(): Promise<void> {
-  const { session: s, data } = getState();
-  if (!s || s.demo) return;
+  const { session, stats, statsCarry } = getState();
+  if (session) await writeSurvey(session, stats, statsCarry);
+}
+
+async function writeSurvey(s: Session, stats: StatsOpts, carry: StatsCarry | null): Promise<void> {
+  if (s.demo) return;
+  const { data } = getState();
+  // 老師還沒改過就原樣寫回：開錯檔案、有些設定套不上時，上次存的不會因此不見
+  const savedStats = carry && !carry.touched ? carry.saved : toSavedStats(s.kind, s.table, s.excluded, stats, today());
   const survey: SavedSurvey = {
     id: s.surveyId,
     name: s.name,
@@ -997,6 +1015,7 @@ export async function saveSurvey(): Promise<void> {
     lastUsed: today(),
     rowCount: s.table.rows.length,
     rosterId: s.rosterRows ? `r-${s.surveyId}` : null,
+    ...(savedStats ? { stats: savedStats } : {}),
   };
   let next = upsertSurvey(data, survey);
   if (s.rosterRows) {
@@ -1031,8 +1050,33 @@ export function go(route: Route, sub: Sub | null = null): void {
 
 /* ───────── 統計選項與審稿 ───────── */
 
+const statsFile = createDebouncedFile();
+
+/** 改統計選項，並稍後跟問卷設定一起存（連續調整時合併成一次）。示範資料只改記憶體。 */
 export function setStats(patch: Partial<StatsOpts>): void {
-  set((s) => ({ stats: { ...s.stats, ...patch } }));
+  set((s) => ({ stats: { ...s.stats, ...patch }, statsCarry: s.statsCarry && { ...s.statsCarry, touched: true } }));
+  scheduleStatsWrite();
+}
+
+function scheduleStatsWrite(): void {
+  const { session, stats, statsCarry } = getState();
+  if (!session || session.demo) return;
+  statsFile.schedule(() => {
+    // 還是同一份問卷就用最新狀態；已經換問卷的話，寫排程當下的內容
+    const now = getState();
+    return now.session?.surveyId === session.surveyId ? writeSurvey(now.session, now.stats, now.statsCarry) : writeSurvey(session, stats, statsCarry);
+  });
+}
+
+/** 「改回預設值」：只改統計選項，不動欄位對應與名單。抽籤編號沒有預設值，換掉會讓已公布的抽籤結果變動，所以留著。 */
+export function resetStats(): void {
+  set((s) => ({ stats: { ...defaultStatsOpts(), seed: s.stats.seed }, statsCarry: null }));
+  scheduleStatsWrite();
+}
+
+/** 沿用的票選設定重算票數核對過了（stats-check.ts）；不算老師改過，不觸發存檔。 */
+export function settleStatsCarry(next: { stats: StatsOpts; carry: StatsCarry }): void {
+  set({ stats: next.stats, statsCarry: next.carry });
 }
 
 /** 這份審稿是從哪個資料夾讀回來的（id → 資料夾）；寫檔時資料夾不同（或還沒讀完）就先讀回合併，不直接覆蓋（#269、#270）。 */

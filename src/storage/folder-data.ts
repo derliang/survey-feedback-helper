@@ -1,5 +1,6 @@
 import { type Student, sanitizeScaleLabels, sanitizeThemes } from '../core';
-import type { FolderData, PhraseCategory, SavedRoster, SavedSurvey, SurveyKind } from './types';
+import { DEFAULT_VOTE_RULES, type VoteRules } from '../core/vote-rules';
+import type { CandidateChoice, FolderData, PhraseCategory, SavedRoster, SavedStats, SavedStatsCol, SavedSurvey, SurveyKind } from './types';
 import { parseJsonText } from './json';
 
 /** 資料夾裡存設定與名單的檔名；副檔名 .sfh 為「設定檔」，內容是 JSON。 */
@@ -29,6 +30,7 @@ function parseSurvey(v: unknown): SavedSurvey | null {
   if (typeof o.labels === 'object' && o.labels !== null) {
     for (const [k, l] of Object.entries(o.labels)) if (typeof l === 'string') labels[k] = l;
   }
+  const stats = parseStats(o.stats);
   const scale = o.scale as { min?: unknown; max?: unknown } | undefined;
   return {
     id: o.id,
@@ -44,6 +46,63 @@ function parseSurvey(v: unknown): SavedSurvey | null {
     lastUsed: str(o.lastUsed),
     rowCount: typeof o.rowCount === 'number' ? o.rowCount : 0,
     rosterId: typeof o.rosterId === 'string' ? o.rosterId : null,
+    ...(stats ? { stats } : {}),
+  };
+}
+
+const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const count = (v: unknown, min: number, max: number): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : undefined);
+
+const RULE_VALUES: { [K in keyof VoteRules]: readonly VoteRules[K][] } = {
+  multi: ['last', 'first', 'none', 'all'],
+  self: ['count', 'excludePick', 'excludeBallot'],
+  time: ['keep', 'exclude'],
+  oneVote: [true, false],
+  alternates: [0, 1, 2],
+  tie: ['draw', 'manual'],
+};
+
+function parseStatsCol(v: unknown): SavedStatsCol | null {
+  const o = obj(v);
+  if (typeof o.header !== 'string') return null;
+  const seats = count(o.seats, 1, 20);
+  const tie = strs(o.tie);
+  const c = obj(o.candidates);
+  const mode = (['roster', 'list', 'text'] as const).find((m) => m === c.mode);
+  const candidates: CandidateChoice | undefined = mode && { mode, ...(Array.isArray(c.list) ? { list: strs(c.list) } : {}) };
+  return {
+    header: o.header,
+    nth: count(o.nth, 0, Infinity) ?? 0,
+    ...(o.reversed === true ? { reversed: true } : {}),
+    ...(typeof o.multi === 'boolean' ? { multi: o.multi } : {}),
+    ...(seats !== undefined ? { seats } : {}),
+    ...(tie.length > 0 ? { tie } : {}),
+    ...(candidates ? { candidates } : {}),
+  };
+}
+
+/** 統計設定（DESIGN 5.50）：看不懂的項目略過、退回預設值，不讓整份設定檔打不開。 */
+function parseStats(v: unknown): SavedStats | undefined {
+  const o = obj(v);
+  if (typeof o.savedAt !== 'string') return undefined;
+  const trim = count(o.trim, 1, 1);
+  const rules = obj(o.voteRules);
+  const voteRules = { ...DEFAULT_VOTE_RULES } as Record<string, unknown>;
+  for (const [k, allowed] of Object.entries(RULE_VALUES)) if ((allowed as readonly unknown[]).includes(rules[k])) voteRules[k] = rules[k];
+  const guard: NonNullable<SavedStats['guard']> = {};
+  for (const k of ['multi', 'self', 'time', 'blank'] as const) if (Array.isArray(obj(o.guard)[k])) guard[k] = strs(obj(o.guard)[k]);
+  const ballots = (Array.isArray(o.ballots) ? o.ballots : []).map(obj).flatMap((b) => (typeof b.fp === 'string' && typeof b.include === 'boolean' ? [{ fp: b.fp, nth: count(b.nth, 0, Infinity) ?? 0, include: b.include }] : []));
+  const cols = (Array.isArray(o.cols) ? o.cols : []).map(parseStatsCol).filter((c): c is SavedStatsCol => c !== null);
+  return {
+    savedAt: o.savedAt,
+    ...(trim !== undefined ? { trim } : {}),
+    ...(typeof o.seed === 'string' && o.seed !== '' ? { seed: o.seed } : {}),
+    ...(o.voteRules !== undefined ? { voteRules: voteRules as unknown as VoteRules } : {}),
+    ...(typeof o.data === 'string' ? { data: o.data } : {}),
+    ...(Object.keys(guard).length > 0 ? { guard } : {}),
+    ...(ballots.length > 0 ? { ballots } : {}),
+    ...(cols.length > 0 ? { cols } : {}),
   };
 }
 

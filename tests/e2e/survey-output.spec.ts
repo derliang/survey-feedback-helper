@@ -180,7 +180,7 @@ test('票選同票：說明句通順、不露抽籤編號，當選者排在同�
   await step(page, '統計').click();
   const main = page.locator('main');
   await expect(main).toContainText('同票時已依抽籤決定：乙小華、甲小明同為 2 票，抽中');
-  await expect(main).toContainText('同票由隨機抽籤決定');
+  await expect(main).toContainText('儲存設定後，抽籤編號會跟這份問卷一起存起來；資料沒變時，下次開啟結果相同。');
   await expect(main).not.toContainText('。：');
   await expect(main).not.toContainText('抽籤-');
 });

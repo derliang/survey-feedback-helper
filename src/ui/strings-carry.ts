@@ -1,0 +1,98 @@
+// 「沿用上次的統計設定」的字串（DESIGN 5.50）。繁中是原文，英文同步補。只有統計頁用到，不放進首頁載入的 strings.ts。
+import { currentLang } from './locale';
+
+export const carryZh = {
+  title: '已沿用上次的統計設定',
+  body: (items: string, date: string) => `${items}都跟 ${date}存的一樣。`,
+  bodyTouched: (items: string, date: string) => `沿用了 ${date}存的${items}。你這次又改過，以現在畫面上的為準。`,
+  warnTitle: '資料和上次不同，有些設定沒有沿用',
+  date: (y: number | null, m: number, d: number) => `${y ? `${y} 年 ` : ''}${m} 月 ${d} 日`,
+  see: '看沿用了什麼',
+  reset: '改回預設值',
+  resetDone: '統計選項已改回預設值。',
+  recheck: '重新檢查投票紀錄',
+  ok: '好',
+  sheetTitle: '沿用了什麼',
+  sheetLead: (date: string) => `${date}存的，只套用在這份問卷。`,
+  sheetNote: '填答結果沒有存；你列的候選人清單和指定的當選人會一起存。「改回預設值」只改這些選項，不動欄位對應、名單與抽籤編號。',
+  lost: {
+    ballots: (n: number) => `${n} 張逐張決定對不到原本那張票，已改回照整類規則。`,
+    guard: (kinds: string) => `「${kinds}」有上次沒看過的票，請重新確認。`,
+    tie: (positions: string) => `「${positions}」上次指定的當選人對不上現在的同票名單，請重新指定。`,
+    cols: (names: string) => `找不到「${names}」，這些題目的設定沒有沿用。`,
+    draw: '抽籤編號有沿用，但資料變了，抽籤結果可能和上次不同。',
+  },
+  items: {
+    seats: '名額',
+    seed: '抽籤編號',
+    rules: '計票規則',
+    guard: '防弊確認',
+    ballots: '逐張決定',
+    candidates: '候選人',
+    tie: '指定當選人',
+    trim: '最高最低分處理',
+    reversed: '反向計分題',
+    multi: '複選題',
+  },
+  brief: {
+    trim: '去掉最高與最低各 1 個',
+    reversed: (n: number) => `反向計分 ${n} 題`,
+    multi: (n: number) => `複選判定 ${n} 題`,
+  },
+  excluded: (n: number) => `${n} 張不計入`,
+  included: (n: number) => `${n} 張計入`,
+  multiOn: (q: string) => `${q}（是）`,
+  multiOff: (q: string) => `${q}（不是）`,
+  noOneVote: '不限投一票',
+  alternates: (n: number) => `候補 ${n} 人`,
+};
+
+export type CarryStrings = typeof carryZh;
+
+export const carryEn: CarryStrings = {
+  title: 'Your previous statistics settings are in use',
+  body: (items, date) => `Same as saved on ${date}: ${items}.`,
+  bodyTouched: (items, date) => `Loaded from ${date}: ${items}. You have changed settings since; what you see now is what counts.`,
+  warnTitle: 'The data has changed, so some settings were not carried over',
+  date: (y, m, d) => `${y ? `${y}-` : ''}${m}/${d}`,
+  see: 'See what was carried over',
+  reset: 'Back to defaults',
+  resetDone: 'The statistics options are back to their defaults.',
+  recheck: 'Check the ballots again',
+  ok: 'OK',
+  sheetTitle: 'What was carried over',
+  sheetLead: (date) => `Saved on ${date}; used only for this survey.`,
+  sheetNote: 'Responses are not saved; the candidate lists you made and the winners you picked are. “Back to defaults” only changes these options, not the column matching, the student list or the draw number.',
+  lost: {
+    ballots: (n) => `${n} ballot decision(s) no longer match a ballot and now follow the general rule. `,
+    guard: (kinds) => `“${kinds}” has ballots you have not seen before; please confirm again. `,
+    tie: (positions) => `The winners you picked for “${positions}” no longer match the tied names; please pick again. `,
+    cols: (names) => `“${names}” was not found, so its settings were not carried over. `,
+    draw: 'The draw number was kept, but the data changed, so the draw may turn out differently.',
+  },
+  items: {
+    seats: 'Seats',
+    seed: 'Draw number',
+    rules: 'Counting rules',
+    guard: 'Anti-fraud checks',
+    ballots: 'Ballot decisions',
+    candidates: 'Candidates',
+    tie: 'Winners picked',
+    trim: 'Highest and lowest scores',
+    reversed: 'Reverse-scored questions',
+    multi: 'Multi-select questions',
+  },
+  brief: {
+    trim: 'highest and lowest score dropped',
+    reversed: (n) => `${n} reverse-scored question(s)`,
+    multi: (n) => `${n} multi-select setting(s)`,
+  },
+  excluded: (n) => `${n} not counted`,
+  included: (n) => `${n} counted`,
+  multiOn: (q) => `${q} (yes)`,
+  multiOff: (q) => `${q} (no)`,
+  noOneVote: 'more than one vote allowed',
+  alternates: (n) => `${n} alternate(s)`,
+};
+
+export const ct = (): CarryStrings => (currentLang() === 'en' ? carryEn : carryZh);

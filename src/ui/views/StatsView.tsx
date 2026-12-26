@@ -20,6 +20,7 @@ import { VoteMain } from './stats/VoteMain';
 import { VoteRulesCard } from './stats/VoteRulesCard';
 import { FeedbackSettings, OpinionSettings } from './stats/Settings';
 import { ReviewCard, TopBanner } from './stats/ReviewCard';
+import { CarryNotice, useCarryCheck } from './stats/CarryNotice';
 
 export function StatsView() {
   const st = { prefs: useAppSelector((a) => a.prefs), review: useAppSelector((a) => a.review), session: useAppSelector((a) => a.session), statSel: useAppSelector((a) => a.statSel), stats: useAppSelector((a) => a.stats) };
@@ -31,6 +32,7 @@ export function StatsView() {
   useEffect(() => {
     if (ok) void loadReview();
   }, [ok, s?.surveyId]);
+  useCarryCheck(ok ? s : null);
 
   const fb = useMemo(() => (ok && s.kind === 'feedback' ? runFeedback(s, st.stats) : null), [ok, s, st.stats]);
   const qs = useMemo(() => (ok && s.kind === 'opinion' ? opinionQuestions(s, st.stats) : null), [ok, s, st.stats]);
@@ -107,6 +109,7 @@ export function StatsView() {
           </button>
         </p>
       </header>
+      <CarryNotice s={s} vote={vote} />
       <DupNotice s={s} />
       {showBanner && <TopBanner pending={total.pending} flagged={counts?.flaggedPending ?? 0} onClose={() => setBannerOff(true)} canStart={fb !== null} />}
       {stale > 0 && (
