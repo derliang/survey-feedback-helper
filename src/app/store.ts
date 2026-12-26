@@ -569,6 +569,38 @@ export async function answerCloudGuard(choice: "merge" | "overwrite" | "later"):
   if (savedOk) set({ toast: S.cloud.guardMerged(g.data.surveys.length, g.data.rosters.length) });
 }
 
+/* 從雲端硬碟讀回（DESIGN.md 5.51）：只在老師按按鈕時讀，確認後才合併 */
+
+export type CloudLookup =
+  | { status: "ok"; data: FolderData; modified: string }
+  | { status: "none" }
+  | { status: "bad" }
+  | { status: "net" }
+  | { status: "login" };
+
+export async function findCloudBackup(): Promise<CloudLookup> {
+  const r = await readFromDrive();
+  if (r.status === "no-token") return { status: "login" };
+  if (r.status === "failed") return { status: r.kind === "auth" ? "login" : "net" };
+  if (!r.file) return { status: "none" };
+  try {
+    return { status: "ok", data: parseFolderData(r.file.text), modified: r.file.modified };
+  } catch {
+    return { status: "bad" };
+  }
+}
+
+export async function restoreFromCloud(cloud: FolderData): Promise<void> {
+  const seq = getState().toastSeq;
+  await saveLocal(mergeFromCloud(getState().data, cloud));
+  // 存進資料夾失敗時保留那則失敗提示，不用「已讀回」蓋掉
+  const savedOk = getState().toastSeq === seq;
+  const st = getState();
+  const inFolder = st.folder.state === "ready" && !st.settingsLocked;
+  await backupToDrive(true);
+  if (savedOk) set({ toast: S.cloud.restore.done(cloud.surveys.length, cloud.rosters.length, inFolder) });
+}
+
 /**
  * 開關開著且這次已登入 Google 時，把設定檔也存一份到使用者的雲端硬碟（DESIGN.md 5.28）。
  * 每次登入後第一次上傳前先檢查雲端那份（5.49）；manual＝老師自己按的，暫停中也重新檢查並詢問。

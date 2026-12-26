@@ -3,6 +3,8 @@ import { hasCloudToken } from "../../app/cloud";
 import { answerCloudGuard, backupToDrive, disconnectGoogle, set, setCloudBackup, useApp } from "../../app/store";
 import { googleConfigured } from "./google-on";
 import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
+import { LazyCloudRestoreDialog } from "./LazyCloudRestore";
+import { whenLong } from "./cloud-when";
 import { CloudExplain, CloudSwitch, saveMessage } from "./CloudParts";
 import { SETTINGS_FILE, isEmptyFolderData } from "../../storage/folder-data";
 import { strings as S } from "../strings";
@@ -18,15 +20,10 @@ function when(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** 雲端檔最後更新時間（台北時間）；不是今年才加年份，時間不明回空字串。 */
-function whenLong(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  // sv-SE 的格式固定是 2026-12-24 17:40
-  const taipei = (x: Date) => x.toLocaleString("sv-SE", { timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "short" });
-  const [day, time] = taipei(d).split(" ") as [string, string];
-  const [y, m, dd] = day.split("-").map(Number) as [number, number, number];
-  return S.cloud.guardWhen(taipei(new Date()).startsWith(String(y)) ? null : y, m, dd, time);
+/** 「名稱：說明」切成兩段（含冒號的名稱留在前段）。 */
+function splitHead(t: string): [string, string] {
+  const i = t.search(/[\uFF1A:]/);
+  return i < 0 ? [t, ""] : [t.slice(0, i + 1), t.slice(i + 1)];
 }
 
 /** 設定頁「雲端備份（選用）」：關／開且運作中／開但這次還沒登入／暫停 */
@@ -209,21 +206,52 @@ export function CloudCard() {
             </button>
           }
         >
-          <ul class="plain-list">
-            {S.cloud.whereList.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
+          <ol class="where-order">
+            {S.cloud.whereList.map((t) => {
+              const [head, body] = splitHead(t);
+              return (
+                <li key={t}>
+                  <strong>{head}</strong>
+                  {body}
+                </li>
+              );
+            })}
+          </ol>
           <h3>{S.cloud.whereCases}</h3>
-          <ul class="plain-list">
-            {S.cloud.whereCaseList.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
+          <ul class="where-cases">
+            {S.cloud.whereCaseList.map((t) => {
+              const [head, body] = splitHead(t);
+              return (
+                <li key={t}>
+                  <strong>{head.replace(/[\uFF1A:]\s*$/, "")}</strong>
+                  <span class="hint">{body.trim()}</span>
+                </li>
+              );
+            })}
           </ul>
-          <p>{S.cloud.whereRestore}</p>
-          <p class="hint">{S.cloud.whereOverwrite}</p>
+          <Notice kind="info">{S.cloud.whereRestore}</Notice>
+          <Notice kind="warn">{S.cloud.whereOverwrite}</Notice>
         </Sheet>
       )}
+    </section>
+  );
+}
+
+/** 設定頁「從 Google 雲端硬碟讀回」卡（DESIGN 5.51）。 */
+export function CloudRestoreCard() {
+  const [open, setOpen] = useState(false);
+  if (!googleConfigured()) return null;
+  return (
+    <section class="card" data-testid="cloud-restore-card">
+      <h2>{S.cloud.restore.title}</h2>
+      <p>{S.cloud.restore.cardLead}</p>
+      <div class="btn-row">
+        <button class="btn secondary" type="button" data-testid="cloud-restore-open" onClick={() => setOpen(true)}>
+          {S.cloud.restore.entry}
+        </button>
+      </div>
+      <p class="hint">{S.cloud.restore.twoKinds}</p>
+      {open && <LazyCloudRestoreDialog onClose={() => setOpen(false)} />}
     </section>
   );
 }

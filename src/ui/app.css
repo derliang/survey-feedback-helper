@@ -1505,9 +1505,13 @@ body:has(.scrim) {
 }
 .open-why {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   margin: var(--sp-2) 0 0;
+}
+.open-why .btn {
+  white-space: nowrap;
 }
 .open-why .ic {
   flex: none;
@@ -4356,4 +4360,47 @@ body:has(.out-bar) .offline-ready {
   body:has(.out-bar) .offline-ready {
     bottom: var(--sp-5);
   }
+}
+
+/* 雲端讀回的內容清單（DESIGN.md 5.51） */
+.kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.kv div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.kv dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* 「存到哪裡？先後順序」面板（DESIGN.md 5.28 Y8） */
+.where-order {
+  margin: 0;
+  padding-inline-start: var(--sp-5);
+}
+.where-cases {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.where-cases li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+}
+.where-cases li + li {
+  border-top: 1px solid var(--line);
+}
+.where-cases .hint {
+  margin: 0;
 }

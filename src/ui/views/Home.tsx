@@ -16,6 +16,7 @@ import { LazyFig } from "../parts/LazyDiagram";
 import { rich } from "../parts/rich";
 import { googleConfigured } from "./google-on";
 import { LazyGoogleConnectDialog as GoogleConnectDialog } from "./LazyGoogleConnect";
+import { LazyCloudRestoreDialog } from "./LazyCloudRestore";
 import { leftBox } from "../drop";
 import { loadDemo } from "../demo";
 
@@ -81,6 +82,7 @@ export function Home() {
   const cfgRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [googleOpen, setGoogleOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const googleOn = googleConfigured();
   const recent = recentSurveys(st.data);
   const f = st.folder;
@@ -100,6 +102,7 @@ export function Home() {
           }}
         />
       )}
+      {restoreOpen && <LazyCloudRestoreDialog onClose={() => setRestoreOpen(false)} />}
       <FolderNotices />
       <h1>{S.home.title}</h1>
       <p class="lead">{S.home.lead}</p>
@@ -147,6 +150,11 @@ export function Home() {
             <button class="btn ghost small" type="button" onClick={() => cfgRef.current?.click()}>
               {S.home.openConfig}
             </button>
+            {googleOn && (
+              <button class="btn ghost small" type="button" data-testid="home-cloud-restore" onClick={() => setRestoreOpen(true)}>
+                {S.cloud.restore.entry}
+              </button>
+            )}
             {googleOn ? (
               <button class="btn ghost small" type="button" onClick={() => setGoogleOpen(true)}>
                 {S.home.openSheet}
