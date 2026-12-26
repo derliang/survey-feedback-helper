@@ -168,6 +168,24 @@ test('名額與分配：合併、分配、手動移人、復原、輸出', async
   expect(downloads.map((d) => d.suggestedFilename()).sort()).toEqual(['選課志願 (回覆) 分組名單.xlsx', '選課志願 (回覆) 志願命中統計.xlsx', '選課志願 (回覆) 待安排名單.xlsx'].sort());
 });
 
+test('改名額後重新分配再復原：舊結果仍標示過期（#440）', async ({ page }) => {
+  await mapped(page);
+  await step(page, '名額與分配').click();
+  await fillRules(page);
+  await page.getByTestId('course-start').click();
+  await expect(page.getByTestId('tile-assigned')).toBeVisible();
+  const stale = page.getByText('目前結果和資料對不上');
+  await expect(stale).toHaveCount(0);
+  await page.getByRole('button', { name: '上一步' }).click(); // 回「名額與分配」的規則頁
+  await page.getByTestId('cap-0').fill('1');
+  await page.getByRole('button', { name: '上一步' }).click();
+  await expect(stale).toBeVisible();
+  await page.getByRole('button', { name: '重新分配', exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await page.getByTestId('undo').click();
+  await expect(stale).toBeVisible();
+});
+
 test('優先分配名單與建議停開', async ({ page }) => {
   await mapped(page);
   await step(page, '名額與分配').click();

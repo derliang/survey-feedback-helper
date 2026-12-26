@@ -26,6 +26,12 @@ export function isBlankCell(c: Cell | undefined): boolean {
   return cellText(c) === '';
 }
 
+/** 名單上顯示的姓名：含中文的照比對用寫法（去掉空白與間隔號）；其他保留詞與詞之間的空格（Amy Chen，#443）。 */
+export function displayName(v: Cell | undefined): string {
+  const text = cellText(v).normalize('NFKC');
+  return /\p{Script=Han}/u.test(text) ? normalizeName(text) : text.trim().replace(/\s+/g, ' ');
+}
+
 /** 姓名比對用：全半形統一、移除所有空白與間隔號。 */
 export function normalizeName(v: Cell | undefined): string {
   return cellText(v).normalize('NFKC').replace(/[\s·・‧•]/g, '');

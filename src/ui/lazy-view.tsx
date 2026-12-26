@@ -35,8 +35,12 @@ export function LoadingPage() {
   );
 }
 
-/** 載入失敗：錯誤提示（標題、原因、你的資料還在）＋「重新載入」（主要）與「回上一步」。 */
-export function LoadFailedPage({ onRetry }: { onRetry: () => void }) {
+/**
+ * 載入失敗：錯誤提示（標題、原因、你的資料還在）＋「重新載入」（主要）與「回上一步」。
+ * 重試過仍失敗（retried）時多一段「開新分頁」的說明（#450）：WebKit 在同一分頁記住失敗的動態匯入，
+ * 「重新載入」與整頁重新整理都不會再發請求，只有新分頁會重抓。
+ */
+export function LoadFailedPage({ onRetry, retried = false }: { onRetry: () => void; retried?: boolean }) {
   const st = useApp();
   const L = extra().loadState;
   return (
@@ -56,6 +60,7 @@ export function LoadFailedPage({ onRetry }: { onRetry: () => void }) {
         }
       >
         {L.failBody}
+        {retried && <p>{L.stillFail}</p>}
       </Notice>
     </main>
   );
@@ -129,7 +134,7 @@ export function RouteLoader({ load, id }: { load: () => Promise<ComponentType>; 
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- load 是固定的模組載入函式，重試由 attempt 觸發
   }, [id, attempt]);
-  if (failed) return <LoadFailedPage onRetry={() => setAttempt((n) => n + 1)} />;
+  if (failed) return <LoadFailedPage retried={attempt > 0} onRetry={() => setAttempt((n) => n + 1)} />;
   if (!View) return <LoadingPage />;
   return <View />;
 }
@@ -158,7 +163,7 @@ export function lazyView(load: () => Promise<ComponentType>, { isolated = false 
       setFailed(false);
       start().then((c) => setView(() => c), () => setFailed(true));
     }, [attempt]);
-    if (failed) return <LoadFailedPage onRetry={() => setAttempt((n) => n + 1)} />;
+    if (failed) return <LoadFailedPage retried={attempt > 0} onRetry={() => setAttempt((n) => n + 1)} />;
     if (!View) return <LoadingPage />;
     return isolated ? <Isolated view={View} /> : <View />;
   };

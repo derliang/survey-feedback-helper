@@ -1,6 +1,5 @@
 // 從 CourseView.tsx 拆出（#337）。
-import type { Assignment } from '../../../core';
-import { countInput, parseCount } from '../../../app/course-app';
+import { type CourseState, countInput, parseCount } from '../../../app/course-app';
 import { extra } from '../../strings-extra';
 import { strings as S } from '../../strings';
 
@@ -38,9 +37,7 @@ export function Bar({ value, max, bad }: { value: number; max: number; bad?: boo
   );
 }
 
-export interface Snapshot {
-  result: Assignment[] | null;
-  seed: string;
-}
+/** 「復原」要回到的狀態；basis 與 ranAt 一起還原，過期警告才不會不見（#440）。 */
+export type Snapshot = Pick<CourseState, 'result' | 'seed' | 'basis' | 'ranAt'>;
 
 /* ───────── 名額與規則 ───────── */

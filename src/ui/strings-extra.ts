@@ -38,7 +38,7 @@ export const extraZh = {
     note: '各瀏覽器的按鈕名稱不同，這裡只寫通用做法；安裝的只是網頁程式本身，不含任何學生資料。',
   },
   boot: { title: '問卷回饋小幫手', preparing: '正在準備…', note: '載入的是網頁程式本身，不含任何學生資料。' },
-  loadState: { loading: '載入中…', failTitle: '這個畫面沒有載入成功', failBody: '可能是網路中斷。你的資料還在，按「重新載入」再試一次。', retry: '重新載入', back: '回上一步' },
+  loadState: { loading: '載入中…', failTitle: '這個畫面沒有載入成功', failBody: '可能是網路中斷。你的資料還在，按「重新載入」再試一次。', retry: '重新載入', back: '回上一步', stillFail: '還是不行的話：確認網路正常後，關掉這個分頁，再開新分頁打開本網站（Safari 按重新整理可能沒有用）；已載入的問卷資料要重新選檔。' },
   crash: {
     title: '這個畫面出了問題，你的資料還在',
     body: '按「回上一步」回到前一個畫面繼續。按「重新整理」會清掉還沒輸出的資料，要重新選檔。',
@@ -292,7 +292,7 @@ export const extraEn: Extra = {
     note: 'Button names differ between browsers, so only the general steps are given. Only the web app itself is installed, with no student data.',
   },
   boot: { title: 'Survey Feedback Helper', preparing: 'Getting ready…', note: 'What is loading is the web app itself, with no student data.' },
-  loadState: { loading: 'Loading…', failTitle: 'This screen did not load', failBody: 'The network may have dropped. Your data is still here; press Reload to try again.', retry: 'Reload', back: 'Back' },
+  loadState: { loading: 'Loading…', failTitle: 'This screen did not load', failBody: 'The network may have dropped. Your data is still here; press Reload to try again.', retry: 'Reload', back: 'Back', stillFail: 'Still not working? Check your connection, close this tab and open the site in a new one (in Safari, refreshing may not help). Any survey data you loaded will need to be chosen again.' },
   crash: {
     title: 'Something went wrong on this screen. Your data is still here',
     body: 'Press Back to return to the previous screen. Refresh clears data that has not been exported, and you will need to choose the file again.',

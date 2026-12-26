@@ -116,3 +116,61 @@ describe('主動檢查新版（#355）', () => {
     expect((await checkForUpdate('0.2.21', offline)).state).toBe('failed');
   });
 });
+
+describe('第一次安裝不跳「有新版本」（#447）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.resetModules();
+  });
+
+  /** 假的註冊：回傳 reg、讓新版 SW 走到 installed 的 install()。 */
+  async function setup(oldWorker: object | null) {
+    vi.useFakeTimers();
+    vi.resetModules();
+    const found = new Set<() => void>();
+    const changed = new Set<() => void>();
+    const worker = {
+      state: 'installing',
+      addEventListener: (_: string, fn: () => void) => changed.add(fn),
+      postMessage: (_: unknown, ports: MessagePort[]) => ports[0]?.postMessage({ windows: 1 }),
+    };
+    const reg = {
+      installing: worker as object | null,
+      waiting: null as object | null,
+      active: oldWorker,
+      update: () => Promise.resolve(),
+      addEventListener: (_: string, fn: () => void) => found.add(fn),
+    };
+    const sw = { controller: oldWorker, register: async () => reg, addEventListener: () => undefined, startMessages: () => undefined };
+    vi.stubGlobal('navigator', { serviceWorker: sw });
+    const onWaiting = vi.fn();
+    const { registerAssetCache } = await import('./register-sw');
+    await registerAssetCache(onWaiting);
+    const install = () => {
+      for (const fn of found) fn();
+      // WebKit：事件送到時 controller 可能已經有值
+      sw.controller ??= worker;
+      worker.state = 'installed';
+      reg.installing = null;
+      reg.waiting = worker;
+      for (const fn of changed) fn();
+    };
+    return { install, onWaiting };
+  }
+
+  it('沒有舊版（reg.active 是空的）：controller 已有值也不提示', async () => {
+    const { install, onWaiting } = await setup(null);
+    install();
+    vi.useRealTimers();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onWaiting).not.toHaveBeenCalled();
+  });
+
+  it('有舊版在運作：新版裝好照樣提示', async () => {
+    const { install, onWaiting } = await setup({});
+    install();
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(onWaiting).toHaveBeenCalledTimes(1));
+  });
+});

@@ -35,3 +35,21 @@ test('載入失敗：網路恢復後按「重新載入」可進入畫面', async
   await expect(page.getByRole('alert')).toBeHidden();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
+
+test('載入失敗：重試過仍失敗時，說明開新分頁（#450） @smoke', async ({ page, context }) => {
+  await page.route(/assets\/Prepare-.*\.js/, (r) => r.abort());
+  await page.goto('./');
+  await page.getByTestId('file-input').setInputFiles(surveyFile());
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('這個畫面沒有載入成功');
+  await expect(alert).not.toContainText('開新分頁');
+  await alert.getByRole('button', { name: '重新載入' }).click();
+  await expect(alert).toContainText('關掉這個分頁，再開新分頁打開本網站');
+  await expect(alert).toContainText('已載入的問卷資料要重新選檔');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // 照說明做：新分頁（沒有攔截）重新選檔就進得去
+  const next = await context.newPage();
+  await next.goto('./');
+  await next.getByTestId('file-input').setInputFiles(surveyFile());
+  await expect(next.getByRole('heading', { level: 1, name: /讀書報告回饋/ })).toBeVisible();
+});

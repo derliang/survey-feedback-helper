@@ -1,4 +1,4 @@
-import { type Cell, classKey, levenshtein, normalizeClass, normalizeName, normalizeSeat } from './text';
+import { type Cell, classKey, displayName, levenshtein, normalizeClass, normalizeName, normalizeSeat } from './text';
 import { pushTo } from './util';
 
 /** 名單上的一位學生。明細一律輸出「班級、座號、姓名」三欄（R-013）。 */
@@ -64,11 +64,12 @@ export function buildRoster(input: readonly PersonRef[]): { students: Student[];
   const nameSeen = new Map<string, number[]>();
   const shown = commonClassText(input.map((p) => p.class));
   input.forEach((p, i) => {
-    const name = normalizeName(p.name);
+    const name = displayName(p.name);
+    const key = normalizeName(name);
     const seat = normalizeSeat(p.seat);
     // 同一班的不同寫法（301、301班、三年一班）統一成名單裡最常見的寫法（Issue #366）
     const cls = shown.get(classKey(p.class)) ?? normalizeClass(p.class);
-    if (name === '') {
+    if (key === '') {
       problems.push({ kind: 'blankName', rows: [i] });
       return;
     }
@@ -78,7 +79,7 @@ export function buildRoster(input: readonly PersonRef[]): { students: Student[];
     }
     students.push({ class: cls, seat, name });
     const sk = `${cls}|${seat}`;
-    const nk = `${cls}|${name}`;
+    const nk = `${cls}|${key}`;
     pushTo(seatSeen, sk, i);
     pushTo(nameSeen, nk, i);
   });
@@ -113,7 +114,7 @@ function nearest(candidates: readonly Student[], name: string): Student | null {
   let best: Student | null = null;
   let bestD = Infinity;
   for (const s of candidates) {
-    const d = levenshtein(s.name, name);
+    const d = levenshtein(normalizeName(s.name), name);
     if (d < bestD) {
       best = s;
       bestD = d;
@@ -157,7 +158,7 @@ export function matchPerson(roster: readonly Student[], ref: PersonRef): PersonM
     return { status: holders.length > 1 ? 'ambiguous' : 'unknownName', student: null, suggestion: null };
   }
 
-  const byName = pool.filter((s) => s.name === name);
+  const byName = pool.filter((s) => normalizeName(s.name) === name);
   if (byName.length === 1) {
     const s = byName[0] as Student;
     const status: MatchStatus = classFallback ? 'classMismatch' : seat !== null && seat !== s.seat ? 'seatMismatch' : 'ok';

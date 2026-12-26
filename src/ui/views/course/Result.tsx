@@ -39,10 +39,11 @@ export function Result(props: { onRules: () => void }) {
   const manualN = (c.result ?? []).filter((a) => a.manual).length;
   const selName = sel === PENDING ? null : sel;
 
+  const snapshot = (): Snapshot => ({ result: c.result, seed: c.seed, basis: c.basis, ranAt: c.ranAt });
   const askRerun = (seed?: string) => (manualN > 0 ? setConfirmRerun({ seed }) : rerun(seed));
   const rerun = (seed?: string) => {
     setConfirmRerun(null);
-    const prev: Snapshot = { result: c.result, seed: c.seed };
+    const prev = snapshot();
     updateCourse((cur) => runAllocation(s, seed === undefined ? cur : { ...cur, seed }));
     setLast({ msg: seed === undefined ? C().reran : C().redrew, prev });
   };
@@ -50,7 +51,7 @@ export function Result(props: { onRules: () => void }) {
   const doMove = (id: string, to: string | null) => {
     const from = (c.result ?? []).find((a) => a.id === id)?.course ?? null;
     if (from === to) return;
-    const prev: Snapshot = { result: c.result, seed: c.seed };
+    const prev = snapshot();
     updateCourse((cur) => moveTo(s, cur, id, to));
     setLast({ msg: C().moved(personLabel(people.get(id)), from ?? C().pending, to ?? C().pending), prev });
     setMoving(null);
@@ -59,7 +60,7 @@ export function Result(props: { onRules: () => void }) {
   const undo = () => {
     if (!last) return;
     const { prev } = last;
-    updateCourse((cur) => ({ ...cur, result: prev.result, seed: prev.seed }));
+    updateCourse((cur) => ({ ...cur, ...prev }));
     setLast(null);
   };
 
