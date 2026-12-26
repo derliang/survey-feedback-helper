@@ -7,7 +7,7 @@
 | 層 | 位置 | 涵蓋 |
 |---|---|---|
 | 統計核心（純函式，不碰瀏覽器 API） | `src/core/*.test.ts` | 平均與去極端值（mean）、量表（scale）、選擇題與評分（survey）、報告回饋彙整與權重（feedback）、票選與同票抽籤（vote）、資料檢查（check）、名單比對（roster）、欄位標題辨識（headers）、去識別化（anonymize）、名單外人名偵測（possible-names）、表格與 csv／xlsx 讀取（table、xlsx）、進階統計（advanced）、趨勢（trend）、選課志願分配（course）、樣本資料集（sample-dataset）、**效能壓力（perf）** |
-| 接線與流程 | `src/app/*.test.ts` | 開檔與編碼（app）、統計接線與審稿（stats）、常用評語（phrases）、輸出模型（render）、設定與英文骨架（polish）、**樣本對照精靈（sample-wizard：填寫者／被評對象雙欄、個人回饋單平均列）**、**Google 表單虛構樣本（form-samples：核取方塊、格狀題、線性量表、票選）**、票選候選人模式（vote-candidates） |
+| 接線與流程 | `src/app/*.test.ts` | 開檔與編碼（app）、統計接線與審稿（stats）、常用評語（phrases）、輸出模型（render）、設定與英文骨架（polish）、**樣本對照精靈（sample-wizard：填寫者／被評對象雙欄、個人回饋單平均列）**、**Google 表單虛構樣本（form-samples：核取方塊、格狀題、線性量表、票選）**、票選候選人模式（vote-candidates）、統計設定隨問卷存與沿用（stats-memory） |
 | 輸出 | `src/export/*.test.ts` | Excel／Word／PDF 內容與版面、批次輸出、視覺回歸 |
 | 編輯器 | `src/editor/editor.test.ts` | 範本編輯、版面計算 |
 | 儲存與 Google | `src/storage/*.test.ts`、`src/google/google.test.ts` | 設定檔存取、備份還原、Google 連線邏輯（不連真的 Google） |

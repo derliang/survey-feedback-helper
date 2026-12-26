@@ -431,6 +431,25 @@ label.btn:has(> input[type='file']:disabled) {
   margin-top: var(--sp-2);
 }
 
+/* 沿用上次的統計設定：明細（DESIGN 5.50） */
+.carry-dl {
+  margin: 0;
+}
+.carry-dl > div {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.carry-dl dt {
+  color: var(--ink2);
+}
+.carry-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* 提示與標籤 */
 .notice {
   display: flex;

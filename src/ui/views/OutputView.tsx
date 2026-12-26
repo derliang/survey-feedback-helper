@@ -8,6 +8,7 @@ import { registerAssetCache, type DocModel } from '../../export';
 import { docSignature, overrideTexts } from '../../app/output-check';
 import { resolveSettings } from '../../editor/settings';
 import { findPossibleNames } from '../../core/possible-names';
+import { useCarryCheck } from './stats/CarryNotice';
 import { strings as S } from '../strings';
 import { DupNotice } from './DupNotice';
 import { useDesktop } from '../parts/media';
@@ -70,6 +71,8 @@ export function OutputView() {
       alive = false;
     };
   }, [ok, kindNow]);
+
+  useCarryCheck(ok ? s : null);
 
   // 沒有審稿資料時也要給同一個空物件，否則每次重繪都是新物件，下面的 personal 記憶就失效（#322）
   const reviewId = s?.surveyId ?? '';

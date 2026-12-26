@@ -35,7 +35,7 @@ function SeatStepper({ value, onChange }: { value: number; onChange: (n: number)
 }
 
 export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean }) {
-  const st = { stats: useAppSelector((a) => a.stats) };
+  const st = { stats: useAppSelector((a) => a.stats), dirty: useAppSelector((a) => a.dirty), demo: useAppSelector((a) => a.session?.demo ?? false) };
   const [tallying, setTallying] = useState(false);
   const p = v.positions.find((x) => String(x.col.index) === sel) ?? v.positions[0];
   if (!p) return <p class="hint">{S.stats.noData}</p>;
@@ -124,7 +124,7 @@ export function VoteMain({ v, sel }: { v: VoteResult; sel: string; wide: boolean
           >
             {S.stats.drawn(p.election.tied.join(S.listSep), tiedVotes, p.election.tied.filter((n) => elected.has(n)).join(S.listSep))}
             <br />
-            {S.stats.drawnNote}
+            {st.demo ? S.stats.drawnNoteDemo : st.dirty ? S.stats.drawnNoteUnsaved : S.stats.drawnNote}
           </Notice>
         )}
         {p.multiPick > 0 && <p class="hint">{isElection(p) ? vt().rules.multiPick(p.multiPick) : vt().rules.multiPickItems(p.multiPick)}</p>}

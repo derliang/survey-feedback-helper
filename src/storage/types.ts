@@ -1,8 +1,49 @@
 import type { SavedMapping, Student } from '../core';
+import type { VoteIssueKind } from '../core/vote';
+import type { VoteRules } from '../core/vote-rules';
 
 export type SurveyKind = 'vote' | 'opinion' | 'feedback' | 'course';
 
-/** 存進資料夾的一份問卷設定（只有欄位標題與對應，不含任何作答內容）。 */
+/** 票選一題的候選人（DESIGN 5.48）：全班名單／老師自己列的清單／不是人名（照原本作答計票）。 */
+export type CandidateMode = 'roster' | 'list' | 'text';
+export interface CandidateChoice {
+  mode: CandidateMode;
+  /** mode 是 'list' 時的候選人；改成別的模式也留著，切回來不用重打。 */
+  list?: string[];
+}
+
+/** 一題的統計設定；用標題（nth：第幾個同名標題）對回欄位，換欄順序也對得上。 */
+export interface SavedStatsCol {
+  header: string;
+  nth: number;
+  reversed?: boolean;
+  multi?: boolean;
+  seats?: number;
+  /** 同票時老師指定的當選人。 */
+  tie?: string[];
+  candidates?: CandidateChoice;
+}
+
+/**
+ * 隨問卷存的統計設定（DESIGN 5.50）；只寫和預設不同的項目，票選一定有抽籤編號。
+ * 不含作答內容，例外是老師列的候選人清單與指定的當選人（使用者 2026-12-26 裁示「記住清單」）。
+ */
+export interface SavedStats {
+  /** 存的日期（YYYY-MM-DD）。 */
+  savedAt: string;
+  trim?: number;
+  seed?: string;
+  voteRules?: VoteRules;
+  /** 計入統計的資料指紋：和上次一樣就全部照舊，不必重新核對。 */
+  data?: string;
+  /** 確認過的防弊類別 → 確認時那些票的內容指紋。 */
+  guard?: Partial<Record<VoteIssueKind, string[]>>;
+  /** 逐張決定：票的內容指紋（nth：第幾張內容相同的票）。 */
+  ballots?: { fp: string; nth: number; include: boolean }[];
+  cols?: SavedStatsCol[];
+}
+
+/** 存進資料夾的一份問卷設定（欄位標題、對應與統計設定，不含作答內容；例外見 SavedStats）。 */
 export interface SavedSurvey {
   id: string;
   name: string;
@@ -22,6 +63,7 @@ export interface SavedSurvey {
   /** 上次讀到的回覆筆數，用來標「比上次多 N 筆」。 */
   rowCount: number;
   rosterId: string | null;
+  stats?: SavedStats;
 }
 
 export interface SavedRoster {

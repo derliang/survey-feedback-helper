@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { VOTE_GUARD_KINDS, type VoteResult } from '../../app/analysis';
+import { guardPrints } from '../../app/stats-check';
 import { setStats, useApp } from '../../app/store';
 import { cellText, countVoteIssues, type VoteIssueKind } from '../../core';
 import { Notice } from '../parts/parts';
@@ -22,7 +23,8 @@ export function VoteGuard({ v }: { v: VoteResult }) {
   const toggle = (id: string | number, include: boolean) =>
     setStats({ ballotOverrides: { ...st.stats.ballotOverrides, [Number(id)]: include } });
   const mark = (k: VoteIssueKind, on: boolean) => {
-    setStats({ guardDone: on ? [...new Set([...done, k])] : done.filter((x) => x !== k) });
+    // 記下確認當時有哪些票：下次開啟多出沒看過的可疑票時要重新確認（DESIGN 5.50）
+    setStats(on ? { guardDone: [...new Set([...done, k])], guardSeen: { ...st.stats.guardSeen, [k]: guardPrints(st.session!, v.issues, k) } } : { guardDone: done.filter((x) => x !== k) });
     if (!on) return;
     // 決定後自動收合清單；全部決定完就捲到結果，不讓結果被長清單推到螢幕外（#213）
     setOpen(null);
