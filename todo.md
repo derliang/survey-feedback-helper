@@ -1,12 +1,13 @@
 # 待辦 (todo)
 
-> 最後更新：2026-12-25（調度員盤點）。**這個檔只放未完成的事**；完成的項目逐字搬到 [docs/archive/](docs/archive/INDEX.md)（最近一批：[todo-已完成-2026-12-26.md](docs/archive/todo-已完成-2026-12-26.md)，原文與日期不改），之後完成一批就搬一批，不要讓已完成項目再堆回來。決定的原因見 [docs/decisions](docs/decisions/)。現況（2026-12-26 查）：正式站 **v0.2.34**（以 [CHANGELOG](CHANGELOG.md)、站上 `version.json` 與 GitHub Releases 為準），`main` 不等於正式站；**GitHub 未結 Issue 5 張**（#287 #310 #322 #338 #349），**以 GitHub Issues 為準**。使用者 2026-11-07 的問題卡裁示見[決定記錄](docs/decisions/2026-11-07-使用者裁示彙整.md)，2026-11-14／15 裁示見[派工清單](docs/dispatch/派工清單-2026-11-14.md)。
+> 最後更新：2026-12-25（調度員盤點）。**這個檔只放未完成的事**；完成的項目逐字搬到 [docs/archive/](docs/archive/INDEX.md)（最近一批：[todo-已完成-2026-12-26.md](docs/archive/todo-已完成-2026-12-26.md)，原文與日期不改），之後完成一批就搬一批，不要讓已完成項目再堆回來。決定的原因見 [docs/decisions](docs/decisions/)。現況（2026-12-26 查）：正式站 **v0.2.35**（以 [CHANGELOG](CHANGELOG.md)、站上 `version.json` 與 GitHub Releases 為準），`main` 不等於正式站；**GitHub 未結 Issue 1 張**（#349），**以 GitHub Issues 為準**。使用者 2026-11-07 的問題卡裁示見[決定記錄](docs/decisions/2026-11-07-使用者裁示彙整.md)，2026-11-14／15 裁示見[派工清單](docs/dispatch/派工清單-2026-11-14.md)。
 
 ## 匯出檔美化與新功能（使用者 2026-12-24 同意全部要做）
 
 > 順序與併入、發布做法見[派工清單 2026-12-23〈十三〉](docs/dispatch/派工清單-2026-12-23.md)；規格以 [DESIGN.md](docs/design/DESIGN.md) 5.42、5.45、5.48 為準。依序、一次一位。
 
 - [ ] F3 從雲端硬碟讀回設定檔（DESIGN.md 5.51）已施工，**剩實機確認**：用同一個 Google 帳號在另一台電腦按「從 Google 雲端硬碟讀回」，確認 `drive.file` 讀得到。原條目見[封存](docs/archive/todo-已完成-2026-12-26.md)。負責：使用者
+- [ ] 「資料檢查」排除的列與名單對照時做的決定，重開同一份問卷不會記住。使用者 2026-12-26 裁示「這次不做」；要做時需先有設計稿，且會改設定檔格式。負責：暫緩
 - [ ] 首頁大小 #349：目前 108.6 KB（預算 150 KB），要到 85 KB 得把介面字串依畫面拆檔（約 50 個匯入處），未做；慢速 4G 首次造訪約 2.7 秒，見 [docs/performance.md](docs/performance.md)。#287 #310 #322 #338 已結。負責：暫緩（是否要做由使用者決定）
 - [~] **雲端備份覆蓋保護（剩餘）**：已施工（2026-12-25，隨 v0.2.30 發布），做法見 DESIGN.md 5.49 施工註記。**剩**：兩台電腦用同一個真實 Google 帳號實測（步驟見[發布前檢查清單](docs/release-checklist.md)〈二〉第 4 點）。負責：使用者（實測）
 
