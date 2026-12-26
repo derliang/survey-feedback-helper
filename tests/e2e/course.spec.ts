@@ -147,7 +147,7 @@ test('名額與分配：合併、分配、手動移人、復原、輸出', async
   await expect.poll(() => assigned(page)).toBe(a0 + 1);
   await expect(page.getByTestId('crow').filter({ hasText: '地球探索' })).toContainText('超額 1 人');
   // 有手動調整時重新抽籤要先確認（#427）：取消就什麼都不變
-  if ((await more.count()) && !(await more.getAttribute('open'))) await more.locator('summary').click();
+  if ((await more.count()) && (await more.getAttribute('open')) === null) await more.locator('summary').click();
   await page.getByTestId('redraw').click();
   await expect(page.getByRole('dialog')).toContainText('重新抽籤會蓋掉手動調整');
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
