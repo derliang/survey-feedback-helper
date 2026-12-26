@@ -1,5 +1,4 @@
 // 從 CourseView.tsx 拆出（#337）。
-import type { Assignment } from '../../../core';
 import { type CourseState, countInput, parseCount } from '../../../app/course-app';
 import { extra } from '../../strings-extra';
 import { strings as S } from '../../strings';
