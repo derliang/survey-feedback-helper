@@ -40,6 +40,10 @@ export function GoogleConnectDialog(props: {
   loginOnly?: boolean;
   /** 只登入模式登入成功（已關閉視窗）後呼叫，例如設定頁「先登入、再確認開啟」。 */
   onSignedIn?: () => void;
+  /** 只要登入、不順便備份（讀回雲端設定時，免得覆蓋保護的詢問同時跳出）。 */
+  noBackup?: boolean;
+  /** 一定讓老師重新挑帳號（換一個帳號找備份）。 */
+  selectAccount?: boolean;
 }) {
   const app = useApp();
   const [svc, setSvc] = useState<GoogleServices | null>(null);
@@ -105,7 +109,7 @@ export function GoogleConnectDialog(props: {
     const run = connect.current;
     if (!svc || !ready || !run) return;
     // run 在第一個同步步驟就呼叫 signIn（同步開彈窗），之後才 await
-    void run(svc, { selectAccount: token === null }).then(async (r) => {
+    void run(svc, { selectAccount: props.selectAccount === true || token === null }).then(async (r) => {
       if (!mounted.current) return;
       if (r.status === "popup-blocked") return setPhase("blocked");
       if (r.status === "cancelled") return setPhase("closed");
@@ -115,7 +119,7 @@ export function GoogleConnectDialog(props: {
       }
       token = r.token;
       setCloudToken(r.token);
-      void backupToDrive();
+      if (!props.noBackup) void backupToDrive();
       if (props.loginOnly) {
         props.onClose();
         return props.onSignedIn?.();

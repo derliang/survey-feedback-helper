@@ -10,7 +10,7 @@ import { ActBar, Sheet, RadioGroup } from '../parts/parts';
 import { useWide } from '../parts/media';
 import { LazySteps } from '../parts/LazyDiagram';
 import { rich } from '../parts/rich';
-import { CloudCard } from './CloudBackup';
+import { CloudCard, CloudRestoreCard } from './CloudBackup';
 import { checkForUpdate } from '../../fonts/register-sw';
 import { BackupCard, DefaultsCard } from './SettingsExtra';
 
@@ -313,6 +313,7 @@ export function Settings() {
           {shown('backup') && (
             <>
               <CloudCard />
+              <CloudRestoreCard />
               <BackupCard />
             </>
           )}

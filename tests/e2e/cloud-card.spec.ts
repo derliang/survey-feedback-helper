@@ -33,7 +33,7 @@ test('「存到哪裡？先後順序」面板：四種情境與還原說明，�
   const dlg = page.getByRole('dialog', { name: '存到哪裡？先後順序' });
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText('資料夾（主要）');
-  await expect(dlg).toContainText('開啟設定檔');
+  await expect(dlg).toContainText('從 Google 雲端硬碟讀回');
   await dlg.getByRole('button', { name: '知道了' }).click();
   await expect(dlg).toBeHidden();
 });
