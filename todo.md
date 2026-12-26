@@ -7,7 +7,7 @@
 > 順序與併入、發布做法見[派工清單 2026-12-23〈十三〉](docs/dispatch/派工清單-2026-12-23.md)；規格以 [DESIGN.md](docs/design/DESIGN.md) 5.42、5.45、5.48 為準。依序、一次一位。
 
 - [ ] F3 從雲端硬碟讀回設定檔（DESIGN.md 5.51）已施工，**剩實機確認**：用同一個 Google 帳號在另一台電腦按「從 Google 雲端硬碟讀回」，確認 `drive.file` 讀得到。原條目見[封存](docs/archive/todo-已完成-2026-12-26.md)。負責：使用者
-- [ ] 效能與整理 #287 #310 #322 #338 #349（#310 版本記錄寫已修、單仍開著，待核對）。負責：sfh-perf2（待命，排最後）
+- [ ] 首頁大小 #349：目前 108.6 KB（預算 150 KB），要到 85 KB 得把介面字串依畫面拆檔（約 50 個匯入處），未做；慢速 4G 首次造訪約 2.7 秒，見 [docs/performance.md](docs/performance.md)。#287 #310 #322 #338 已結。負責：暫緩（是否要做由使用者決定）
 - [~] **雲端備份覆蓋保護（剩餘）**：已施工（2026-12-25，隨 v0.2.30 發布），做法見 DESIGN.md 5.49 施工註記。**剩**：兩台電腦用同一個真實 Google 帳號實測（步驟見[發布前檢查清單](docs/release-checklist.md)〈二〉第 4 點）。負責：使用者（實測）
 
 ## 全站文案易讀性改善（2026-11-03，ChatGPT 第三方稽核）
@@ -57,7 +57,7 @@
 
 ### A. 邊界條件（2026-11-01，全文見[邊界條件](docs/decisions/2026-11-01-邊界條件.md)）
 
-- [~] **載入速度**（硬規則 9）：效能預算與 CI 檢查已做；輸出與字型延遲載入、Service Worker 快取已做；輸出頁進入時已呼叫 `registerAssetCache()`（2026-11-01 確認）；首屏已用 `scripts/measure-first-screen.mjs` 量（Fast 4G＋4× 降速約 1.85 秒，Slow 4G 第一次造訪 2.1～3.5 秒略超過，見 [docs/performance.md](docs/performance.md)）。（2026-11-04：統計／輸出／準備資料／方法說明改為進入時才載入，首頁入口 127→47 KB 未壓縮，Slow 4G 模擬中位數 2.10→1.68 秒，已低於 2 秒，見 [docs/performance.md](docs/performance.md)）（2026-11-07 重測：首頁 76.4 KB gzip 不變；模擬 Slow 4G 中位數 1.8～2.4 秒、Fast 4G 0.8～1.2 秒，量測時機器同時忙碌，雜訊大，11-04 的 1.68 秒未重現但也不代表退步，見 [docs/performance.md](docs/performance.md)）**待做**：真機量測 負責：使用者（需手機）；要乾淨的模擬數字須在機器空閒時重跑（負責：sfh-perf2）
+- [~] **載入速度**（硬規則 9）：效能預算與 CI 檢查已做；輸出與字型延遲載入、Service Worker 快取已做；輸出頁進入時已呼叫 `registerAssetCache()`（2026-11-01 確認）；首屏已用 `scripts/measure-first-screen.mjs` 量（Fast 4G＋4× 降速約 1.85 秒，Slow 4G 第一次造訪 2.1～3.5 秒略超過，見 [docs/performance.md](docs/performance.md)）。（2026-11-04：統計／輸出／準備資料／方法說明改為進入時才載入，首頁入口 127→47 KB 未壓縮，Slow 4G 模擬中位數 2.10→1.68 秒，已低於 2 秒，見 [docs/performance.md](docs/performance.md)）（2026-11-07 重測：首頁 76.4 KB gzip 不變；模擬 Slow 4G 中位數 1.8～2.4 秒、Fast 4G 0.8～1.2 秒，量測時機器同時忙碌，雜訊大，11-04 的 1.68 秒未重現但也不代表退步，見 [docs/performance.md](docs/performance.md)）**待做**：真機量測 負責：使用者（需手機）；要乾淨的模擬數字須在機器空閒時重跑（負責：sfh-perf2）（2026-12-26 重測：Slow 4G 約 2.7 秒、Fast 4G 約 1.15 秒，量測時機器非空閒。）
 
 ## 遠端分支清理紀錄（2026-11-22 逐支比對，使用者同意後已刪除）
 

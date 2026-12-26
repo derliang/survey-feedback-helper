@@ -3,6 +3,8 @@ import { useState } from 'preact/hooks';
 import { type FeedbackSummary, isLowSample, selfVsOthers } from '../../../core';
 import { personOrder } from '../../../app/output';
 import { set, useAppSelector } from '../../../app/store';
+import { pageSlice } from '../../paging';
+import { Pager } from '../../parts/Pager';
 import { barsSvg, pairedBarsSvg } from '../../chart-svg';
 import { strings as S } from '../../strings';
 import { Notice } from '../../parts/parts';
@@ -19,6 +21,7 @@ function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: bool
   const session = useAppSelector((a) => a.session);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'score' | 'seat'>('score');
+  const [page, setPage] = useState(0);
   const max = session?.scale.max ?? 10;
   // 比該項班級平均低滿分的 8%（滿分 10 時 0.8 分）就標 ▾
   const gap = max * 0.08;
@@ -30,6 +33,8 @@ function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: bool
   const rows = [...summary.targets]
     .sort((a, b) => (sort === 'score' ? (a.rank ?? 999) - (b.rank ?? 999) : personOrder(a.person, b.person)))
     .filter((r) => `${seatOf(r)} ${personName(r)}`.includes(q.trim()));
+  // 超過 200 人分頁（#338）；班級平均列每頁都留著
+  const pg = pageSlice(rows.length, page);
   const mean = summary.classMean.value;
   const imgSvg = barsSvg(
     [...summary.targets].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999)).map((r) => ({ label: personName(r), value: r.total ?? 0, note: f1(r.total) })),
@@ -52,8 +57,8 @@ function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: bool
       <section class="card class-list">
         <div class="class-head">
           <h2>{X.classOverview}</h2>
-          <input class="input" type="search" value={q} placeholder={X.search} aria-label={X.search} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-          <select class="input" value={sort} aria-label={X.sortBy} onChange={(e) => setSort((e.target as HTMLSelectElement).value as 'score' | 'seat')}>
+          <input class="input" type="search" value={q} placeholder={X.search} aria-label={X.search} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setPage(0); }} />
+          <select class="input" value={sort} aria-label={X.sortBy} onChange={(e) => { setSort((e.target as HTMLSelectElement).value as 'score' | 'seat'); setPage(0); }}>
             <option value="score">{X.byScore}</option>
             <option value="seat">{X.bySeat}</option>
           </select>
@@ -70,7 +75,7 @@ function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: bool
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.slice(pg.from, pg.to).map((r) => (
                 <tr key={r.key} class="pickrow" onClick={() => set({ statSel: r.key })}>
                   <td>{r.rank ?? '—'}</td>
                   <td>
@@ -111,6 +116,7 @@ function ClassOverview({ summary, wide }: { summary: FeedbackSummary; wide: bool
             </tbody>
           </table>
         </div>
+        <Pager pg={pg} total={rows.length} onPage={setPage} testId="class-pager" />
         {wide && <p class="hint">{X.lowMark(f1(gap))}</p>}
         <ImageSave svg={imgSvg} note={[S.stats.people(summary.targets.length), mean === null ? '' : S.stats.imageMean(f1(mean), session?.scale.min ?? 0, max)].filter(Boolean).join(' · ')} />
       </section>
