@@ -15,6 +15,9 @@ const zipText = async (path: string) =>
     .join('\n');
 
 /** 這一頁：不橫向捲動、看得到的可操作元件都有名稱（螢幕閱讀器唸得出來）。 */
+// 這個檔的測試要走很多頁，單獨跑只要幾秒，但同一台機器有別的工作在跑時曾超過預設的 30 秒（單獨重跑全過）。
+test.describe.configure({ timeout: 90_000 });
+
 async function healthy(page: Page, where: string) {
   await expect(page.locator('main')).toBeVisible();
   // 延遲載入的頁面先顯示載入中；等主內容有標題後再量

@@ -49,6 +49,21 @@ export const browserTtfCache: NonNullable<FontSource['ttfCache']> = {
   },
 };
 
+type ControllerSource = Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'>;
+
+/**
+ * 第一次造訪時 Service Worker 可能還在安裝，這時抓的字型與 wasm 不會經過它、也就不會進快取（#418），
+ * 之後離線就無法輸出。等它接管頁面後再抓一次，讓它存起來（通常由瀏覽器的 HTTP 快取供應，不重新下載）。
+ */
+export function recacheWhenControlled(
+  url: string,
+  sw: ControllerSource | undefined = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
+  fetchFn: (u: string) => Promise<unknown> = (u) => fetch(u),
+): void {
+  if (!sw || sw.controller) return;
+  sw.addEventListener('controllerchange', () => void fetchFn(url).catch(() => undefined), { once: true });
+}
+
 /** 瀏覽器預設來源。字型放在 public/fonts，wasm 由 Vite 打成獨立檔案（?url）。 */
 export function browserFontSource(): FontSource {
   const version = typeof __FONT_VERSION__ === 'string' ? __FONT_VERSION__ : undefined;
@@ -57,12 +72,15 @@ export function browserFontSource(): FontSource {
     ttfCache: typeof caches === 'undefined' ? undefined : browserTtfCache,
     async fetchFont() {
       // 網址帶版本：Service Worker 以完整網址快取，換字型後不會拿到舊檔（#341）
-      const res = await fetch(`${import.meta.env.BASE_URL}${FONT_FILE}${version ? `?v=${version}` : ''}`);
+      const url = `${import.meta.env.BASE_URL}${FONT_FILE}${version ? `?v=${version}` : ''}`;
+      recacheWhenControlled(url);
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`字型下載失敗（${res.status}）`);
       return new Uint8Array(await res.arrayBuffer());
     },
     async fetchWasm() {
       const { default: url } = await import('harfbuzzjs/dist/harfbuzz-subset.wasm?url');
+      recacheWhenControlled(url);
       const res = await fetch(url);
       if (!res.ok) throw new Error(`wasm 下載失敗（${res.status}）`);
       return res;

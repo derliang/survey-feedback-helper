@@ -123,7 +123,7 @@ function CondEditor({ b, disabled }: { b: EBlock; disabled: boolean }) {
           </select>
         </div>
       )}
-      <p class="hint">{describeCondition(w)}</p>
+      <p class="hint">{describeCondition(w, ed().cond)}</p>
     </div>
   );
 }

@@ -34,9 +34,14 @@ export function Result(props: { onRules: () => void }) {
   const full = pendingRows.filter((a) => a.reason !== 'noPrefs').length;
   const none = pendingRows.length - full;
   const suggest = sum.courses.filter((x) => x.suggestClose);
+  /** 有手動調整時，重新分配／重新抽籤前先確認（#427）；值是要換的抽籤編號。 */
+  const [confirmRerun, setConfirmRerun] = useState<{ seed?: string } | null>(null);
+  const manualN = (c.result ?? []).filter((a) => a.manual).length;
   const selName = sel === PENDING ? null : sel;
 
+  const askRerun = (seed?: string) => (manualN > 0 ? setConfirmRerun({ seed }) : rerun(seed));
   const rerun = (seed?: string) => {
+    setConfirmRerun(null);
     const prev: Snapshot = { result: c.result, seed: c.seed };
     updateCourse((cur) => runAllocation(s, seed === undefined ? cur : { ...cur, seed }));
     setLast({ msg: seed === undefined ? C().reran : C().redrew, prev });
@@ -180,7 +185,7 @@ export function Result(props: { onRules: () => void }) {
         <p class="hint">{C().seedHint}</p>
       </div>
       <div class="btn-row">
-        <button class="btn secondary small" type="button" disabled={c.fixed} onClick={() => rerun(newSeed())} data-testid="redraw">
+        <button class="btn secondary small" type="button" disabled={c.fixed} onClick={() => askRerun(newSeed())} data-testid="redraw">
           {C().redraw}
         </button>
         <button class="btn secondary small" type="button" aria-pressed={c.fixed} onClick={() => updateCourse((cur) => ({ ...cur, fixed: !cur.fixed }))}>
@@ -212,11 +217,30 @@ export function Result(props: { onRules: () => void }) {
 
   return (
     <div class="course-body course-result">
+      {confirmRerun && (
+        <Sheet
+          confirm
+          title={confirmRerun.seed === undefined ? C().rerunConfirmTitle : C().redrawConfirmTitle}
+          onClose={() => setConfirmRerun(null)}
+          footer={
+            <>
+              <button class="btn secondary" type="button" onClick={() => setConfirmRerun(null)}>
+                {C().cancel}
+              </button>
+              <button class="btn danger grow" type="button" onClick={() => rerun(confirmRerun.seed)} data-testid="rerun-yes">
+                {confirmRerun.seed === undefined ? C().rerunConfirmYes : C().redrawConfirmYes}
+              </button>
+            </>
+          }
+        >
+          <p>{confirmRerun.seed === undefined ? C().rerunConfirmBody(manualN) : C().redrawConfirmBody(manualN)}</p>
+        </Sheet>
+      )}
       {stale && (
         <Notice
           kind="warn"
           actions={
-            <button class="btn secondary small" type="button" onClick={() => rerun()}>
+            <button class="btn secondary small" type="button" onClick={() => askRerun()}>
               {C().rerun}
             </button>
           }

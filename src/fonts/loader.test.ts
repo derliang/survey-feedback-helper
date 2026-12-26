@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserFontSource, ttfCacheKey } from './loader';
+import { browserFontSource, recacheWhenControlled, ttfCacheKey } from './loader';
 
 describe('字型版本（#341）', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -22,5 +22,28 @@ describe('字型版本（#341）', () => {
     expect(src.version).toMatch(/^[0-9a-f]{8}$/);
     await src.fetchFont();
     expect(String((fetchFn.mock.calls[0] as unknown[])[0])).toMatch(new RegExp(`NotoSansTC-VF\\.woff2\\?v=${src.version}$`));
+  });
+});
+
+describe('recacheWhenControlled（Issue #418）', () => {
+  const fake = (controller: ServiceWorker | null) => {
+    const listeners: (() => void)[] = [];
+    type L = EventListenerOrEventListenerObject;
+    return { controller, addEventListener: (_: string, fn: L) => void listeners.push(fn as () => void), fire: () => listeners.splice(0).forEach((f) => f()) };
+  };
+  it('還沒被 Service Worker 接管時，接管後再抓一次', () => {
+    const sw = fake(null);
+    const got: string[] = [];
+    recacheWhenControlled('/fonts/a.woff2', sw, async (u) => void got.push(u));
+    expect(got).toEqual([]);
+    sw.fire();
+    expect(got).toEqual(['/fonts/a.woff2']);
+  });
+  it('已接管就不多抓', () => {
+    const sw = fake({} as ServiceWorker);
+    const got: string[] = [];
+    recacheWhenControlled('/fonts/a.woff2', sw, async (u) => void got.push(u));
+    sw.fire();
+    expect(got).toEqual([]);
   });
 });

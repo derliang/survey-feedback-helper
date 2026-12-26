@@ -1,6 +1,7 @@
 // 範本編輯器（EditorView／Panels／Preview）原本寫死的中文，集中在這裡（繁中是原文，只搬移、一字不改），並補上英文。
 // 用法：ed().xxx；依目前介面語言回傳 zh 或 en，呼叫時才取值。模組層級的常數請包成函式，避免載入時就固定語言。
 // 英文版沒有提到 Google 介面名稱；範本資料（區塊預設標籤、示範學生姓名）屬使用者資料，不在此翻譯。
+import { CONDITION_LABELS_ZH } from '../editor/condition';
 import { currentLang } from './locale';
 
 export const edZh = {
@@ -170,6 +171,13 @@ export const edZh = {
   viewBig: '放大看',
   zoomNamed: (n: string) => `放大看「${n}」`,
   forStudent: '發給學生',
+  cond: CONDITION_LABELS_ZH,
+  builtinNames: {
+    'builtin-personal': '個人回饋單（精緻版）',
+    'builtin-class-summary': '班級總表',
+    'builtin-personal-adv': '個人回饋單（進階版）',
+    'builtin-personal-simple': '個人回饋單（簡潔版）',
+  } as Record<string, string>,
   forTeacher: '老師留存',
   menu: '選單',
   importFile: '從檔案匯入範本',
@@ -413,6 +421,27 @@ export const edEn: Ed = {
   viewBig: 'Enlarge',
   zoomNamed: (n: string) => `Enlarge “${n}”`,
   forStudent: 'For students',
+  cond: {
+    always: 'Always shown',
+    versions: { teacher: 'teacher copy', student: 'student copy', parent: 'parent copy' },
+    versionSep: ' and ',
+    only: (v) => `Shown only in ${v}`,
+    not: (c) => `Shown when not: ${c}`,
+    and: ', and ',
+    or: ', or ',
+    nonEmpty: (n) => `Shown when ${n} has content`,
+    empty: (n) => `Shown when ${n} is empty`,
+    eq: (n, v) => `Shown when ${n} equals ${v}`,
+    neq: (n, v) => `Shown when ${n} is not ${v}`,
+    gt: (n, v) => `Shown when ${n} is greater than ${v}`,
+    lt: (n, v) => `Shown when ${n} is less than ${v}`,
+  },
+  builtinNames: {
+    'builtin-personal': 'Personal feedback (refined)',
+    'builtin-class-summary': 'Class summary',
+    'builtin-personal-adv': 'Personal feedback (advanced)',
+    'builtin-personal-simple': 'Personal feedback (simple)',
+  },
   forTeacher: 'Teacher copy',
   menu: 'Menu',
   importFile: 'Import template from file',
@@ -488,6 +517,9 @@ export const edEn: Ed = {
   kHeading: 'Heading', kText: 'Text', kBullets: 'Bullets', kData: 'Statistics data', kImage: 'Image', kDivider: 'Divider', kPageBreak: 'Page break', kColumns: 'Columns', kHero: 'Title banner', kStats: 'Summary numbers', kCallout: 'Praise / hint box', kCompare: 'Self-rating comparison',
   sMine: 'My average', sClassMean: 'Class average', sRank: 'Class rank', sCount: 'Responses collected', sMedian: 'Median', sSd: 'Standard deviation (population)',
 };
+
+/** 介面上顯示的範本名稱：內建範本照介面語言（存檔與輸出仍用原名）。 */
+export const templateName = (t: { id: string; name: string; builtin: boolean }): string => (t.builtin ? (ed().builtinNames[t.id] ?? t.name) : t.name);
 
 export function ed(): Ed {
   return currentLang() === 'en' ? edEn : edZh;

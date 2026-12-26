@@ -311,7 +311,11 @@ export function useApp(): AppState {
   return state;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** 今天（本地時區）的 YYYY-MM-DD。不能用 toISOString：台北早上 8 點前會變成前一天（Issue #390）。 */
+export function today(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
 
 /** 瀏覽器太舊的判斷：缺少我們用到的基本功能就提示（仍可繼續使用）。 */
 export function isOldBrowser(): boolean {

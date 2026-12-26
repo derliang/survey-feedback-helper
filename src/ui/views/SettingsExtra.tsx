@@ -188,7 +188,7 @@ export function BackupCard() {
   const loaded = useEditor().loaded;
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'' | 'bad' | 'settings'>('');
   const touch = useTouch();
   const name = B.fileName;
 
@@ -201,7 +201,7 @@ export function BackupCard() {
 
   async function pick(file: File | undefined): Promise<void> {
     if (!file) return;
-    setError(false);
+    setError('');
     try {
       const { folder, editor } = unbundleBackup(await file.text());
       const f = parseFolderData(folder);
@@ -210,7 +210,8 @@ export function BackupCard() {
       setMode('merge');
     } catch {
       setParsed(null);
-      setError(true);
+      // 首頁「開啟設定檔」用的 .sfh 不是備份檔：直接說去哪裡開（#391）
+      setError(/\.sfh$/i.test(file.name) ? 'settings' : 'bad');
     }
   }
 
@@ -247,7 +248,7 @@ export function BackupCard() {
         </button>
         <label class="btn secondary">
           {B.pick}
-          <input type="file" class="sr" disabled={!loaded} accept={touch ? undefined : '.json,application/json'} data-testid="backup-input" onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
+          <input type="file" class="sr" disabled={!loaded} accept={touch ? undefined : '.json,.sfh,application/json'} data-testid="backup-input" onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
         </label>
       </div>
       {!loaded && (
@@ -255,7 +256,7 @@ export function BackupCard() {
           {B.loading}
         </p>
       )}
-      {error && <Notice kind="bad">{B.bad}</Notice>}
+      {error && <Notice kind="bad">{error === 'settings' ? B.isSettings : B.bad}</Notice>}
       {parsed && (
         <div class="stack" data-testid="restore-panel">
           <h3>{B.summaryTitle}</h3>

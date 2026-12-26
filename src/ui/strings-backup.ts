@@ -56,6 +56,7 @@ export const backupStrings = {
   doneReplace: '已還原，並先下載了目前資料的備份。',
   loading: '正在讀取範本，讀完才能備份或還原…',
   bad: '無法讀取備份檔。請確認檔案由本程式產生，或重新下載備份。',
+  isSettings: '這是設定檔（.sfh），不是備份檔。請回首頁按「開啟設定檔」來開啟。',
 } as const;
 
 // 依目前介面語言取字串（呼叫時才取值）。

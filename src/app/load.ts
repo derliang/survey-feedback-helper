@@ -1,6 +1,6 @@
 import { type Table, tableFromCsv, tableFromRows } from '../core';
 
-export type LoadFailure = 'unsupported' | 'oldExcel' | 'empty' | 'unreadable';
+export type LoadFailure = 'unsupported' | 'oldExcel' | 'ods' | 'empty' | 'unreadable';
 
 export class LoadError extends Error {
   constructor(public reason: LoadFailure) {
@@ -89,7 +89,9 @@ export async function sheetsFromFile(file: FileLike): Promise<LoadedSheets> {
         sheets: all.filter((s) => s.table.headers.length > 0 && s.table.rows.length > 0),
         skipped: all.filter((s) => s.table.headers.length === 0 || s.table.rows.length === 0).map((s) => s.name),
       };
-    } else if (/\.(xls|xlsm|ods)$/.test(lower)) {
+    } else if (/\.ods$/.test(lower)) {
+      throw new LoadError('ods');
+    } else if (/\.(xls|xlsm)$/.test(lower)) {
       throw new LoadError('oldExcel');
     } else {
       throw new LoadError('unsupported');

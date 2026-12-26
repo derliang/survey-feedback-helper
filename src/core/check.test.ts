@@ -103,3 +103,15 @@ describe('只有 1 筆回覆的被評者（#148）', () => {
     expect(runChecks([rec(0, '甲'), rec(1, '甲'), rec(2, '乙')]).singleTargets).toEqual([]);
   });
 });
+
+describe('同系列不同冊不建議合併（Issue #384）', () => {
+  const titles = (...list: string[]) => clusterTitles(list.map((bookTitle, id) => ({ id, bookTitle }))).map((c) => c.variants.map((v) => v.text).sort());
+  it('只差數字不併，沒冊次的書名不會把各冊串在一起', () => {
+    expect(titles('哈利波特1', '哈利波特2', '哈利波特3')).toEqual([]);
+    expect(titles('虛構長篇第一冊', '虛構長篇第二冊')).toEqual([]);
+    for (const group of titles('哈利波特', '哈利波特1', '哈利波特2')) expect(group).not.toEqual(expect.arrayContaining(['哈利波特1', '哈利波特2']));
+  });
+  it('同一冊的不同寫法照樣併', () => {
+    expect(titles('哈利波特1', '《哈利波特 1》')).toHaveLength(1);
+  });
+});

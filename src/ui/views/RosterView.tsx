@@ -127,6 +127,7 @@ export function RosterView() {
             try {
               const r = await rowsFromFile(file);
               if (!r) setError(S.roster.noNameCol);
+              else if (r.length === 0) setError(S.roster.noStudents); // 只有標題列：說清楚，也不要用空名單蓋掉目前的（#426）
               else {
                 replaceRows(r);
                 setSession({ rosterMixed: isMixedClasses(rosterFromRows(r).students), rosterName: file.name.replace(/\.[^.]+$/, '') });

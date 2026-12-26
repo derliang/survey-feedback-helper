@@ -4255,3 +4255,46 @@ ul.chips {
 .score-tiles .tile { flex: 1 1 0; min-width: 0; }
 .score-tiles .tile:first-child { flex-basis: 100%; }
 .score-tiles .tile:first-child .tile-n { font-size: calc(var(--fs-xl) * 1.5); }
+
+/* 英文的長標籤在 320 寬要能換行，整頁才不會左右捲（#421） */
+.folder-bar .tag,
+.rail .tag {
+  height: auto;
+  min-height: 26px;
+  white-space: normal;
+}
+.prep > *,
+.rail li {
+  min-width: 0;
+}
+/* 底部面板開著時，「已可離線使用」不蓋住面板的按鈕；手機的提示浮層改停在上方 */
+body:has(.scrim) .offline-ready {
+  display: none;
+}
+@media (max-width: 599px) {
+  body:has(.scrim) .toast {
+    top: calc(var(--sp-3) + env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
+
+/* 320 寬的票選輸出表：職位欄不斷成一字一行，欄距收窄讓備註不被切（#422） */
+@media (max-width: 479px) {
+  .roster-table.vote-sum thead th,
+  .roster-table.vote-sum tbody td {
+    padding-inline: var(--sp-1);
+  }
+  .roster-table.vote-sum {
+    font-size: var(--fs-sm);
+  }
+  .roster-table.vote-sum .tag {
+    height: auto;
+    min-height: 26px;
+    white-space: normal;
+  }
+  .roster-table.vote-sum th:first-child,
+  .roster-table.vote-sum td:first-child {
+    white-space: nowrap;
+  }
+}

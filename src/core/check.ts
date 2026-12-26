@@ -141,6 +141,13 @@ const TITLE_SIMILARITY = 0.7;
  * 同一人書名多種寫法：把「正規化後相同、互相包含（短的至少 4 字）、或二字組相似度 ≥ 0.7」的書名併成一群。
  * 只回報有 2 種以上寫法的群；是否同一本書由老師決定（僅建議）。
  */
+/** 兩個書名是否只差在數字（同系列的不同冊，不該建議合併，Issue #384）。 */
+function differOnlyInNumber(a: string, b: string): boolean {
+  if (a === b) return false;
+  const mask = (s: string) => s.replace(/[0-9一二三四五六七八九十]+/g, '#');
+  return mask(a) === mask(b);
+}
+
 export function clusterTitles(records: readonly CheckRecord[]): TitleCluster[] {
   const byText = new Map<string, { norm: string; ids: number[] }>();
   for (const r of records) {
@@ -155,6 +162,7 @@ export function clusterTitles(records: readonly CheckRecord[]): TitleCluster[] {
   const norms = texts.map((t) => (byText.get(t) as { norm: string }).norm);
   const grams = norms.map(bigramsOf);
   const parent = texts.map((_, i) => i);
+  const members = texts.map((_, i) => [i]);
   const find = (i: number): number => ((parent[i] as number) === i ? i : (parent[i] = find(parent[i] as number)));
   for (let i = 0; i < texts.length; i++) {
     const a = norms[i] as string;
@@ -167,18 +175,27 @@ export function clusterTitles(records: readonly CheckRecord[]): TitleCluster[] {
       const reachable = ga.total + gb.total > 0 && (2 * Math.min(ga.total, gb.total)) / (ga.total + gb.total) >= TITLE_SIMILARITY;
       const similar =
         a === b || (short.length >= 4 && long.includes(short)) || (reachable && a !== '' && b !== '' && diceOfBigrams(ga, gb) >= TITLE_SIMILARITY);
-      if (similar) parent[find(i)] = find(j);
+      if (!similar) continue;
+      const ri = find(i);
+      const rj = find(j);
+      if (ri === rj) continue;
+      // 兩群裡有任何一對只差冊次就不併（否則「哈利波特」會把 1、2 冊串在一起）
+      const mi = members[ri] as number[];
+      const mj = members[rj] as number[];
+      if (mi.some((x) => mj.some((y) => differOnlyInNumber(norms[x] as string, norms[y] as string)))) continue;
+      parent[ri] = rj;
+      mj.push(...mi);
     }
   }
   const groups = new Map<number, string[]>();
   texts.forEach((t, i) => pushTo(groups, find(i), t));
   const out: TitleCluster[] = [];
-  for (const members of groups.values()) {
-    if (members.length < 2) continue;
-    const variants = members
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const variants = group
       .map((text) => ({ text, count: (byText.get(text) as { ids: number[] }).ids.length }))
       .sort((a, b) => b.count - a.count);
-    const ids = members.flatMap((t) => (byText.get(t) as { ids: number[] }).ids).sort((a, b) => a - b);
+    const ids = group.flatMap((t) => (byText.get(t) as { ids: number[] }).ids).sort((a, b) => a - b);
     out.push({ canonical: (variants[0] as { text: string }).text, variants, ids });
   }
   return out;

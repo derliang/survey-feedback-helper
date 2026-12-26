@@ -57,4 +57,5 @@ export const backupStringsEn: Widen<typeof backupStrings> = {
   doneReplace: 'Restored, and a backup of the previous data was downloaded first.',
   loading: 'Reading templates; backup and restore are available once done…',
   bad: 'The backup file cannot be read. Check that it was made by this app, or download the backup again.',
+  isSettings: 'This is a settings file (.sfh), not a backup file. Go back to the home page and use "Open settings file".',
 };
