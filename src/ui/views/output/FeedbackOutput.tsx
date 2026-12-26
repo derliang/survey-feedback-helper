@@ -1,8 +1,8 @@
 // 從 OutputView.tsx 拆出（#337）。版面依 DESIGN 5.42 D：桌機三欄（給誰看與版型｜預覽｜下載），手機與平板單欄。
 import type { ComponentType } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Audience, personalInputs } from '../../../app/output';
-import { type Session, setSession, go } from '../../../app/store';
+import { type Session, setSession, go, updatePrefs, useAppSelector } from '../../../app/store';
 import type { FeedbackSummary } from '../../../core';
 import { reviewCounts } from '../../../app/review';
 import { isTouchDevice } from '../../../storage';
@@ -12,7 +12,7 @@ import { useDesktop } from '../../parts/media';
 import { extra } from '../../strings-extra';
 import { FN, type Fmt } from './common';
 import { type ExportJob, ExportStatus } from './job';
-import { feedbackExports } from './exports';
+import { feedbackExports, mergedName } from './exports';
 
 /** 版型選擇與預覽和編輯器同一包，開到輸出頁才載入。 */
 function lazy<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
@@ -27,6 +27,23 @@ function lazy<P extends object>(load: () => Promise<{ default: ComponentType<P> 
 }
 const PickerLazy = lazy<object>(() => import('../../editor/OutputPicker'));
 const PreviewLazy = lazy<{ sel: ReturnType<typeof personalInputs>[number]; audience: Audience }>(() => import('../../editor/OutputPreview'));
+
+/** 底部列的高度跟著選項變（5.52）：量出來寫成 --out-bar-h，頁面留白與狀態浮層依它避開。 */
+function useBarHeight(on: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current?.parentElement;
+    if (!on || !el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement.style;
+    const ro = new ResizeObserver(() => root.setProperty('--out-bar-h', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.removeProperty('--out-bar-h');
+    };
+  }, [on]);
+  return ref;
+}
 
 /** 報告回饋的輸出設定、成品預覽與下載。 */
 export function FeedbackOutput(props: {
@@ -54,15 +71,43 @@ export function FeedbackOutput(props: {
   const at = Math.max(0, personal.findIndex((p) => p.key === sel?.key));
   const move = (d: number) => setWho(personal[(at + d + personal.length) % personal.length]!.key);
   const askPreview = needPreview && !previewed;
+  const prefs = useAppSelector((a) => a.prefs);
+  const merged = prefs.batchMode === 'merged';
+  const barRef = useBarHeight(!desktop);
   const batchBtn = (
     <button class={`btn ${askPreview ? 'secondary' : 'primary'} grow`} type="button" data-testid="out-batch" disabled={personalDis} onClick={() => void batch()}>
-      {lbl('batch', S.output.allStudents(personal.length))}
+      {lbl('batch', merged ? S.output.allMerged(personal.length) : S.output.allStudents(personal.length))}
     </button>
   );
   const previewBtn = (
     <button class="btn primary grow" type="button" onClick={openPreview}>
       {extra().output.previewFirst(who)}
     </button>
+  );
+  const modeChoice = (
+    <>
+      <OptionGroup
+        label={S.output.batchModeLabel}
+        value={prefs.batchMode}
+        options={(['zip', 'merged'] as const).map((value) => ({ value, label: S.output.batchModes[value] }))}
+        onChange={(batchMode) => updatePrefs({ batchMode })}
+      />
+      <p class="hint">{merged ? S.output.mergedNote(personal.length) : S.output.zipNote}</p>
+      {merged && (
+        <label class="check check-inline">
+          <input type="checkbox" data-testid="out-duplex" checked={prefs.duplex} disabled={dis} onChange={(e) => updatePrefs({ duplex: (e.target as HTMLInputElement).checked })} />
+          <span>
+            {S.output.duplex}
+            <small class="hint">{prefs.duplex ? S.output.duplexOn : S.output.duplexOff}</small>
+          </span>
+        </label>
+      )}
+    </>
+  );
+  const lockHint = !previewed && (
+    <p class="hint lock-hint">
+      <Icon name="lock" /> {S.output.needPreview}
+    </p>
   );
   return (
     <div class="out-cols fb">
@@ -131,16 +176,10 @@ export function FeedbackOutput(props: {
           {desktop && (
             <div class="out-primary">
               {askPreview && previewBtn}
+              {modeChoice}
               {batchBtn}
-              <p class="hint">{S.output.zipNote}</p>
+              {lockHint}
             </div>
-          )}
-          {/* 手機與平板的主按鈕在底部；還沒看過預覽時，這裡另外列出停用的全班下載（5.42 D） */}
-          {!desktop && askPreview && batchBtn}
-          {!previewed && (
-            <p class="hint lock-hint">
-              <Icon name="lock" /> {S.output.needPreview}
-            </p>
           )}
           <h3>{desktop ? S.output.oneStudent : S.output.alsoDownload}</h3>
           <div class="out-pers">
@@ -167,7 +206,7 @@ export function FeedbackOutput(props: {
           <details class="out-names">
             <summary>{S.output.namesAndSettings}</summary>
             {sel && <p class="hint">{S.output.oneName(`${sel.fileName} ${FN().audience[audience]}.pdf`)}</p>}
-            <p class="hint">{S.output.zipName(`${s.name} ${FN().personal} ${FN().audience[audience]}.zip`)}</p>
+            <p class="hint">{merged ? S.output.mergedFile(mergedName(s, audience)) : S.output.zipName(`${s.name} ${FN().personal} ${FN().audience[audience]}.zip`)}</p>
             <button class="btn ghost small" type="button" onClick={() => go('settings')}>
               {S.output.toSettings}
             </button>
@@ -176,7 +215,17 @@ export function FeedbackOutput(props: {
         </section>
       </aside>
 
-      {!desktop && <ActBar fixed>{askPreview ? previewBtn : batchBtn}</ActBar>}
+      {/* 手機與平板：分開／合併的選擇和主按鈕一起固定在底部（5.52）；還沒看過預覽時主按鈕是「先預覽」，全班下載停用並寫原因 */}
+      {!desktop && (
+        <ActBar fixed>
+          <div class="out-bar" ref={barRef}>
+            {askPreview && previewBtn}
+            {modeChoice}
+            {batchBtn}
+            {lockHint}
+          </div>
+        </ActBar>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { zipSync } from 'fflate';
 import type { Fonts } from '../fonts/loader';
 import type { DocModel } from './model';
-import { renderPdf } from './pdf';
+import { MergeError, renderPdf, renderPdfMany, type MergedPdfResult } from './pdf';
 
 /** 檔名清理：去掉不能用於檔名的字元與結尾的點／空白，最長 80 字。 */
 export function safeFileName(name: string): string {
@@ -43,6 +43,8 @@ export class BatchPartialError extends Error {
     public readonly partialZip: Uint8Array | null,
     public readonly failedName: string,
     public readonly cause: unknown,
+    /** partialZip 實際的格式：全班合併時是 PDF。 */
+    public readonly ext: 'zip' | 'pdf' = 'zip',
   ) {
     super(`批次輸出在第 ${done + 1}／${total} 份中斷`);
   }
@@ -68,4 +70,18 @@ export async function renderBatchZip(items: BatchItem[], fonts: Fonts, onProgres
     await new Promise((r) => setTimeout(r, 0));
   }
   return zipSync(files, { level: 0 }); // PDF 已壓縮，zip 只打包不再壓縮
+}
+
+/** 全班合併成一個 PDF（依傳入順序，座號排序由呼叫端負責）。中途失敗同樣帶出已完成的部分。 */
+export async function renderBatchMerged(items: BatchItem[], fonts: Fonts, opts: { duplex: boolean; title: string }, onProgress?: (done: number, total: number) => void): Promise<MergedPdfResult> {
+  try {
+    return await renderPdfMany(
+      items.map((i) => i.doc),
+      fonts,
+      { ...opts, onDoc: onProgress },
+    );
+  } catch (e) {
+    if (e instanceof MergeError) throw new BatchPartialError(e.done, items.length, e.partial, items[e.done]!.name, e.cause, 'pdf');
+    throw e;
+  }
 }

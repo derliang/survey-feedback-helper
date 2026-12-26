@@ -46,11 +46,11 @@ function ProgressNotice(props: { stage: Stage; progN: { d: number; t: number } |
 }
 
 /** 匯出工作的共用狀態：正在做哪一個、進度、結果訊息；`run` 負責下載與失敗後重試（D27、#315）。 */
-export function useExportJob(partialName: (done: number) => string, onStale: () => void) {
+export function useExportJob(partialName: (done: number, ext: 'zip' | 'pdf') => string, onStale: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   /** 批次產生的進度字串（「產生中 3 / 20」）；busy 仍是工作代號，按鈕才認得出是哪一顆在跑。 */
   const [prog, setProg] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; n: number } } | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'bad' | 'warn'; text: string; retry?: () => void; partial?: { name: string; bytes: Uint8Array; mime: string; n: number } } | null>(null);
   /** 輸出進度（D27）：目前階段、第幾份／共幾份、開始時間；取消旗標。 */
   const [stage, setStage] = useState<Stage>('prepare');
   const [progN, setProgNState] = useState<ProgN | null>(null);
@@ -79,7 +79,7 @@ export function useExportJob(partialName: (done: number) => string, onStale: () 
     } else setMsg({ kind: 'bad', text: fallback });
   };
 
-  async function run(label: string, job: () => Promise<{ name: string; bytes: Uint8Array; mime: string; missing?: string[] }>) {
+  async function run(label: string, job: () => Promise<{ name: string; bytes: Uint8Array; mime: string; missing?: string[]; /** 接在完成提示後面的說明 */ note?: string }>) {
     setBusy(label);
     setMsg(null);
     setStage('prepare');
@@ -91,15 +91,16 @@ export function useExportJob(partialName: (done: number) => string, onStale: () 
       if (cancelRef.current) throw new Cancelled();
       downloadBytes(out.name, out.bytes, out.mime);
       const missing = out.missing ?? [];
-      setMsg({ kind: missing.length > 0 ? 'warn' : 'ok', text: S.output.done(out.name) + (missing.length > 0 ? ` ${S.output.missingChars(missing.slice(0, 8).join(''), missing.length)}` : '') });
+      setMsg({ kind: missing.length > 0 ? 'warn' : 'ok', text: S.output.done(out.name) + (out.note ? ` ${out.note}` : '') + (missing.length > 0 ? ` ${S.output.missingChars(missing.slice(0, 8).join(''), missing.length)}` : '') });
     } catch (e) {
       if (e instanceof Cancelled) setMsg({ kind: 'warn', text: extra().output.cancelled });
       else if (e instanceof PreviewStale) staleOrFail(e, S.output.failed);
       else {
         const X = extra().output;
         const at = failedAtText(progRef.current?.get() ?? null, X.failedAt);
-        const pz = (e as { partialZip?: Uint8Array | null; done?: number; cause?: unknown }) ?? {};
-        const partial = pz.partialZip ? { name: partialName(pz.done ?? 0), bytes: pz.partialZip, n: pz.done ?? 0 } : undefined;
+        const pz = (e as { partialZip?: Uint8Array | null; done?: number; cause?: unknown; ext?: 'zip' | 'pdf' }) ?? {};
+        const ext = pz.ext ?? 'zip';
+        const partial = pz.partialZip ? { name: partialName(pz.done ?? 0, ext), bytes: pz.partialZip, mime: MIME[ext], n: pz.done ?? 0 } : undefined;
         const why = partial ? failReason(pz.cause) : failReason(e);
         setMsg({ kind: 'bad', text: `${S.output.failedShort}${at} ${X.reasons[why]} ${X.alt}`, retry: () => void run(label, job), partial });
       }
@@ -139,7 +140,7 @@ export function ExportStatus({ job }: { job: ExportJob }) {
                     class="btn secondary small"
                     type="button"
                     data-testid="out-partial"
-                    onClick={() => msg.partial && downloadBytes(msg.partial.name, msg.partial.bytes, MIME.zip)}
+                    onClick={() => msg.partial && downloadBytes(msg.partial.name, msg.partial.bytes, msg.partial.mime)}
                   >
                     {extra().output.savePartial(msg.partial.n)}
                   </button>

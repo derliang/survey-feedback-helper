@@ -11,6 +11,10 @@ export interface Prefs {
   dismissed: string[];
   /** 雲端自動備份（預設關，需老師明確同意；DESIGN.md 5.28）。 */
   cloudBackup: boolean;
+  /** 全班回饋單：每人一檔（zip）或合併成一個 PDF（DESIGN.md 5.52）。 */
+  batchMode: 'zip' | 'merged';
+  /** 合併時每人從正面開始（補空白頁）；預設勾選。 */
+  duplex: boolean;
 }
 
 const KEY = 'sfh-prefs';
@@ -23,9 +27,11 @@ export function loadPrefs(): Prefs {
       lang: raw.lang === 'en' ? 'en' : 'zh',
       dismissed: Array.isArray(raw.dismissed) ? raw.dismissed.filter((x): x is string => typeof x === 'string') : [],
       cloudBackup: raw.cloudBackup === true,
+      batchMode: raw.batchMode === 'merged' ? 'merged' : 'zip',
+      duplex: raw.duplex !== false,
     };
   } catch {
-    return { theme: 'auto', lang: 'zh', dismissed: [], cloudBackup: false };
+    return { theme: 'auto', lang: 'zh', dismissed: [], cloudBackup: false, batchMode: 'zip', duplex: true };
   }
 }
 

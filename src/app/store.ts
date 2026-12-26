@@ -228,7 +228,7 @@ const initial: AppState = {
   folder: { state: "none" },
   data: emptyFolderData(),
   dirty: false,
-  prefs: { theme: "auto", lang: "zh", dismissed: [], cloudBackup: false },
+  prefs: { theme: "auto", lang: "zh", dismissed: [], cloudBackup: false, batchMode: "zip", duplex: true },
   folderDialog: false,
   confirmRestart: false,
   toast: null,

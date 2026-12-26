@@ -21,6 +21,8 @@ export interface FeedbackExportContext {
   sel: { key: string } | undefined;
   guard: (key: string, doc: DocModel) => void;
   job: ExportJob;
+  mode: 'zip' | 'merged';
+  duplex: boolean;
 }
 
 export interface ReportContext {
@@ -59,9 +61,12 @@ export async function addCharts(list: PersonalOutput[], audience: Audience): Pro
   return list;
 }
 
-/** 報告回饋的四種下載：班級總表、單人、列印、全班壓縮檔。 */
+/** 全班合併檔名：比照全班壓縮檔，尾端加「全班」。 */
+export const mergedName = (s: Session, audience: Audience) => `${displayTopic(s)} ${FN().personal} ${FN().audience[audience]} ${FN().wholeClass}.pdf`;
+
+/** 報告回饋的下載：班級總表、單人、列印、全班（zip 或合併 PDF）。 */
 export function feedbackExports(ctx: FeedbackExportContext) {
-  const { s, summary, review, audience, raters, fileRule, sel, guard, job } = ctx;
+  const { s, summary, review, audience, raters, fileRule, sel, guard, job, mode, duplex } = ctx;
   const { run, setBusy, setProg, setStage, setProgN, cancelRef, staleOrFail } = job;
   const base = displayTopic(s);
   const withCharts = async () => addCharts(personalInputs(s, summary!, review, audience, raters, { fileNameRule: fileRule }), audience);
@@ -115,7 +120,7 @@ export function feedbackExports(ctx: FeedbackExportContext) {
     run('batch', async () => {
       const list = await withCharts();
       const tools = await docTools();
-      const { renderBatchZip, loadFonts } = await loadPdf();
+      const { renderBatchZip, renderBatchMerged, loadFonts } = await loadPdf();
       setStage('fonts');
       const items = list.map((p) => {
         const doc = tools.personal(p, audience);
@@ -127,15 +132,23 @@ export function feedbackExports(ctx: FeedbackExportContext) {
       if (cancelRef.current) throw new Cancelled();
       setStage('render');
       setProgN({ d: 0, t: items.length });
+      const step = (d: number, t: number) => {
+        setProg(S.output.progress(d, t));
+        setProgN({ d, t });
+        if (d === t) setStage(mode === 'merged' ? 'save' : 'zip');
+        else if (cancelRef.current) throw new Cancelled();
+      };
+      if (mode === 'merged') {
+        const name = mergedName(s, audience);
+        const r = await renderBatchMerged(items, fonts, { duplex, title: name.replace(/\.pdf$/, '') }, step);
+        const many = list.map((p, i) => ({ name: p.input.student.name, pages: r.pagesPerDoc[i]! })).filter((x) => x.pages > 1);
+        const note = S.output.mergedDone(items.length, r.pageCount, r.blankPages, many);
+        return { name, bytes: r.bytes, mime: MIME.pdf, missing: r.missingChars, note };
+      }
       const bytes = await renderBatchZip(
         items,
         fonts,
-        (d, t) => {
-          setProg(S.output.progress(d, t));
-          setProgN({ d, t });
-          if (d === t) setStage('zip');
-          else if (cancelRef.current) throw new Cancelled();
-        },
+        step,
         (cs) => cs.forEach((c) => missing.add(c)),
       );
       return { name: `${base} ${FN().personal} ${FN().audience[audience]}.zip`, bytes, mime: MIME.zip, missing: [...missing] };

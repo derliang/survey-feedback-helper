@@ -15,10 +15,10 @@ export const loadTemplates = () => import('./templates');
 export const loadXlsx = () => import('./xlsx');
 /** Word 輸出（docx 套件）。 */
 export const loadDocx = () => import('./docx');
-/** PDF 與批次輸出：回傳 { renderPdf, renderBatchZip, loadFonts }，字型在 loadFonts() 時才下載。 */
+/** PDF 與批次輸出：回傳 { renderPdf, renderBatchZip, renderBatchMerged, loadFonts }，字型在 loadFonts() 時才下載。 */
 export const loadPdf = async () => {
   const [pdf, batch, fonts] = await Promise.all([import('./pdf'), import('./batch'), import('../fonts/loader')]);
-  return { renderPdf: pdf.renderPdf, renderBatchZip: batch.renderBatchZip, loadFonts: fonts.loadFonts };
+  return { renderPdf: pdf.renderPdf, renderBatchZip: batch.renderBatchZip, renderBatchMerged: batch.renderBatchMerged, loadFonts: fonts.loadFonts };
 };
 /** 進階區塊建構函式（標題區、摘要數字列、稱讚提示、自評對照表、多欄；純函式，輕量）。 */
 export * as advanced from './advanced';
