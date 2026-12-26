@@ -1,6 +1,6 @@
 # 待辦 (todo)
 
-> 最後更新：2026-12-25（調度員盤點）。**這個檔只放未完成的事**；完成的項目逐字搬到 [docs/archive/](docs/archive/INDEX.md)（最近一批：[todo-已完成-2026-12-26.md](docs/archive/todo-已完成-2026-12-26.md)，原文與日期不改），之後完成一批就搬一批，不要讓已完成項目再堆回來。決定的原因見 [docs/decisions](docs/decisions/)。現況（2026-12-26 查）：正式站 **v0.2.31**（以 [CHANGELOG](CHANGELOG.md)、站上 `version.json` 與 GitHub Releases 為準），`main` 不等於正式站（票選指定候選人、小錯誤修正 PR #437 已併、未發布）；**GitHub 未結 Issue 5 張**（#287 #310 #322 #338 #349），**以 GitHub Issues 為準**。使用者 2026-11-07 的問題卡裁示見[決定記錄](docs/decisions/2026-11-07-使用者裁示彙整.md)，2026-11-14／15 裁示見[派工清單](docs/dispatch/派工清單-2026-11-14.md)。
+> 最後更新：2026-12-25（調度員盤點）。**這個檔只放未完成的事**；完成的項目逐字搬到 [docs/archive/](docs/archive/INDEX.md)（最近一批：[todo-已完成-2026-12-26.md](docs/archive/todo-已完成-2026-12-26.md)，原文與日期不改），之後完成一批就搬一批，不要讓已完成項目再堆回來。決定的原因見 [docs/decisions](docs/decisions/)。現況（2026-12-26 查）：正式站 **v0.2.32**（以 [CHANGELOG](CHANGELOG.md)、站上 `version.json` 與 GitHub Releases 為準），`main` 不等於正式站；**GitHub 未結 Issue 5 張**（#287 #310 #322 #338 #349），**以 GitHub Issues 為準**。使用者 2026-11-07 的問題卡裁示見[決定記錄](docs/decisions/2026-11-07-使用者裁示彙整.md)，2026-11-14／15 裁示見[派工清單](docs/dispatch/派工清單-2026-11-14.md)。
 
 ## 匯出檔美化與新功能（使用者 2026-12-24 同意全部要做）
 
